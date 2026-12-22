@@ -100,6 +100,7 @@ turned=$(grep -cE 'ROTATION_(90|270)' "$samples" || true)
 echo "device-variant: $variant, Display quer in $turned von $total Proben"
 if [ $across = 1 ] && [ "$turned" = 0 ]; then
   echo "device-variant: Lauf $variant stand nie quer (Sensor nicht angekommen?); als nicht geprüft gewertet" >&2
-  [ $rc = 0 ] && rc=1
+  # Also when tests failed: a code of its own, so that nobody takes them for the run's only fault.
+  rc=3
 fi
 exit $rc

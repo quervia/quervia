@@ -1,0 +1,155 @@
+"""How .claude/verify.sh judges a device-test run: with a list of known failures (quer20 in CI) and without.
+
+Only the emulator is replaced: .claude/emulator-lock.sh, which would take one and run Gradle on it, writes the results a run
+leaves behind instead. verify.sh runs in a scratch checkout of its own."""
+
+import os
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+import temporary
+from test_hang_guard import executable
+
+ROOT = Path(__file__).resolve().parents[2]
+CLASS = "de.quervia.app.SomeFlowTest"
+
+# Each run takes the next folder run-N: results/ as Gradle leaves them, the hang guard's list, the exit code and the log's end.
+FAKE_LOCK = """#!/usr/bin/env bash
+number=$(( $(cat "$RUNS/count" 2>/dev/null || echo 0) + 1 ))
+echo "$number" > "$RUNS/count"
+echo "$*" > "$RUNS/command-$number"
+run="$RUNS/run-$number"
+mkdir -p app/build/outputs/androidTest-results/connected
+cp -R "$run/results/." app/build/outputs/androidTest-results/connected/
+if [ -s "$run/hung" ]; then cat "$run/hung" >> "$VERIFY_HUNG_FILE"; fi
+cat "$run/log"
+exit "$(cat "$run/rc")"
+"""
+FAKE_ADB = "#!/usr/bin/env bash\nprintf 'List of devices attached\\nemulator-5554\\tdevice\\n'\n"
+MISSING = ("a list that does not exist",)
+FAILING = "> There were failing tests. See the report at: file:///report\n"
+
+
+class Run:
+    """What one Gradle run leaves: each test's result (passed, failed or skipped), and what else happened."""
+
+    def __init__(
+        self, hung: tuple[str, ...] = (), rc: int | None = None, log: str | None = None, announced: int | None = None, **tests: str
+    ):
+        failed = "failed" in tests.values()
+        self.tests = tests
+        self.hung = hung
+        self.rc = int(failed) if rc is None else rc
+        self.log = (FAILING if failed else "") if log is None else log
+        self.announced = len(tests) if announced is None else announced
+
+    def write(self, folder: Path) -> None:
+        device = folder / "results" / "debug" / "test(AVD) - 15" / "testlog"
+        device.mkdir(parents=True)
+        (device / "test-results.log").write_text(f"INSTRUMENTATION_STATUS: numtests={self.announced}\n" * 2)
+        inner = {"passed": "", "failed": "<failure>java.lang.AssertionError</failure>", "skipped": "<skipped />"}
+        cases = "".join(f'<testcase name="{name}" classname="{CLASS}">{inner[result]}</testcase>\n' for name, result in self.tests.items())
+        counts = f'tests="{len(self.tests)}" failures="{list(self.tests.values()).count("failed")}" errors="0" skipped="0"'
+        (folder / "results" / "debug" / "TEST-test(AVD) - 15.xml").write_text(
+            f'<testsuites>\n<testsuite name="all" {counts}>\n{cases}</testsuite>\n</testsuites>'
+        )
+        (folder / "hung").write_text("".join(f"{CLASS}#{name}\n" for name in self.hung))
+        (folder / "log").write_text(self.log)
+        (folder / "rc").write_text(str(self.rc))
+
+
+class DeviceVerdictTest(unittest.TestCase):
+    def verify(self, *runs: Run, known: tuple[str, ...] | None) -> tuple[int, str, set[str], list[str]]:
+        """Runs verify.sh over RUNS; returns its exit code, the line with its verdict, the judged tests and the commands."""
+        folder = temporary.folder(self)
+        (folder / ".claude").mkdir()
+        shutil.copy(ROOT / ".claude" / "verify.sh", folder / ".claude" / "verify.sh")
+        executable(folder / ".claude" / "emulator-lock.sh", FAKE_LOCK)
+        tools = folder / "sdk" / "platform-tools"
+        tools.mkdir(parents=True)
+        executable(tools / "adb", FAKE_ADB)
+        for number, run in enumerate(runs, 1):
+            run.write(folder / "runs" / f"run-{number}")
+        env = os.environ | {
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "ANDROID_HOME": str(folder / "sdk"),
+            "RUNS": str(folder / "runs"),
+            "VERIFY_KNOWN_FAILURES": "",
+        }
+        if known == MISSING:
+            env["VERIFY_KNOWN_FAILURES"] = str(folder / "missing.txt")
+        elif known is not None:
+            listed = folder / "known.txt"
+            listed.write_text("# a reason with # in it\n\n" + "".join(f"{CLASS}#{name}   why it fails\n" for name in known))
+            env["VERIFY_KNOWN_FAILURES"] = str(listed)
+        command = [str(folder / ".claude" / "verify.sh"), "--device", "--device-only", "--variant", "quer20"]
+        result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
+        summary = result.stdout[result.stdout.index("=== verify.sh Ergebnis") :].splitlines()
+        verdict = next(line for line in summary if line.startswith(("PASS", "WARN", "FAIL")))
+        judged = folder / ".claude" / "verify-out" / "device-quer20.judged"
+        lines = {line.replace(f"{CLASS}#", "") for line in judged.read_text().splitlines()} if judged.exists() else set()
+        commands = [path.read_text() for path in sorted((folder / "runs").glob("command-*"))]
+        return result.returncode, verdict, lines, commands
+
+    def test_only_listed_failures_are_a_warning_that_names_them(self) -> None:
+        code, verdict, judged, commands = self.verify(Run(a="failed", b="passed", c="skipped"), known=("a", "b", "c", "elsewhere"))
+        self.assertEqual((code, verdict.split()[0]), (0, "WARN"))
+        self.assertIn(f"{CLASS}#a", verdict)
+        # b is listed but green; c was skipped and "elsewhere" ran in another shard, so neither says it passes.
+        self.assertEqual(judged, {"known a", "passes b"})
+        self.assertEqual(len(commands), 1)
+
+    def test_a_failure_off_the_list_is_red_and_named(self) -> None:
+        code, verdict, judged, _ = self.verify(Run(a="failed", b="failed", c="passed"), known=("a",))
+        self.assertEqual((code, verdict.split()[0]), (1, "FAIL"))
+        self.assertEqual(judged, {"known a", "new b"})
+
+    def test_a_green_run_names_the_listed_tests_that_pass(self) -> None:
+        code, verdict, judged, _ = self.verify(Run(a="passed", b="passed"), known=("a",))
+        self.assertEqual((code, verdict.split()[0]), (0, "PASS"))
+        self.assertEqual(judged, {"passes a"})
+
+    def test_listed_failures_do_not_hide_what_else_went_wrong_in_the_run(self) -> None:
+        runs = {
+            "the display never stood across (device-variant.sh)": Run(a="failed", rc=3),
+            "ended at the variant's time limit": Run(a="failed", rc=143),
+            "tests missing: the runner stopped early": Run(a="failed", announced=2),
+            "Gradle failed for another reason": Run(a="failed", log="> Could not install the APK\n"),
+            "no results at all": Run(rc=1),
+        }
+        for name, run in runs.items():
+            with self.subTest(name):
+                code, verdict, _, _ = self.verify(run, known=("a",))
+                self.assertEqual((code, verdict.split()[0]), (1, "FAIL"))
+
+    def test_without_a_list_every_failure_is_red(self) -> None:
+        code, verdict, judged, _ = self.verify(Run(a="failed"), known=None)
+        self.assertEqual((code, verdict.split()[0]), (1, "FAIL"))
+        self.assertEqual(judged, set())
+
+    def test_a_missing_list_is_red_before_any_test_runs(self) -> None:
+        code, verdict, _, commands = self.verify(Run(a="passed"), known=MISSING)
+        self.assertEqual((code, verdict.split()[0], commands), (1, "FAIL", []))
+
+    def test_a_hung_test_runs_once_more_alone_also_next_to_listed_failures(self) -> None:
+        for known, first in ((None, Run(h="failed", hung=("h",))), (("a",), Run(a="failed", h="failed", hung=("h",)))):
+            with self.subTest(known=known):
+                code, verdict, judged, commands = self.verify(first, Run(h="passed"), known=known)
+                self.assertEqual((code, verdict.split()[0]), (0, "WARN"))
+                self.assertIn(f"{CLASS}#h", verdict)
+                self.assertTrue(commands[1].endswith(f".class={CLASS}#h\n"), commands[1])
+                self.assertEqual(judged, {"known a"} if known else set())
+                code, verdict, judged, _ = self.verify(first, Run(h="failed", hung=("h",)), known=known)
+                self.assertEqual((code, verdict.split()[0]), (1, "FAIL"))
+                self.assertEqual(judged, {"known a", "new h"} if known else set())
+
+    def test_a_hung_test_next_to_a_new_failure_is_red_at_once(self) -> None:
+        code, verdict, judged, commands = self.verify(Run(h="failed", b="failed", hung=("h",)), known=("a",))
+        self.assertEqual((code, verdict.split()[0], len(commands)), (1, "FAIL", 1))
+        self.assertEqual(judged, {"new b", "new h"})
+
+
+if __name__ == "__main__":
+    unittest.main()

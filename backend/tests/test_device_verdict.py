@@ -36,11 +36,18 @@ class Run:
     """What one Gradle run leaves: each test's result (passed, failed or skipped), and what else happened."""
 
     def __init__(
-        self, hung: tuple[str, ...] = (), rc: int | None = None, log: str | None = None, announced: int | str | None = None, **tests: str
+        self,
+        hung: tuple[str, ...] = (),
+        crashed: tuple[str, ...] = (),
+        rc: int | None = None,
+        log: str | None = None,
+        announced: int | str | None = None,
+        **tests: str,
     ):
         failed = "failed" in tests.values()
         self.tests = tests
         self.hung = hung
+        self.crashed = crashed
         self.rc = int(failed) if rc is None else rc
         self.log = (FAILING if failed else "") if log is None else log
         self.announced = len(tests) if announced is None else announced
@@ -48,7 +55,13 @@ class Run:
     def write(self, folder: Path) -> None:
         (folder / "results" / "debug").mkdir(parents=True)
         inner = {"passed": "", "failed": "<failure>java.lang.AssertionError</failure>", "skipped": "<skipped />"}
-        cases = "".join(f'<testcase name="{name}" classname="{CLASS}">{inner[result]}</testcase>\n' for name, result in self.tests.items())
+        # What Gradle writes for a test whose process went away, by the guard's hand or in a crash.
+        gone = "<failure>Test instrumentation process crashed. Check {0}#{1}.txt for details\n</failure>"
+        cases = "".join(
+            f'<testcase name="{name}" classname="{CLASS}">'
+            f"{gone.format(CLASS, name) if name in self.hung + self.crashed else inner[result]}</testcase>\n"
+            for name, result in self.tests.items()
+        )
         counts = f'tests="{len(self.tests)}" failures="{list(self.tests.values()).count("failed")}" errors="0" skipped="0"'
         (folder / "results" / "debug" / "TEST-test(AVD) - 15.xml").write_text(
             f'<testsuites>\n<testsuite name="all" {counts}>\n{cases}</testsuite>\n</testsuites>'
@@ -118,6 +131,7 @@ class DeviceVerdictTest(unittest.TestCase):
             "Gradle failed for another reason": Run(a="failed", log="> Could not install the APK\n"),
             "listed test crashed": Run(a="failed", log=FAILING + "Process crashed.\n"),
             "listed test lost its process": Run(a="failed", log=FAILING + "hang-guard: a endete ohne Ergebnis (Prozess weg)\n"),
+            "listed test's process is gone in the results": Run(a="failed", crashed=("a",)),
             "partial green shard": Run(a="passed", announced=2),
             "empty green shard": Run(),
             "green despite failing XML": Run(a="failed", rc=0),
@@ -153,6 +167,23 @@ class DeviceVerdictTest(unittest.TestCase):
                 code, verdict, judged, _ = self.verify(first, Run(h="failed", hung=("h",)), known=known)
                 self.assertEqual((code, verdict.split()[0]), (1, "FAIL"))
                 self.assertEqual(judged, {"known a", "new h"} if known else set())
+
+    def test_a_test_the_system_ended_as_not_responding_is_no_crash_next_to_listed_failures(self) -> None:
+        log = FAILING + f"hang-guard: {CLASS}#h endete ohne Ergebnis (Prozess weg)\n"
+        first = Run(a="failed", h="failed", hung=("h",), log=log)
+        code, verdict, judged, commands = self.verify(first, Run(h="passed"), known=("a",))
+        self.assertEqual((code, verdict.split()[0], judged, len(commands)), (0, "WARN", {"known a"}, 2))
+
+    def test_a_crash_next_to_a_hang_is_red_at_once(self) -> None:
+        lost = f"hang-guard: {CLASS}#a endete ohne Ergebnis (Prozess weg)\n"
+        for name, first in {
+            "in the results": Run(a="failed", h="failed", hung=("h",), crashed=("a",)),
+            "in the guard's log": Run(a="failed", h="failed", hung=("h",), log=FAILING + lost),
+        }.items():
+            for known in (None, ("a",)):
+                with self.subTest(name, known=known):
+                    code, verdict, _, commands = self.verify(first, Run(h="passed"), known=known)
+                    self.assertEqual((code, verdict.split()[0], len(commands)), (1, "FAIL", 1))
 
     def test_a_hung_test_next_to_a_new_failure_is_red_at_once(self) -> None:
         code, verdict, judged, commands = self.verify(Run(h="failed", b="failed", hung=("h",)), known=("a",))

@@ -566,7 +566,7 @@ device_run() {
   fi
   if [ -n "$listed" ]; then
     both "$listed" "$passed" | sed 's/^/passes /' >> "$judged"
-    if only_tests_failed "$log" $rc "$results"; then
+    if only_tests_failed "$log" $rc "$results" "$hung"; then
       known=$(both "$listed" "$failed")
       if [ -s "$hung" ]; then known=$(without "$known" "$(cat "$hung")"); fi
       failed=$(without "$failed" "$known")
@@ -606,12 +606,17 @@ device_run() {
 both() { comm -12 <(sort -u <<< "$1") <(sort -u <<< "$2") | grep . || true; }
 without() { comm -23 <(sort -u <<< "$1") <(sort -u <<< "$2") | grep . || true; }
 
-# only_tests_failed LOG RC RESULTS: whether failed tests are all that went wrong in a red run: Gradle's own exit code (not one
-# of device-variant.sh or a signal) and reason, without a crash or instrumentation error.
+# only_tests_failed LOG RC RESULTS HUNG: whether failed tests are all that went wrong in a red run: Gradle's own exit code (not one
+# of device-variant.sh or a signal) and reason, without a crash or instrumentation error. A test the guard lists in HUNG lost
+# its process to the hang, which reads like a crash in both places.
 only_tests_failed() {
+  local hung
+  hung=$(cat "$4" 2>/dev/null)
   [ "$2" = 1 ] && grep -q 'There were failing tests' "$1" || return 1
-  if grep -Eq '^hang-guard: .* endete ohne Ergebnis|Process crashed|INSTRUMENTATION_FAILED' "$1"; then return 1; fi
-  if grep -riE 'Process crashed|INSTRUMENTATION_FAILED|<error[ >]' "$3" --include='TEST-*.xml' >/dev/null; then return 1; fi
+  if grep -Eq 'Process crashed|INSTRUMENTATION_FAILED' "$1"; then return 1; fi
+  if [ -n "$(without "$(sed -n 's/^hang-guard: \(.*\) endete ohne Ergebnis.*/\1/p' "$1")" "$hung")" ]; then return 1; fi
+  if [ -n "$(find "$3" -name 'TEST-*.xml' -exec grep -hiE 'Process crashed|INSTRUMENTATION_FAILED|<error[ >]' {} + |
+    grep -vF "$(sed 's/.*/process crashed. Check &.txt for details/' <<< "${hung:-none}")")" ]; then return 1; fi
 }
 complete_results() {
   local announced reported

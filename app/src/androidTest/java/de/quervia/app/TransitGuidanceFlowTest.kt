@@ -312,6 +312,7 @@ class TransitGuidanceFlowTest {
         application.testService = object : PlanningService {
             override val mapStyle get() = style
             override suspend fun search(query: String) = listOf(if (query.startsWith("Bonn")) bonn else zoo)
+                .also { planning.record("search answered") }
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
                 BicycleRoute(listOf(start, destination), 6_000.0, 1_200.0)
                     .also { planning.record("bicycle answered fromHome=${start == home} toZoo=${destination == end}") }
@@ -356,22 +357,28 @@ class TransitGuidanceFlowTest {
         compose.onAllNodes(hasTestTag(tag) and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     }
 
-    private fun startGuidance(
-        planned: () -> Unit = {
-        }
-    ): ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java).also { scenario ->
+    /** Plans from the own position to Köln Zoo up to the bicycle route's duration, and says how far the planning got if it stays away. */
+    private fun planToTheZoo(scenario: ActivityScenario<MainActivity>) {
         planning.begin()
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
         planning.record("map ready")
         compose.searchAndPick("destinationField", "Köln Zoo")
-        planning.record("result tapped")
+        // The app answers the tap before it returns, so a taken tap has its fix and route above this line.
+        planning.record("result tap returned")
         // Location is granted, so the start comes from the own position by itself.
         runCatching {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
         }.onFailure { failure ->
-            val report = runCatching { planning.report(scenario, compose, end) }.getOrDefault("Planning state unavailable")
+            val report = runCatching { planning.report(scenario, compose, end) }.getOrElse { "Planning state unavailable: $it" }
             throw AssertionError("$failure\n$report", failure)
         }
+    }
+
+    private fun startGuidance(
+        planned: () -> Unit = {
+        }
+    ): ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java).also { scenario ->
+        planToTheZoo(scenario)
         compose.onNodeWithTag("modeTransit").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("connection").performScrollTo().performClick()
@@ -3538,10 +3545,8 @@ class TransitGuidanceFlowTest {
     /** Chooses the trip to Bonn Hbf ([BonnTrip]) in the planning, the search finding Köln Zoo as ever. */
     private fun chooseTheBonnTrip(): ActivityScenario<MainActivity> {
         planned = { BonnTrip.connection(::at) }
-        return ActivityScenario.launch(MainActivity::class.java).also {
-            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
-            compose.searchAndPick("destinationField", "Köln Zoo")
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+        return ActivityScenario.launch(MainActivity::class.java).also { scenario ->
+            planToTheZoo(scenario)
             compose.onNodeWithTag("modeTransit").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("connection").performScrollTo().performClick()
@@ -4204,27 +4209,28 @@ private class PlanningTrace {
 
     fun report(scenario: ActivityScenario<MainActivity>, compose: ComposeTestRule, destination: MapPoint): String {
         record("routeDuration wait failed")
-        var state = "Activity unavailable"
+        var state = "Activity not reached"
         runCatching {
             scenario.onActivity { activity ->
                 state = runCatching {
                     val plan = ViewModelProvider(activity)[PlannerViewModel::class.java].state.value
                     val toZoo = plan.destination?.let { it.point == destination }
-                    "focus=${activity.hasWindowFocus()} search=${plan.searchOpen} toZoo=$toZoo " +
+                    "focus=${activity.hasWindowFocus()} view=${plan.view} searchOpen=${plan.searchOpen} " +
+                        "hits=${plan.search?.places?.size} toZoo=$toZoo navigating=${plan.navigation != null} " +
                         "granted=${plan.locationGranted} locating=${plan.locating} " +
                         "locationNotice=${plan.locationNotice != null} hasStart=${plan.start != null} mode=${plan.mode} " +
                         "loading=${plan.bicycle.loading} route=${plan.bicycle.route != null} error=${plan.bicycle.error != null}"
-                }.getOrDefault("Planner unavailable")
+                }.getOrElse { "Planner unavailable: $it" }
             }
-        }
+        }.onFailure { state = "Activity unavailable: $it" }
         val tags = runCatching {
             val relevant = setOf(
                 "searchResult", "startField", "destinationField", "routeTitle", "routeDuration", "modeTransit",
                 "selectionHint", "locationNotice", "routeLoading", "routeError"
             )
             compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.TestTag)).fetchSemanticsNodes()
-                .mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }.intersect(relevant)
-        }.getOrNull()
+                .mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }.intersect(relevant).toString()
+        }.getOrElse { "unavailable: $it" }
         return "Planning $events\n$state tags=$tags"
     }
 }

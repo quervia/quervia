@@ -153,7 +153,7 @@ internal fun Pill(label: String, look: PillLook, spoken: String?, modifier: Modi
     }
 }
 
-/** The shape of a pill without its number; also the quiet stand-in of a row still being searched. */
+/** The shape of a pill without its number. */
 @Composable
 internal fun PillFrame(look: PillLook, modifier: Modifier, content: @Composable () -> Unit) {
     Box(

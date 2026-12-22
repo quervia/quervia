@@ -1,7 +1,6 @@
 package de.quervia.app.transit
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -9,7 +8,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.MeasureResult
@@ -18,7 +16,6 @@ import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -73,29 +70,8 @@ internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: I
     )
 }
 
-/**
- * Where a connection head stands while its row is still asked for: laid out with stand-ins of the same kind, invisible and
- * silent, so it takes the height the arriving head will take. [leave] is the "Los in …" to expect, [seconds] the duration and
- * [wayNote] what follows it; near the width where a head breaks into two lines, a real one that differs from them may still
- * break otherwise. Takes what [shown] covers on top, at the start of the first line.
- */
-@Composable
-internal fun PendingHead(leave: String?, seconds: Long, wayNote: String, shown: @Composable () -> Unit) {
-    Box {
-        Box(Modifier.alpha(0f).clearAndSetSemantics {}) {
-            HeadLayout(
-                times = { TimesText("00:00 – 00:00") },
-                leave = { Row { leave?.let { LeaveText(it) } } },
-                duration = { DurationText(durationText(seconds, wayNote)) }
-            )
-        }
-        shown()
-    }
-}
-
 private fun durationText(seconds: Long, wayNote: String?) = listOfNotNull(minutes(seconds), wayNote).joinToString(SEP)
 
-// The parts of a head, shared with its stand-in so both measure alike.
 @Composable
 private fun TimesText(text: String, modifier: Modifier = Modifier, decoration: TextDecoration? = null) {
     Text(text, fontWeight = FontWeight.Bold, style = Quervia.type.time, textDecoration = decoration, modifier = modifier)

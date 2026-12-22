@@ -35,6 +35,17 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class PlannerSuggestionsTest : PlannerTestBase() {
+    @Test fun `bike departure keeps its place and the map choice across overlapping pages`() {
+        val first = PlannerState(connections = listOf(direct), fieldConnection = direct, bikeAndRide = quickBikeAndRide)
+        val later = first.withPage(PageDirection.LATER, listOf(direct, noName))
+        val earlier = later.withPage(PageDirection.EARLIER, listOf(withTransfer, direct))
+        assertEquals(listOf(quickBikeAndRide, direct), first.departureRows().map { it.value })
+        assertEquals(listOf(quickBikeAndRide, direct, noName), later.departureRows().map { it.value })
+        assertEquals(listOf(withTransfer, quickBikeAndRide, direct, noName), earlier.departureRows().map { it.value })
+        assertEquals(direct, earlier.shownConnection)
+        earlier.departureRows().forEach { (index, trip) -> assertEquals(trip, earlier.connectionAt(index)) }
+    }
+
     @Test fun `a station chosen in the search is planned as a station and a map point is not`() = runTest(dispatcher) {
         val hauptbahnhof = station.copy(station = true)
         val asked = mutableListOf<Pair<Endpoint, Endpoint>>()

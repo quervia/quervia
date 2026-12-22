@@ -59,3 +59,10 @@ private fun PlannerState.shownSearch(): Triple<Endpoint, Endpoint, ZonedDateTime
     val at = requestedAt.takeIf { mode == TravelMode.TRANSIT && connections != null }
     return if (start == null || destination == null || at == null) null else Triple(start, destination, at)
 }
+
+/** Keep the original indices for opening trips and paging, including the two suggestion indices. */
+internal fun PlannerState.departureRows() = buildList {
+    addAll(connections.orEmpty().withIndex())
+    suggestion?.let { add(IndexedValue(SUGGESTION, it)) }
+    rentalSuggestion?.let { add(IndexedValue(RENTAL_SUGGESTION, it)) }
+}.sortedWith(compareBy({ it.value.departure }, { it.value.arrival }))

@@ -1,6 +1,5 @@
 package de.quervia.app.planner
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,14 +38,17 @@ internal class FirstRowInView(private val large: Boolean) {
      * only while the list stands at its top.
      */
     @Composable
-    fun Keep(state: PlannerState, scroll: ScrollState, count: Int) {
+    fun Keep(state: PlannerState, anchor: DepartureAnchor, count: Int) {
         val request = listOf(state.start, state.destination, state.time, state.regionalOnly)
         LaunchedEffect(request, large) {
             // The places measured for the list before: a frame later they are those of the list now shown.
             withFrameNanos {}
             val (view, row) = snapshotFlow { view?.let { v -> row?.let { v to it } } }.filterNotNull().first()
             val shift = firstRowShift(view, row, secondBottom.takeIf { count > 1 })
-            if (shift > 0 && scroll.value == 0) scroll.scrollTo(shift)
+            if (shift > 0 && anchor.scroll.value == 0) {
+                anchor.scroll.scrollTo(shift)
+                anchor.startsHere()
+            }
         }
     }
 }

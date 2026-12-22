@@ -2,7 +2,6 @@ package de.quervia.app.transit
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,15 +25,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.ui.LocalCutRows
 import de.quervia.app.ui.Quervia
@@ -48,8 +47,9 @@ private val BAND_GAP = 3.dp
 /** A walk is at least a few dots wide, so even a short one reads as walking. */
 private val WALK_MIN = 10.dp
 
+// A three-line bicycle head can be first. Leave room for a second departure at large type.
 private val rowInsets: PaddingValues
-    @Composable get() = if (LocalCutRows.current?.whole == true) {
+    @Composable get() = if (LocalCutRows.current?.whole == true || LocalDensity.current.fontScale > LARGE_FONT) {
         PaddingValues(horizontal = 16.dp, vertical = 4.dp)
     } else {
         PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 12.dp)
@@ -153,43 +153,6 @@ internal fun ConnectionWarnings(connection: TransitConnection) {
             color = colors.transfer,
             modifier = Modifier.padding(top = 6.dp).testTag("endangeredConnection")
         )
-    }
-}
-
-/**
- * The quiet stand-in while Bike & Ride or the rental bicycle is still asked for: as high as the row that replaces it, so its
- * answer moves nothing, and when no suggestion comes its place simply closes below everything else. Its head is laid out like
- * the arriving one, from [leave], [seconds] and [wayNote]: in the narrow column beside the map that head may take two lines.
- */
-@Composable
-internal fun PendingRow(text: String, tag: String, liveColumn: LiveColumn?, leave: String?, seconds: Long, wayNote: String) {
-    val colors = Quervia.colors
-    Column(Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = colors.line)
-        Column(
-            Modifier.testTag(tag).semantics(mergeDescendants = true) {}.padding(rowInsets)
-        ) {
-            PendingHead(leave, seconds, wayNote) {
-                Text(text, style = Quervia.type.time, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    PillFrame(PillLook(colors.line, null, 0.dp, false, colors.text, null), Modifier.fillMaxWidth(.6f)) {
-                        Text("", style = Quervia.type.lineNumber, modifier = Modifier.clearAndSetSemantics {})
-                    }
-                }
-                liveColumn?.let { column ->
-                    Text(
-                        "",
-                        style = PunctualityStyle,
-                        modifier = Modifier.padding(
-                            start = 10.dp
-                        ).width(punctualityWidth(column)).clearAndSetSemantics {
-                        }
-                    )
-                }
-            }
-        }
     }
 }
 

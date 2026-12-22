@@ -71,7 +71,7 @@ export class TransitPlanner {
     this.list.clear();
   }
 
-  /** Asks for the suggestions once the list is shown; their quiet stand-ins end the list while they are asked. */
+  /** Asks for the suggestions once the list is shown. */
   suggest() {
     if (!this.host.transitShown()) return;
     if (this.search.suggest(this.host.rentalOffered())) this.list.showSuggestion();

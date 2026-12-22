@@ -562,13 +562,16 @@ device_run() {
     record FAIL "$name" "No passing tests or inconsistent device results: $log"
     return
   fi
-  if [ -n "${VERIFY_KNOWN_FAILURES:-}" ] && ! complete_results "$log" "$results"; then
+  if { [ -n "${VERIFY_KNOWN_FAILURES:-}" ] || [ -s "$hung" ]; } && ! complete_results "$log" "$results"; then
     echo "Missing or inconsistent test count in $log and $results"
+    rc=2
+  fi
+  if [ "$rc" = 1 ] && { [ -n "$listed" ] || [ -s "$hung" ]; } && ! only_tests_failed "$log" "$results" "$hung"; then
     rc=2
   fi
   if [ -n "$listed" ]; then
     both "$listed" "$passed" | sed 's/^/passes /' >> "$judged"
-    if only_tests_failed "$log" $rc "$results" "$hung"; then
+    if [ "$rc" = 1 ]; then
       known=$(both "$listed" "$failed")
       if [ -s "$hung" ]; then known=$(without "$known" "$(cat "$hung")"); fi
       failed=$(without "$failed" "$known")
@@ -626,17 +629,37 @@ keep_diagnostics() {
 both() { comm -12 <(sort -u <<< "$1") <(sort -u <<< "$2") | grep . || true; }
 without() { comm -23 <(sort -u <<< "$1") <(sort -u <<< "$2") | grep . || true; }
 
-# only_tests_failed LOG RC RESULTS HUNG: whether failed tests are all that went wrong in a red run: Gradle's own exit code (not one
-# of device-variant.sh or a signal) and reason, without a crash or instrumentation error. A test the guard lists in HUNG lost
-# its process to the hang, which reads like a crash in both places.
+# Gradle reports a guard stop as a crash. Only accept that exact failure on the test the guard ended.
 only_tests_failed() {
-  local hung
-  hung=$(cat "$4" 2>/dev/null)
-  [ "$2" = 1 ] && grep -q 'There were failing tests' "$1" || return 1
-  if grep -Eq 'Process crashed|INSTRUMENTATION_FAILED' "$1"; then return 1; fi
-  if [ -n "$(without "$(sed -n 's/^hang-guard: \(.*\) endete ohne Ergebnis.*/\1/p' "$1")" "$hung")" ]; then return 1; fi
-  if [ -n "$(find "$3" -name 'TEST-*.xml' -exec grep -hiE 'Process crashed|INSTRUMENTATION_FAILED|<error[ >]' {} + |
-    grep -vF "$(sed 's/.*/process crashed. Check &.txt for details/' <<< "${hung:-none}")")" ]; then return 1; fi
+  local hung="" lost
+  if [ -e "$3" ]; then hung=$(cat "$3") || return 1; fi
+  grep -q 'There were failing tests' "$1" || return 1
+  if grep -Ei 'Process crashed|INSTRUMENTATION_FAILED' "$1"; then return 1; fi
+  lost=$(sed -n 's/^hang-guard: \(.*\) endete ohne Ergebnis.*/\1/p' "$1") || return 1
+  [ -z "$(without "$lost" "$hung")" ] || return 1
+  python3 - "$2" "$hung" <<'PYTHON'
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+hung = set(sys.argv[2].splitlines())
+for path in Path(sys.argv[1]).rglob("TEST-*.xml"):
+    root = ET.parse(path).getroot()
+    for case in root.iter("testcase"):
+        test = f"{case.get('classname')}#{case.get('name')}"
+        if test in hung:
+            expected = f"Test instrumentation process crashed. Check {test}.txt for details"
+            failures = case.findall("failure")
+            if len(failures) != 1 or (failures[0].text or "").strip() != expected or failures[0].attrib:
+                sys.exit(f"Unexpected result for hung test {test}")
+            case.remove(failures[0])
+            hung.remove(test)
+    remaining = ET.tostring(root, encoding="unicode").lower()
+    if root.find(".//error") is not None or "process crashed" in remaining or "instrumentation_failed" in remaining:
+        sys.exit(f"Unexpected crash or instrumentation error in {path}")
+if hung:
+    sys.exit(f"Missing results for {sorted(hung)}")
+PYTHON
 }
 complete_results() {
   local announced reported

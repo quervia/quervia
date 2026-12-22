@@ -312,10 +312,9 @@ class TransitGuidanceFlowTest {
         application.testService = object : PlanningService {
             override val mapStyle get() = style
             override suspend fun search(query: String) = listOf(if (query.startsWith("Bonn")) bonn else zoo)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
-                planning.record("bicycle requested fromHome=${start == home} toZoo=${destination == end}")
-                return BicycleRoute(listOf(start, destination), 6_000.0, 1_200.0).also { planning.record("bicycle returned") }
-            }
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 6_000.0, 1_200.0)
+                    .also { planning.record("bicycle answered fromHome=${start == home} toZoo=${destination == end}") }
             override suspend fun transitConnections(
                 start: MapPoint,
                 destination: MapPoint,
@@ -339,10 +338,7 @@ class TransitGuidanceFlowTest {
         }
         application.testLocation = object : LocationSource {
             override fun access() = LocationAccess.PRECISE
-            override suspend fun currentFix(): LocationOutcome.Fix {
-                planning.record("fix requested")
-                return LocationOutcome.Fix(home, 10f, false).also { planning.record("fix returned") }
-            }
+            override suspend fun currentFix() = LocationOutcome.Fix(home, 10f, false).also { planning.record("fix answered") }
             override fun fixes(): Flow<LocationOutcome> = this@TransitGuidanceFlowTest.fixes.receiveAsFlow()
         }
     }
@@ -4213,8 +4209,9 @@ private class PlanningTrace {
             scenario.onActivity { activity ->
                 state = runCatching {
                     val plan = ViewModelProvider(activity)[PlannerViewModel::class.java].state.value
-                    "focus=${activity.hasWindowFocus()} search=${plan.searchOpen} selectedZoo=${plan.destination?.point == destination} " +
-                        "hasDestination=${plan.destination != null} granted=${plan.locationGranted} locating=${plan.locating} " +
+                    val toZoo = plan.destination?.let { it.point == destination }
+                    "focus=${activity.hasWindowFocus()} search=${plan.searchOpen} toZoo=$toZoo " +
+                        "granted=${plan.locationGranted} locating=${plan.locating} " +
                         "locationNotice=${plan.locationNotice != null} hasStart=${plan.start != null} mode=${plan.mode} " +
                         "loading=${plan.bicycle.loading} route=${plan.bicycle.route != null} error=${plan.bicycle.error != null}"
                 }.getOrDefault("Planner unavailable")

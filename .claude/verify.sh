@@ -31,23 +31,23 @@ PKG="de.quervia.app"
 # Every class under app/src/androidTest must appear here (checked below).
 flow_classes() {
   case "$1" in
-    suche)            echo "SearchFlowTest StartScreenTest" ;;
-    fahrrad)          echo "BicycleFlowTest StartScreenTest ModeSwitchFlowTest" ;;
-    oepnv)            echo "TransitFlowTest" ;;
+    search)           echo "SearchFlowTest StartScreenTest" ;;
+    bicycle)          echo "BicycleFlowTest StartScreenTest ModeSwitchFlowTest" ;;
+    transit)          echo "TransitFlowTest" ;;
     navigation)       echo "NavigationFlowTest" ;;
-    eigene-dienste)   echo "OwnServicesOnlyTest" ;;
+    own-services)     echo "OwnServicesOnlyTest" ;;
     position)         echo "OwnPositionFlowTest LocationFlowTest" ;;
-    fehler)           echo "FailureFlowTest" ;;
-    oepnv-begleiten)  echo "TransitGuidanceFlowTest" ;;
-    ziele)            echo "SavedDestinationsFlowTest" ;;
-    barrierefreiheit) echo "AccessibilityFlowTest" ;;
-    routenlink)       echo "RouteLinkFlowTest RouteLinkColdStartTest" ;;
-    weltkarte)        echo "WorldMapTest" ;;
+    failures)         echo "FailureFlowTest" ;;
+    transit-guidance) echo "TransitGuidanceFlowTest" ;;
+    destinations)     echo "SavedDestinationsFlowTest" ;;
+    accessibility)    echo "AccessibilityFlowTest" ;;
+    route-link)       echo "RouteLinkFlowTest RouteLinkColdStartTest" ;;
+    world-map)        echo "WorldMapTest" ;;
     regional)         echo "RealBackendTest" ;;
     *) return 1 ;;
   esac
 }
-FLOWS="suche fahrrad oepnv navigation eigene-dienste position fehler oepnv-begleiten ziele barrierefreiheit routenlink weltkarte regional"
+FLOWS="search bicycle transit navigation own-services position failures transit-guidance destinations accessibility route-link world-map regional"
 HELPERS="NoLocation LayoutGuard FailureEvidence"   # androidTest files without tests
 
 usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
@@ -61,34 +61,34 @@ while [ $# -gt 0 ]; do
     --server) SERVER=1 ;;
     --scope) shift; SCOPE="${1:-all}" ;;
     --variant) shift; VARIANTS=$(echo "${1:-}" | tr ',' ' ')
-       [ -n "$VARIANTS" ] || { echo "--variant braucht eine Liste, z. B. hoch,quer,quer13" >&2; exit 2; }
+       [ -n "$VARIANTS" ] || { echo "--variant needs a list, e.g. hoch,quer,quer13" >&2; exit 2; }
        for v in $VARIANTS; do
-         echo "$v" | grep -qE '^(hoch|quer)(13|20)?$' || { echo "Unbekannte Variante: $v (hoch, quer, hoch13, quer13, hoch20, quer20)" >&2; exit 2; }
+         echo "$v" | grep -qE '^(hoch|quer)(13|20)?$' || { echo "Unknown variant: $v (hoch, quer, hoch13, quer13, hoch20, quer20)" >&2; exit 2; }
        done ;;
     --stage) shift; STAGES=$(echo "${1:-}" | tr ',' ' ' | xargs)   # xargs trims, so "," counts as empty
-       [ -n "$STAGES" ] || { echo "--stage braucht eine Liste aus android, web, rest" >&2; exit 2; }
+       [ -n "$STAGES" ] || { echo "--stage needs a list of android, web, rest" >&2; exit 2; }
        for st in $STAGES; do
-         case "$st" in android|web|rest) ;; *) echo "Unbekannte Stufe: $st (android, web, rest)" >&2; exit 2 ;; esac
+         case "$st" in android|web|rest) ;; *) echo "Unknown stage: $st (android, web, rest)" >&2; exit 2 ;; esac
        done ;;
     --device-only) DEVICE_ONLY=1 ;;
     --list-flows) for f in $FLOWS; do printf '%-17s %s\n' "$f" "$(flow_classes "$f")"; done; exit 0 ;;
     -h|--help) usage; exit 0 ;;
-    -*) echo "Unbekannte Option: $1" >&2; usage >&2; exit 2 ;;
-    *) flow_classes "$1" >/dev/null || { echo "Unbekannter Flow: $1 (siehe --list-flows)" >&2; exit 2; }
+    -*) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *) flow_classes "$1" >/dev/null || { echo "Unknown flow: $1 (see --list-flows)" >&2; exit 2; }
        SELECTED="$SELECTED $1" ;;
   esac
   shift
 done
 if [ $FAST = 1 ] && { [ $DEVICE = 1 ] || [ $SERVER = 1 ] || [ -n "$SELECTED" ]; }; then
-  echo "--fast prüft nur geänderte Dateien ohne Gerät; --device/--server/Flows nur ohne --fast" >&2; exit 2
+  echo "--fast checks only changed files, without a device; --device/--server/flows only without --fast" >&2; exit 2
 fi
 if [ -n "$STAGES" ] && { [ $FAST = 1 ] || [ $DEVICE_ONLY = 1 ]; }; then
-  echo "--stage wählt Teile der vollen Stufe; nicht mit --fast oder --device-only" >&2; exit 2
+  echo "--stage picks parts of the full stage; not with --fast or --device-only" >&2; exit 2
 fi
 # stage NAME: true if this part of the fast stage runs (every part without --stage).
 stage() { [ -z "$STAGES" ] || case " $STAGES " in *" $1 "*) true ;; *) false ;; esac; }
 if { [ -n "$VARIANTS" ] || [ $DEVICE_ONLY = 1 ]; } && [ $DEVICE = 0 ] && [ $SERVER = 0 ]; then
-  echo "--variant und --device-only nur mit --device oder --server" >&2; exit 2
+  echo "--variant and --device-only only with --device or --server" >&2; exit 2
 fi
 
 # --- One run per checkout --------------------------------------------------------------------
@@ -111,7 +111,7 @@ try_run_lock() {
     elif [ -z "$(find "$RUN_LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
       return 1   # just created, owner not written yet
     fi
-    echo "verify.sh: Halter der Sperre ($holder) läuft nicht mehr, Sperre wird übernommen" >&2
+    echo "verify.sh: the holder of the lock ($holder) no longer runs, taking the lock over" >&2
     rm -f "$RUN_LOCK/owner"; rmdir "$RUN_LOCK" 2>/dev/null
     mkdir "$RUN_LOCK" 2>/dev/null || return 1
   fi
@@ -120,10 +120,10 @@ try_run_lock() {
 lock_waited=0
 until try_run_lock; do
   if [ "${VERIFY_IF_BUSY:-wait}" = skip ] || [ "$lock_waited" -ge "${VERIFY_LOCK_WAIT:-1800}" ]; then
-    echo "verify.sh: in diesem Checkout läuft schon verify.sh ($(cat "$RUN_LOCK/owner" 2>/dev/null)); nichts geprüft" >&2
+    echo "verify.sh: verify.sh already runs in this checkout ($(cat "$RUN_LOCK/owner" 2>/dev/null)); nothing checked" >&2
     exit 75
   fi
-  [ $((lock_waited % 60)) = 0 ] && echo "verify.sh: in diesem Checkout läuft schon verify.sh ($(cat "$RUN_LOCK/owner" 2>/dev/null)), warte …" >&2
+  [ $((lock_waited % 60)) = 0 ] && echo "verify.sh: verify.sh already runs in this checkout ($(cat "$RUN_LOCK/owner" 2>/dev/null)), waiting …" >&2
   sleep 5; lock_waited=$((lock_waited + 5))
 done
 trap run_lock_release EXIT
@@ -143,7 +143,7 @@ run() {
   if "$@" >"$log" 2>&1; then
     end=$(date +%s); record PASS "$name" "$((end - start)) s"
   else
-    end=$(date +%s); record FAIL "$name" "$((end - start)) s, Log: .claude/verify-out/$name.log"
+    end=$(date +%s); record FAIL "$name" "$((end - start)) s, log: .claude/verify-out/$name.log"
     tail -n 40 "$log" | sed 's/^/    /'
   fi
 }
@@ -194,10 +194,10 @@ check_feature_map() {
     case " $HELPERS " in *" $cls "*) continue ;; esac
     found=0
     for f in $FLOWS; do case " $(flow_classes "$f") " in *" $cls "*) found=1 ;; esac; done
-    [ $found = 1 ] || { echo "Testklasse $cls keinem Flow zugeordnet (verify.sh, flow_classes)"; ok=1; }
+    [ $found = 1 ] || { echo "Test class $cls belongs to no flow (verify.sh, flow_classes)"; ok=1; }
   done
   for f in $FLOWS; do
-    grep -q "\`$f\`" docs/feature-map.md || { echo "Flow $f fehlt in docs/feature-map.md"; ok=1; }
+    grep -q "\`$f\`" docs/feature-map.md || { echo "Flow $f is missing in docs/feature-map.md"; ok=1; }
   done
   return $ok
 }
@@ -212,65 +212,65 @@ check_artifact_retention() {
     [ -f "$f" ] || continue
     ups=$(grep -c 'actions/upload-artifact' "$f" || true)
     keeps=$(grep -cE '^[[:space:]]*retention-days:' "$f" || true)
-    [ "$ups" -le "$keeps" ] || { echo "$f: $ups Artefakt-Uploads, nur $keeps mit retention-days"; ok=1; }
+    [ "$ups" -le "$keeps" ] || { echo "$f: $ups artifact uploads, only $keeps with retention-days"; ok=1; }
     for days in $(grep -oE '^[[:space:]]*retention-days:[[:space:]]*[0-9]+' "$f" | grep -oE '[0-9]+$'); do
       [ "$days" -le 7 ] || { echo "$f: retention-days $days > 7"; ok=1; }
     done
   done
   return $ok
 }
-run artefakt-aufbewahrung check_artifact_retention
+run artifact-retention check_artifact_retention
 
 # The repository is public: no secrets, and none of the operator's private data (address, private e-mail).
 # Secrets are found by their shape. A bcrypt hash needs its full 53 characters, so the placeholder '$2a$14$…' in the docs passes.
 SECRETS='-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[abpr]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{32,}|\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}'
 check_secrets() {
-  if git grep -IlE --untracked -e "$SECRETS"; then echo "Sieht nach einem Geheimnis aus (Dateien oben)."; return 1; fi
+  if git grep -IlE --untracked -e "$SECRETS"; then echo "Looks like a secret (files above)."; return 1; fi
 }
-run geheimnisse check_secrets
+run secrets check_secrets
 # The private patterns cannot live in the public repository, so they come from a file on the maintainer's machines
 # (extended regular expressions, one per line, matched case-insensitively).
 PRIVATE_PATTERNS="${QUERVIA_PRIVATE_PATTERNS:-$HOME/.quervia-release/private-patterns.txt}"
 check_private_data() {
   local ok=0
-  if git grep -IniE --untracked -f "$PRIVATE_PATTERNS"; then echo "Private Angaben in den Dateien oben."; ok=1; fi
+  if git grep -IniE --untracked -f "$PRIVATE_PATTERNS"; then echo "Private data in the files above."; ok=1; fi
   if [ -n "$BASE" ] && git log --format='%h %an <%ae> / %cn <%ce>' "$BASE..HEAD" | grep -iE -f "$PRIVATE_PATTERNS"; then
-    echo "Private Angaben in Autor oder Committer der Commits oben."; ok=1
+    echo "Private data in author or committer of the commits above."; ok=1
   fi
   return $ok
 }
 if [ -s "$PRIVATE_PATTERNS" ]; then
-  run private-angaben check_private_data
+  run private-data check_private_data
 else
-  record SKIP private-angaben "keine Musterdatei $PRIVATE_PATTERNS (liegt nur auf den Rechnern des Maintainers)"
+  record SKIP private-data "no pattern file $PRIVATE_PATTERNS (only on the maintainer's machines)"
 fi
 
 # --- 2. Changes that weaken their own checks ------------------------------------------------
 if [ -z "$BASE" ]; then
-  record SKIP pruefungen-unveraendert "kein origin/main zum Vergleich"
+  record SKIP checks-unchanged "no origin/main to compare with"
 else
   warn=""
   touched=$(changed_files | grep -E '^(\.claude/verify\.sh|\.claude/verify-fast\.sh|\.claude/hooks/|\.claude/settings\.json|\.claude/reliability\.md|REVIEW\.md|\.github/workflows/|\.editorconfig$|config/detekt|ruff\.toml$|mypy\.ini$|web/biome\.jsonc$)' | tr '\n' ' ' | sed 's/ $//')
-  [ -n "$touched" ] && warn="ändert Prüfungen: $touched"
+  [ -n "$touched" ] && warn="changes checks: $touched"
   TEST_DIRS="app/src/test app/src/androidTest backend/tests web/tests"
   # shellcheck disable=SC2086
   deleted=$(git diff --name-only --diff-filter=D "$BASE" -- $TEST_DIRS | tr '\n' ' ' | sed 's/ $//')
-  [ -n "$deleted" ] && warn="$warn; löscht Tests: $deleted"
+  [ -n "$deleted" ] && warn="$warn; deletes tests: $deleted"
   # shellcheck disable=SC2086
   test_diff=$(git diff "$BASE" -- $TEST_DIRS)
   weakened=$(echo "$test_diff" | grep -cE '^\+.*(@Ignore|assumeTrue|@unittest\.skip|skipTest\(|test\.skip|test\.fixme|describe\.skip|\.only\()' || true)
-  [ "$weakened" != 0 ] && warn="$warn; $weakened neue Skip/Ignore/assume/only-Zeilen"
+  [ "$weakened" != 0 ] && warn="$warn; $weakened new skip/ignore/assume/only lines"
   # More assertions gone than added: a test may have been loosened (version 2: tests are watched too).
   removed=$(echo "$test_diff" | grep -E '^-[^-]' | grep -cE 'assert|expect\(' || true)
   added=$(echo "$test_diff" | grep -E '^\+[^+]' | grep -cE 'assert|expect\(' || true)
-  [ "$removed" -gt "$added" ] && warn="$warn; $removed Assertion-Zeilen entfernt, $added hinzugefügt"
+  [ "$removed" -gt "$added" ] && warn="$warn; $removed assertion lines removed, $added added"
   # Placeholders that pass without checking a value.
   placeholders=$(echo "$test_diff" | grep -E '^\+[^+]' | grep -cE 'assertTrue\((true|True|1)\)|toBeDefined\(\)|toBeTruthy\(\)|\.assertExists\(\)' || true)
-  [ "$placeholders" != 0 ] && warn="$warn; $placeholders neue Platzhalter (assertTrue(true), toBeDefined/toBeTruthy, assertExists statt assertIsDisplayed)"
+  [ "$placeholders" != 0 ] && warn="$warn; $placeholders new placeholders (assertTrue(true), toBeDefined/toBeTruthy, assertExists instead of assertIsDisplayed)"
   if [ -n "$warn" ]; then
-    record WARN pruefungen-unveraendert "${warn#; } (nur mit Begründung im PR)"
+    record WARN checks-unchanged "${warn#; } (only with a reason in the PR)"
   else
-    record PASS pruefungen-unveraendert "keine Prüfung geändert"
+    record PASS checks-unchanged "no check changed"
   fi
 fi
 fi  # stage rest
@@ -287,7 +287,7 @@ python_tools_ready() {
   [ "$("$PY_TOOLS/bin/ruff" --version 2>/dev/null)" = "$ruff" ] \
     && "$PY_TOOLS/bin/mypy" --version 2>/dev/null | grep -q "^$mypy " && return 0
   python3 -m venv "$PY_TOOLS" && "$PY_TOOLS/bin/pip" install -q --disable-pip-version-check -r requirements-dev.txt \
-    || { echo "$ruff / $mypy nicht installierbar (python3 -m venv, pip, Netz?)"; return 1; }
+    || { echo "$ruff / $mypy cannot be installed (python3 -m venv, pip, network?)"; return 1; }
 }
 # python_style [FILE...]: lint and format check, of the whole repository without files. Fix with: ruff check --fix; ruff format
 python_style() {
@@ -306,19 +306,19 @@ KOTLIN_STYLE=":app:ktlintCheck :app:detekt"   # fix the layout with ./gradlew :a
 fast_stage() {
   local files py fixtures mods m tests t f u kt cls classes gradle_args web
   files=$(changed_files)
-  if [ -z "$files" ]; then record PASS schnell "nichts geändert gegenüber main"; return; fi
+  if [ -z "$files" ]; then record PASS fast "nothing changed against main"; return; fi
 
   # Backend: compile the changed files, then only the test modules that use them (or a module importing them).
   py=$(echo "$files" | grep -E '^backend/.*\.py$' | while read -r f; do [ -f "$f" ] && echo "$f"; done)
   # Types cross module boundaries: any backend change, or one to the check itself, checks all gateway modules.
   if [ -n "$py" ] || echo "$files" | grep -qE '^(mypy\.ini|requirements-dev\.txt)$'; then
-    run schnell-python-typen python_types
+    run fast-python-types python_types
   fi
   if [ -n "$py" ]; then
     # shellcheck disable=SC2086
-    run schnell-python-syntax python3 -m py_compile $py
+    run fast-python-syntax python3 -m py_compile $py
     # shellcheck disable=SC2086
-    run schnell-python-stil python_style $py
+    run fast-python-style python_style $py
   fi
   fixtures=$(echo "$files" | grep '^backend/tests/fixtures/')
   if [ -n "$py$fixtures" ]; then
@@ -345,9 +345,9 @@ fast_stage() {
     if [ -n "$(echo $tests)" ]; then
       # Modules as arguments, never inside the -c string: a newline in $tests would end the command there.
       # shellcheck disable=SC2086
-      run schnell-backend-tests bash -c 'cd backend/tests && python3 -m unittest "$@"' unittest $tests
+      run fast-backend-tests bash -c 'cd backend/tests && python3 -m unittest "$@"' unittest $tests
     else
-      record SKIP schnell-backend-tests "kein Testmodul nutzt die geänderten Dateien; nur Syntax geprüft"
+      record SKIP fast-backend-tests "no test module uses the changed files; only syntax checked"
     fi
   fi
 
@@ -355,7 +355,7 @@ fast_stage() {
   kt=$(echo "$files" | grep -E '^(app/|gradle/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$)')
   if [ -n "$kt" ]; then
     if [ -z "$SDK" ]; then
-      record SKIP schnell-android "kein Android-SDK; Kotlin nicht verifiziert"
+      record SKIP fast-android "no Android SDK; Kotlin not verified"
     else
       gradle_args="$KOTLIN_STYLE compileDebugKotlin compileDebugUnitTestKotlin"
       echo "$kt" | grep -q '^app/src/androidTest/' && gradle_args="$gradle_args compileDebugAndroidTestKotlin"
@@ -375,9 +375,9 @@ fast_stage() {
       # No globbing: "--tests *.FooTest" goes to Gradle as written.
       set -f
       # shellcheck disable=SC2086
-      run schnell-android ./gradlew --console=plain $gradle_args
+      run fast-android ./gradlew --console=plain $gradle_args
       set +f
-      [ -z "$(echo $classes)" ] && record INFO schnell-android "nur kompiliert: keine Unit-Testklasse zu den geänderten Dateien"
+      [ -z "$(echo $classes)" ] && record INFO fast-android "compiled only: no unit test class for the changed files"
     fi
   fi
 
@@ -386,12 +386,12 @@ fast_stage() {
   web=$(echo "$files" | grep -E '^web/' | grep -vE '^web/(node_modules|dist)/')
   if [ -n "$web" ]; then
     if [ ! -d web/node_modules ]; then
-      record SKIP schnell-web "web/node_modules fehlt (npm --prefix web ci); Typen und Unit-Tests nicht geprüft"
+      record SKIP fast-web "web/node_modules is missing (npm --prefix web ci); types and unit tests not checked"
     else
-      run schnell-web bash -c "cd web && npm run --silent lint && npx tsc --noEmit && npx tsc --noEmit -p tsconfig.tests.json && npm run --silent test"
+      run fast-web bash -c "cd web && npm run --silent lint && npx tsc --noEmit && npx tsc --noEmit -p tsconfig.tests.json && npm run --silent test"
     fi
   fi
-  [ -z "$py$fixtures$kt$web" ] && record PASS schnell "nur Dateien ohne schnelle Prüfung geändert (Doku, Skripte); vor dem PR verify.sh"
+  [ -z "$py$fixtures$kt$web" ] && record PASS fast "only files without a fast check changed (docs, scripts); verify.sh before the PR"
   return 0
 }
 
@@ -401,27 +401,27 @@ else
 # --- 3. Backend ------------------------------------------------------------------------------
 if stage rest; then
 if [ $DO_BACKEND = 1 ]; then
-  run python-stil python_style
-  run python-typen python_types
+  run python-style python_style
+  run python-types python_types
   run backend python3 -m unittest discover -s backend/tests
 else
-  record SKIP backend "Diff berührt backend/ nicht"
+  record SKIP backend "the diff does not touch backend/"
 fi
 fi  # stage rest
 
 # --- 4. Android: code style (stage rest); unit tests, lint, build (stage android) -------------
 # Code style sits in rest, not android: the android stage is CI's longest job, and ktlint/detekt would lengthen it.
 if stage android || stage rest; then
-ANDROID_CHECK=android; stage android || ANDROID_CHECK=kotlin-stil
+ANDROID_CHECK=android; stage android || ANDROID_CHECK=kotlin-style
 if [ $DO_ANDROID = 0 ]; then
-  record SKIP "$ANDROID_CHECK" "Diff berührt app/ und Gradle nicht"
+  record SKIP "$ANDROID_CHECK" "the diff does not touch app/ or Gradle"
 elif [ -z "$SDK" ] && [ -n "${VERIFY_REQUIRE_ANDROID:-}" ]; then
-  record FAIL "$ANDROID_CHECK" "kein Android-SDK, aber VERIFY_REQUIRE_ANDROID gesetzt"
+  record FAIL "$ANDROID_CHECK" "no Android SDK, but VERIFY_REQUIRE_ANDROID is set"
 elif [ -z "$SDK" ]; then
-  record SKIP "$ANDROID_CHECK" "kein Android-SDK (ANDROID_HOME/local.properties); nicht verifiziert"
+  record SKIP "$ANDROID_CHECK" "no Android SDK (ANDROID_HOME/local.properties); not verified"
 else
   # shellcheck disable=SC2086
-  stage rest && run kotlin-stil ./gradlew --console=plain $KOTLIN_STYLE
+  stage rest && run kotlin-style ./gradlew --console=plain $KOTLIN_STYLE
   stage android && run android ./gradlew --console=plain testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
 fi
 fi  # stage android, rest
@@ -430,9 +430,9 @@ fi  # stage android, rest
 # The e2e checks start backend/Caddyfile with compose.proxy.yaml and a stub gateway, so they also guard the app's endpoint.
 if stage web; then
 if [ $DO_WEB = 0 ]; then
-  record SKIP web "Diff berührt web/ und die Proxy-Konfiguration nicht"
+  record SKIP web "the diff does not touch web/ or the proxy configuration"
 elif ! command -v npm >/dev/null 2>&1; then
-  if [ -n "${VERIFY_REQUIRE_WEB:-}" ]; then record FAIL web "kein npm, aber VERIFY_REQUIRE_WEB gesetzt"; else record SKIP web "kein npm (Node.js); nicht verifiziert"; fi
+  if [ -n "${VERIFY_REQUIRE_WEB:-}" ]; then record FAIL web "no npm, but VERIFY_REQUIRE_WEB is set"; else record SKIP web "no npm (Node.js); not verified"; fi
 else
   # The real operator file is never committed; without one, check against the placeholders (operator.example.json).
   if [ -z "${QUERVIA_OPERATOR:-}" ] && [ ! -f web/operator.json ]; then export QUERVIA_EXAMPLE_OPERATOR=1; fi
@@ -440,11 +440,11 @@ else
     npm --prefix web ci --no-fund --no-audit && npm --prefix web run build && (cd web && npx tsc --noEmit -p tsconfig.tests.json)
   }
   run web-build web_build
-  run web-stil npm --prefix web run --silent lint
+  run web-style npm --prefix web run --silent lint
   # The modules of web/src in Node, without browser or Docker (web/tests/*.test.ts, #328).
   run web-unit npm --prefix web run --silent test
   if ! docker info >/dev/null 2>&1; then
-    if [ -n "${VERIFY_REQUIRE_WEB:-}" ]; then record FAIL web-e2e "kein Docker, aber VERIFY_REQUIRE_WEB gesetzt"; else record SKIP web-e2e "kein laufendes Docker; Proxy und Website nicht verifiziert"; fi
+    if [ -n "${VERIFY_REQUIRE_WEB:-}" ]; then record FAIL web-e2e "no Docker, but VERIFY_REQUIRE_WEB is set"; else record SKIP web-e2e "Docker is not running; proxy and website not verified"; fi
   else
     web_e2e() {
       # A no-op when the browser is already there; CI and the cloud container bring their own.
@@ -479,9 +479,9 @@ pick_emulator() {
 connected() {  # connected NAME EXTRA_GRADLE_ARGS...
   local name="$1"; shift
   local filter timeout v
-  if [ -z "$SDK" ]; then record FAIL "$name" "angefordert, aber kein Android-SDK"; return; fi
+  if [ -z "$SDK" ]; then record FAIL "$name" "requested, but no Android SDK"; return; fi
   if [ -z "$(pick_emulator)" ]; then
-    record FAIL "$name" "angefordert, aber kein laufender Emulator (adb devices); Pixel wird bewusst nicht genutzt"
+    record FAIL "$name" "requested, but no emulator is running (adb devices); a phone is never used"
     return
   fi
   filter=$(class_filter)
@@ -546,23 +546,23 @@ device_run() {
   keep_diagnostics "$diagnostics" "$results" "$failed"
   hanging=$(sort -u "$hung" 2>/dev/null)
   if [ "$rc" != 1 ] || [ -z "$hanging" ] || [ "$failed" != "$hanging" ]; then
-    record FAIL "$name" "$((end - start)) s, Log: .claude/verify-out/$name.log"
+    record FAIL "$name" "$((end - start)) s, log: .claude/verify-out/$name.log"
     return
   fi
   again=$(paste -sd, - <<< "$failed")
-  echo "==> $name: hing im Emulator, einmal einzeln: $again"
+  echo "==> $name: hung in the emulator, once more alone: $again"
   rm -f "$hung"
   rm -rf "$results" "$ADDITIONAL_OUTPUT"
   if VERIFY_HUNG_FILE="$hung" VERIFY_DIAGNOSTICS="$diagnostics/again" "${cmd[@]}" "-Pandroid.testInstrumentationRunnerArguments.class=$again" \
-      >"$OUT/$name-wiederholung.log" 2>&1 && [ ! -s "$hung" ] \
+      >"$OUT/$name-rerun.log" 2>&1 && [ ! -s "$hung" ] \
       && failed_again=$(failed_tests "$results") && [ -z "$failed_again" ] \
       && passed=$(passed_tests "$results") && [ "$passed" = "$failed" ]; then
     rm -f "$hung"
-    record WARN "$name" "$((end - start)) s; hing ohne Ende (Muster Emulator-Grafiktreiber, #162), vom Wächter beendet, einzeln wiederholt grün: $again"
+    record WARN "$name" "$((end - start)) s; hung for good (pattern emulator graphics driver, #162), ended by the guard, green when run again alone: $again"
   else
     keep_diagnostics "$diagnostics/again" "$results" "$(failed_tests "$results")"
-    record FAIL "$name" "$((end - start)) s; hing und war auch einzeln rot$([ -s "$hung" ] && echo ' (hing wieder)'): $again, Log: .claude/verify-out/$name-wiederholung.log"
-    tail -n 40 "$OUT/$name-wiederholung.log" | sed 's/^/    /'
+    record FAIL "$name" "$((end - start)) s; hung and was red alone, too$([ -s "$hung" ] && echo ' (hung again)'): $again, log: .claude/verify-out/$name-rerun.log"
+    tail -n 40 "$OUT/$name-rerun.log" | sed 's/^/    /'
   fi
 }
 # keep_diagnostics DIR RESULTS TESTS: collects in DIR what the run left about TESTS, for at most 5 of them: when everything
@@ -579,7 +579,7 @@ keep_diagnostics() {
     find "$2" -name "logcat-${test%#*}-${test#*#}.txt" -exec cp {} "$dir/$name.logcat.txt" \;
     [ -d "$ADDITIONAL_OUTPUT" ] && find "$ADDITIONAL_OUTPUT" -name "$name.*" -exec cp {} "$dir/" \;
   done <<< "$3"
-  [ $number -le 5 ] || echo "Diagnose nur für die ersten 5 von $number Tests" | tee "$dir/README.txt"
+  [ $number -le 5 ] || echo "diagnostics only of the first 5 of $number tests" | tee "$dir/README.txt"
 }
 
 # Gradle reports a guard stop as a crash. Only accept that exact failure on the test the guard ended.
@@ -588,7 +588,7 @@ only_tests_failed() {
   if [ -e "$3" ]; then hung=$(cat "$3") || return 1; fi
   grep -q 'There were failing tests' "$1" || return 1
   if grep -Ei 'Process crashed|INSTRUMENTATION_FAILED' "$1"; then return 1; fi
-  lost=$(sed -n 's/^hang-guard: \(.*\) endete ohne Ergebnis.*/\1/p' "$1") || return 1
+  lost=$(sed -n 's/^hang-guard: \(.*\) ended without a result.*/\1/p' "$1") || return 1
   if comm -23 <(sort -u <<< "$lost") <(sort -u <<< "$hung") | grep .; then return 1; fi
   python3 - "$2" "$hung" <<'PYTHON'
 import sys
@@ -616,7 +616,7 @@ PYTHON
 }
 complete_results() {
   local announced reported
-  announced=$(sed -n 's/^hang-guard: \([0-9]*\) Tests angekündigt$/\1/p' "$1")
+  announced=$(sed -n 's/^hang-guard: \([0-9]*\) tests announced$/\1/p' "$1")
   reported=$(find "$2" -name 'TEST-*.xml' -exec grep -h '<testcase ' {} + | wc -l) || return 1
   [ -n "$announced" ] && [ "$announced" -gt 0 ] && [ "$announced" -eq "$reported" ]
 }
@@ -666,13 +666,13 @@ summarize_instrumented() {
     s=$((s + $(suite_attr skipped "$x")))
   done < <(find app/build/outputs/androidTest-results/connected -name 'TEST-*.xml' 2>/dev/null)
   if [ "$t" = 0 ]; then
-    record FAIL "$1" "keine Testergebnisse gefunden (app/build/outputs/androidTest-results/connected)"
+    record FAIL "$1" "no test results found (app/build/outputs/androidTest-results/connected)"
     return
   fi
   [ "$f" -gt 0 ] && list_failures app/build/outputs/androidTest-results/connected
-  serial=$(sed -n 's/^emulator-lock: Gerät \(emulator-[0-9]*\).*/\1/p' "$OUT/$1.log" | head -n 1)
-  echo "$1: $t Tests, $f fehlgeschlagen, $s übersprungen${serial:+ auf $serial}" >> "$OUT/$1.log"
-  RESULTS="$RESULTS""INFO|$1|$t Tests, $f fehlgeschlagen, $s übersprungen${serial:+ auf $serial} (Berichte: app/build/reports/androidTests/connected)
+  serial=$(sed -n 's/^emulator-lock: device \(emulator-[0-9]*\).*/\1/p' "$OUT/$1.log" | head -n 1)
+  echo "$1: $t tests, $f failed, $s skipped${serial:+ on $serial}" >> "$OUT/$1.log"
+  RESULTS="$RESULTS""INFO|$1|$t tests, $f failed, $s skipped${serial:+ on $serial} (reports: app/build/reports/androidTests/connected)
 "
 }
 
@@ -685,12 +685,12 @@ if [ $SERVER = 1 ]; then
     local body
     body=$(curl -fsS -m 15 "$ENDPOINT/status") || return 1
     echo "$body"
-    echo "$body" | python3 -c 'import json,sys; s=json.load(sys.stdin); r=s.get("release") or {}; assert not s.get("maintenance"), "Wartung"; assert r.get("id"), "kein aktiver Stand"; print("Stand", r["id"], "Fahrplan", (r.get("timetable") or {}).get("firstDay"), "bis", (r.get("timetable") or {}).get("lastDay"), "Echtzeit", s.get("realtime"))'
+    echo "$body" | python3 -c 'import json,sys; s=json.load(sys.stdin); r=s.get("release") or {}; assert not s.get("maintenance"), "maintenance"; assert r.get("id"), "no active release"; print("release", r["id"], "timetable", (r.get("timetable") or {}).get("firstDay"), "to", (r.get("timetable") or {}).get("lastDay"), "realtime", s.get("realtime"))'
   }
   run server-status status_check
   # Most flow tests answer from a fixed planning boundary and never reach the server. With a flow
   # selection, also run the tests that do, so --server really talks to the hosted service.
-  [ -n "$SELECTED" ] && EXTRA_FLOWS="regional eigene-dienste"
+  [ -n "$SELECTED" ] && EXTRA_FLOWS="regional own-services"
   # One run against the hosted service at a time: the gateway's rate limit is shared by all emulators.
   QUERVIA_GATEWAY_LOCK=1 connected server-device "-PquerviaEndpoint=$ENDPOINT" \
     -Pandroid.testInstrumentationRunnerArguments.realBackend=true \
@@ -699,10 +699,10 @@ fi
 
 # --- Summary -------------------------------------------------------------------------------
 echo
-echo "=== verify.sh Ergebnis ($(git rev-parse --short HEAD 2>/dev/null)$( { ! git diff --quiet HEAD 2>/dev/null || [ -n "$(git ls-files --others --exclude-standard 2>/dev/null)" ]; } && echo ', mit lokalen Änderungen')) ==="
+echo "=== verify.sh result ($(git rev-parse --short HEAD 2>/dev/null)$( { ! git diff --quiet HEAD 2>/dev/null || [ -n "$(git ls-files --others --exclude-standard 2>/dev/null)" ]; } && echo ', with local changes')) ==="
 printf '%s' "$RESULTS" | while IFS='|' read -r state name detail; do
   [ -n "$state" ] && printf '%-5s %-24s %s\n' "$state" "$name" "$detail"
 done
-[ -n "$STAGES" ] && echo "Nur die Stufen: $STAGES (die übrigen prüfen andere Läufe)"
-[ -n "$SELECTED" ] && echo "Flows:$SELECTED${EXTRA_FLOWS:+ (dazu für den Server: $EXTRA_FLOWS)}"
+[ -n "$STAGES" ] && echo "Only the stages: $STAGES (other runs check the rest)"
+[ -n "$SELECTED" ] && echo "Flows:$SELECTED${EXTRA_FLOWS:+ (also, for the server: $EXTRA_FLOWS)}"
 exit $FAILED

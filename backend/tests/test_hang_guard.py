@@ -195,27 +195,27 @@ class HangGuardTest(unittest.TestCase):
                 with self.subTest(name):
                     # Only the lost test, not the one before or after it.
                     self.assertEqual(
-                        [line for line in stderr.splitlines() if "endete ohne Ergebnis" in line],
-                        [f"hang-guard: {lost} endete ohne Ergebnis (Prozess weg)"],
+                        [line for line in stderr.splitlines() if "ended without a result" in line],
+                        [f"hang-guard: {lost} ended without a result (process gone)"],
                     )
                     if counts:
-                        self.assertIn(f"{lost} war blockiert (ANR)", stderr)
+                        self.assertIn(f"{lost} was blocked (ANR)", stderr)
                         self.assertEqual(hung.splitlines(), [lost])
                     else:
-                        self.assertNotIn("war blockiert", stderr)
+                        self.assertNotIn("was blocked", stderr)
                         self.assertEqual(hung, "")
 
     def test_it_says_how_many_tests_the_run_was_to_have(self) -> None:
         # The whole run, although its first test was lost, and not the one test of each process.
         stderr, _ = guard(fixture("process-killed.log"), [], temporary.folder(self))
-        self.assertEqual(stderr.splitlines()[-1], "hang-guard: 2 Tests angekündigt")
+        self.assertEqual(stderr.splitlines()[-1], "hang-guard: 2 tests announced")
 
     def test_a_test_that_hangs_leaves_its_state_and_the_next_one_the_variants_settings(self) -> None:
         folder = temporary.folder(self)
         diagnostics = folder / "diagnostics"
         stderr, hung = guard(hanging(), [], folder, HANGING_COMMAND, VERIFY_TEST_HANG="1", VERIFY_DIAGNOSTICS=str(diagnostics))
         self.assertEqual(hung, f"de.quervia.app.TransitGuidanceFlowTest#{METHOD}\n")
-        self.assertIn("wird beendet", stderr)
+        self.assertIn("ending the app process", stderr)
         # What the device held at the moment the process was ended.
         device = folder / "device"
         ended = (device / "ended").read_text().splitlines()
@@ -289,7 +289,7 @@ class HangGuardTest(unittest.TestCase):
         folder = temporary.folder(self)
         script = HANGING_COMMAND.replace("until", 'touch "$DEVICE/screen_hangs"\nuntil', 1)
         stderr, hung = guard(hanging(), [], folder, script, VERIFY_TEST_HANG="1", VERIFY_DIAGNOSTICS=str(folder / "diagnostics"))
-        self.assertIn("unvollständig", stderr)
+        self.assertIn("incomplete", stderr)
         self.assertEqual(hung, f"de.quervia.app.TransitGuidanceFlowTest#{METHOD}\n")
         self.assertIn("FocusedWindows", (folder / "diagnostics" / f"TransitGuidanceFlowTest.{METHOD}.input-at-hang.txt").read_text())
 

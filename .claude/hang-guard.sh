@@ -22,7 +22,7 @@
 set -uo pipefail
 
 [ $# -ge 1 ] || { echo "usage: $0 COMMAND..." >&2; exit 2; }
-[ -n "${ANDROID_SERIAL:-}" ] || { echo "hang-guard: ANDROID_SERIAL fehlt (nur unter .claude/emulator-lock.sh)" >&2; exit 2; }
+[ -n "${ANDROID_SERIAL:-}" ] || { echo "hang-guard: ANDROID_SERIAL is not set (only under .claude/emulator-lock.sh)" >&2; exit 2; }
 
 ADB="adb"
 if ! command -v adb >/dev/null 2>&1; then
@@ -33,14 +33,14 @@ if ! command -v adb >/dev/null 2>&1; then
   ADB="$sdk/platform-tools/adb"
 fi
 # Without adb the run would go on with no protection at all.
-[ -x "$ADB" ] || command -v "$ADB" >/dev/null 2>&1 || { echo "hang-guard: adb nicht gefunden ($ADB)" >&2; exit 2; }
+[ -x "$ADB" ] || command -v "$ADB" >/dev/null 2>&1 || { echo "hang-guard: adb not found ($ADB)" >&2; exit 2; }
 dev() { "$ADB" -s "$ANDROID_SERIAL" "$@"; }
 
 limit="${VERIFY_TEST_HANG:-210}"
 app="${VERIFY_APP_PACKAGE:-de.quervia.app.dev}"
 setting() { dev shell settings get system "$1" | tr -d '\r'; }
 font=$(setting font_scale) && rotates=$(setting accelerometer_rotation) && [ -n "$font" ] && [ -n "$rotates" ] ||
-  { echo "hang-guard: Schriftgröße oder Drehung von $ANDROID_SERIAL nicht lesbar" >&2; exit 2; }
+  { echo "hang-guard: font size or rotation of $ANDROID_SERIAL not readable" >&2; exit 2; }
 [ "$font" != null ] || font=1.0
 events=$(mktemp)
 window=$(mktemp)
@@ -95,12 +95,12 @@ hung() { [ -n "${VERIFY_HUNG_FILE:-}" ] && echo "$1" >> "$VERIFY_HUNG_FILE"; ret
 # system ended the process before the limit. That counts like a hang. Any other loss of the process (a crash) stays an
 # ordinary failure.
 lost() {
-  echo "hang-guard: $(as_filter "$1") endete ohne Ergebnis (Prozess weg)" >&2
+  echo "hang-guard: $(as_filter "$1") ended without a result (process gone)" >&2
   grep -E 'ActivityManager|AndroidRuntime' "$window" | tail -n 15 >&2
   if failed_before_stop; then
     guard_failed=1
   elif not_responding; then
-    echo "hang-guard: $(as_filter "$1") war blockiert (ANR), zählt als Hänger" >&2
+    echo "hang-guard: $(as_filter "$1") was blocked (ANR), counts as a hang" >&2
     hung "$(as_filter "$1")"
   fi
 }
@@ -121,7 +121,7 @@ save_state() (
     sleep 1
   done
   # shellcheck disable=SC2046
-  kill $(jobs -pr) 2>/dev/null && echo "hang-guard: Diagnose zu $filter unvollständig (nach 20 s abgebrochen)" >&2
+  kill $(jobs -pr) 2>/dev/null && echo "hang-guard: diagnostics of $filter incomplete (stopped after 20 s)" >&2
 )
 # While the hung process still holds the run up, so the next test cannot start before the system has the font.
 reset_settings() {
@@ -134,7 +134,7 @@ reset_settings() {
     awk -v now="${now:-0}" -v font="$font" 'BEGIN { exit !(now - font < 0.01 && font - now < 0.01) }' && return
     sleep 0.5
   done
-  echo "hang-guard: Schriftgröße $font kam im System nicht an (dort ${now:-unbekannt})" >&2
+  echo "hang-guard: font size $font did not reach the system (there ${now:-unknown})" >&2
   return 1
 }
 # A failure may already be on its way out when evidence collection stalls. Never retry that as a graphics hang.
@@ -165,7 +165,7 @@ while kill -0 "$command" 2>/dev/null; do
   fi
   [ -z "$test" ] || [ "$test" = "$ended" ] && continue
   if [ $(( $(date +%s) - since )) -ge "$limit" ]; then
-    echo "hang-guard: $(as_filter "$test") läuft seit $limit s ohne Ende, App-Prozess wird beendet" >&2
+    echo "hang-guard: $(as_filter "$test") has been running for $limit s without an end, ending the app process" >&2
     save_state "$test"
     [ "$(running)" = "$test" ] || continue   # it did end, while its state was saved
     if ! reset_settings; then
@@ -190,6 +190,6 @@ command=""
 sleep 2
 check_lost
 # How many tests the run was to have, for verify.sh: the orchestrator lists them all in one run before it starts each in its own.
-echo "hang-guard: $(sed -n 's/.*TestRunner.*: run started: \([0-9]*\) tests.*/\1/p' "$events" | sort -n | tail -n 1) Tests angekündigt" >&2
+echo "hang-guard: $(sed -n 's/.*TestRunner.*: run started: \([0-9]*\) tests.*/\1/p' "$events" | sort -n | tail -n 1) tests announced" >&2
 [ "$guard_failed" = 0 ] || exit 2
 exit $rc

@@ -86,7 +86,7 @@ class Run:
             f'<testsuites>\n<testsuite name="all" {counts}>\n{cases}</testsuite>\n</testsuites>'
         )
         (folder / "hung").write_text("".join(f"{CLASS}#{name}\n" for name in self.hung))
-        (folder / "log").write_text(f"{self.log}hang-guard: {self.announced} Tests angekündigt\n")
+        (folder / "log").write_text(f"{self.log}hang-guard: {self.announced} tests announced\n")
         (folder / "rc").write_text(str(self.rc))
 
 
@@ -109,7 +109,7 @@ class DeviceVerdictTest(unittest.TestCase):
         }
         command = [str(folder / ".claude" / "verify.sh"), "--device", "--device-only", "--variant", "quer20"]
         result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
-        summary = result.stdout[result.stdout.index("=== verify.sh Ergebnis") :].splitlines()
+        summary = result.stdout[result.stdout.index("=== verify.sh result") :].splitlines()
         verdict = next(line for line in summary if line.startswith(("PASS", "WARN", "FAIL")))
         commands = [path.read_text() for path in sorted((folder / "runs").glob("command-*"))]
         return result.returncode, verdict, commands
@@ -152,7 +152,7 @@ class DeviceVerdictTest(unittest.TestCase):
                 self.assertEqual((code, verdict.split()[0], len(commands)), (1, "FAIL", 2))
 
     def test_a_hang_does_not_hide_what_else_went_wrong_in_the_run(self) -> None:
-        lost = f"hang-guard: {CLASS}#a endete ohne Ergebnis (Prozess weg)\n"
+        lost = f"hang-guard: {CLASS}#a ended without a result (process gone)\n"
         crash = f"Test instrumentation process crashed. Check {CLASS}#h.txt for details"
         runs = {
             "another test failed": Run(h="failed", b="failed", hung=("h",)),
@@ -175,7 +175,7 @@ class DeviceVerdictTest(unittest.TestCase):
                 self.assert_red_at_once(first, Run(h="passed"))
 
     def test_a_test_the_system_ended_as_not_responding_is_a_hang_and_no_crash(self) -> None:
-        log = FAILING + f"hang-guard: {CLASS}#h endete ohne Ergebnis (Prozess weg)\n"
+        log = FAILING + f"hang-guard: {CLASS}#h ended without a result (process gone)\n"
         code, verdict, commands = self.verify(Run(h="failed", hung=("h",), log=log), Run(h="passed"))
         self.assertEqual((code, verdict.split()[0], len(commands)), (0, "WARN", 2))
 

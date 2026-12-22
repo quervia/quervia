@@ -143,7 +143,7 @@ After rolling that out (gateway restarted 12:32 UTC, 5 minutes without oom/die):
 
 Open: Bonn Hbf as start or destination does not connect to the trains.
 
-Live sample 13:50 CET (before the summary-time fix), all 200 with `schedule: realtime`: Bonn Hbf → Köln Hbf 553 ms, Köln Dom → München 596 ms with ICE 43 +10 min, `/trips` with `live: true` in 76 ms. Stops without a platform no longer show „Gl. -“. Emulator against the server (`verify.sh --server oepnv oepnv-begleiten fehler`, main e5cc341 in the archive repository): TransitFlowTest 8/8, TransitGuidanceFlowTest 2/2, FailureFlowTest 8/8, GatewayAnswersTest 6/6; RealBackendTest still expected Munich outside the area and is green after the fix.
+Live sample 13:50 CET (before the summary-time fix), all 200 with `schedule: realtime`: Bonn Hbf → Köln Hbf 553 ms, Köln Dom → München 596 ms with ICE 43 +10 min, `/trips` with `live: true` in 76 ms. Stops without a platform no longer show „Gl. -“. Emulator against the server (`verify.sh --server` with the flows now called `transit`, `transit-guidance` and `failures`, main e5cc341 in the archive repository): TransitFlowTest 8/8, TransitGuidanceFlowTest 2/2, FailureFlowTest 8/8, GatewayAnswersTest 6/6; RealBackendTest still expected Munich outside the area and is green after the fix.
 
 ## Cleanup
 

@@ -42,6 +42,7 @@ import org.junit.runner.RunWith
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Point
 
@@ -515,10 +516,12 @@ class OwnPositionFlowTest {
         scenario.onActivity { activity ->
             val view = findMapView(activity.window.decorView)!!
             val bounds = RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
-            val dots = map.queryRenderedFeatures(bounds, "stops-dot").mapNotNull { it.getStringProperty("name") }
+            val dots = map.queryRenderedFeatures(bounds, "stops-dot")
+                .mapNotNull { runCatching { it.getStringProperty("name") }.getOrNull() }
             val found = "Nahe Haltestelle" in dots
-            val message = if (found) null else "Missing Nahe Haltestelle in stops-dot=$dots. " + stopState(map, bounds, masts)
-            assertTrue(message, found)
+            // Reading the state must not replace the failure it explains.
+            val state = if (found) null else runCatching { stopState(map, bounds, masts) }.getOrElse { "State unreadable: $it" }
+            assertTrue("Missing Nahe Haltestelle in stops-dot=$dots. $state", found)
         }
     }
 
@@ -530,6 +533,13 @@ class OwnPositionFlowTest {
 
         val style = map.style ?: return "Style unavailable"
         val layer = style.getLayer("stops-dot")
+        // The dot gives way to other symbols: with none drawn at its mast, it was not crowded out.
+        val margin = 16 * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+        val symbols = masts.map { mast ->
+            val pixel = map.projection.toScreenLocation(LatLng(mast.latitude, mast.longitude))
+            val spot = RectF(pixel.x - margin, pixel.y - margin, pixel.x + margin, pixel.y + margin)
+            style.layers.filterIsInstance<SymbolLayer>().map { it.id }.filter { map.queryRenderedFeatures(spot, it).isNotEmpty() }
+        }
         val sources = listOf("world", STOPS_SOURCE).associateWith { id ->
             style.getSourceAs<GeoJsonSource>(id)?.querySourceFeatures(null)?.map { feature ->
                 val point = feature.geometry() as? Point
@@ -539,7 +549,7 @@ class OwnPositionFlowTest {
         }
         return "zoom=${map.cameraPosition.zoom} dotZoom=[${layer?.minZoom}, ${layer?.maxZoom}) " +
             "visibility=${layer?.visibility?.value} viewport=$bounds masts=${masts.map { project(it.latitude, it.longitude) }} " +
-            "sources=$sources"
+            "symbolsAtMasts=$symbols sources=$sources"
     }
 
     /** The app's own world style, with its tiles replaced by these bus stops, so the test draws the real stop layers. */

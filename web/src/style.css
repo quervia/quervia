@@ -716,26 +716,16 @@ button.page:disabled {
   flex-direction: column;
   gap: 4px;
 }
-#connection-list,
-#suggestion-list {
+#connection-list {
   list-style: none;
   margin: 0 -16px;
   padding: 0;
 }
-#suggestion-list[hidden] {
-  display: none;
-}
 .connection {
   border-top: 1px solid var(--line);
 }
-#suggestion-list .connection:last-child {
-  border-bottom: 1px solid var(--line);
-}
 #connection-list .connection:last-child {
   border-bottom: 1px solid var(--line);
-}
-#suggestion-list:not([hidden]) {
-  margin-top: -5px;
 }
 .connection .row {
   display: flex;
@@ -842,17 +832,10 @@ button.page:disabled {
   background: var(--text);
   color: var(--surface);
 }
-.pill.waiting {
-  flex: 0 0 60%;
-  background: var(--line);
-}
 .piece.walk {
   min-width: 10px;
   height: 22px;
   background: radial-gradient(circle, var(--text) 1.3px, transparent 1.6px) left center / 5.7px 22px repeat-x;
-}
-.connection.pending .row {
-  cursor: default;
 }
 .live {
   font-size: 0.8rem;

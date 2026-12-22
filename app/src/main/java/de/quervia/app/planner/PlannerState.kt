@@ -203,7 +203,7 @@ internal data class PlannerState(
     val bikeAndRide: TransitConnection? = null,
     /** The quickest connection with a rental bicycle to or from the stops, if the service plans with them. */
     val rental: TransitConnection? = null,
-    /** The Bike & Ride and rental requests on their way: the list holds a quiet row for each where its suggestion may appear. */
+    /** Requests still in flight, independent of paging and opening an ordinary connection. */
     val bikeAndRideLoading: Boolean = false,
     val rentalLoading: Boolean = false,
     /** False after "search again from here" during a guidance: the bicycle may already be parked at a stop. */

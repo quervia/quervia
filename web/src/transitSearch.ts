@@ -2,6 +2,7 @@ import { type Connection, type Endpoint, type TripRef, type TripStatus, type tra
 import { ServiceError } from "./failures";
 import {
   atMostThreeRunning,
+  cancelled,
   fasterBikeAndRide,
   onStreet,
   type PageDirection,
@@ -50,6 +51,7 @@ export interface TransitState {
   loading: boolean;
   failure: ServiceError | null;
   connections: Connection[] | null;
+  preview: Connection | null;
   /** Bike & Ride and the rental bicycle, each only while it is faster than every connection in the list. */
   bikeAndRide: Connection | null;
   rental: Connection | null;
@@ -77,6 +79,7 @@ const EMPTY: TransitState = {
   loading: false,
   failure: null,
   connections: null,
+  preview: null,
   bikeAndRide: null,
   rental: null,
   askingBikeAndRide: false,
@@ -140,7 +143,10 @@ export class TransitSearch {
             loading: false,
             failure: new ServiceError({ kind: "nothing_found", planning: "transit", regionalOnly: query.regionalOnly }),
           });
-        else this.#set({ loading: false, connections: atMostThreeRunning(found) });
+        else {
+          const connections = atMostThreeRunning(found);
+          this.#set({ loading: false, connections, preview: connections.find((it) => !cancelled(it)) ?? null });
+        }
         this.onChange({ kind: "connections", retired: false });
       },
       (error: unknown) => {
@@ -296,7 +302,7 @@ export class TransitSearch {
     const swap = (it: Connection | null) => (it === connection ? updated : it);
     this.#bikeAndRide = swap(this.#bikeAndRide);
     this.#rental = swap(this.#rental);
-    this.#set({ connections: this.#state.connections?.map((it) => swap(it)!) ?? null, open: updated });
+    this.#set({ preview: swap(this.#state.preview), connections: this.#state.connections?.map((it) => swap(it)!) ?? null, open: updated });
     this.onChange({ kind: "live", retired: this.#retire() });
   }
 

@@ -132,30 +132,13 @@ export function connectionRow(connection: Connection, options: RowOptions): HTML
   button.type = "button";
   button.append(...rowNotes(connection, gone, options.note ?? null));
   button.addEventListener("click", options.open);
-  button.addEventListener("mouseenter", () => options.point(true));
+  // A late departure can move the button between press and release. A stationary mouse must not select the new row.
+  button.addEventListener("pointerdown", (event) => button.setPointerCapture(event.pointerId));
+  button.addEventListener("mousemove", () => options.point(true));
   button.addEventListener("mouseleave", () => options.point(false));
   button.addEventListener("focus", () => options.point(true));
   button.addEventListener("blur", () => options.point(false));
   item.append(button);
-  return item;
-}
-
-/**
- * The quiet stand-in while Bike & Ride or the rental bicycle is still asked for: as high as a connection row, so the row that
- * replaces it moves nothing, and when no suggestion comes its place simply closes below everything else.
- */
-export function pendingRow(text: string): HTMLLIElement {
-  const item = el(
-    "li",
-    "connection pending",
-    el(
-      "span",
-      "row",
-      el("span", "top", el("span", "times muted", text)),
-      el("span", "bottom", el("span", "band", el("span", "piece pill waiting"))),
-    ),
-  );
-  item.setAttribute("aria-busy", "true");
   return item;
 }
 

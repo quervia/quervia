@@ -1,7 +1,7 @@
 import type { Connection } from "./api";
-import { connectionRow, pendingRow, tripView } from "./connections";
+import { connectionRow, tripView } from "./connections";
 import { element } from "./dom";
-import { cancelled, type PageDirection, punctuality } from "./transit";
+import { type PageDirection, punctuality } from "./transit";
 import type { TransitSearch } from "./transitSearch";
 
 const DIRECTIONS = ["earlier", "later"] as const;
@@ -25,14 +25,13 @@ export interface ListHost {
 }
 
 /**
- * The connections as rows with their line bands: Bike & Ride and the rental bicycle at the end of them, a quiet stand-in while
- * they are asked; or, once one is opened, the trip in its place. The map follows the row under the pointer or the keyboard.
+ * The connections as rows with their line bands: in departure order including bicycle suggestions.
+ * An open trip takes their place. The map follows the row under the pointer or the keyboard.
  */
 export class TransitList {
   private readonly card = element<HTMLElement>("connections");
   private readonly header = element<HTMLDivElement>("transit-header");
   private readonly list = element<HTMLOListElement>("connection-list");
-  private readonly suggestions = element<HTMLOListElement>("suggestion-list");
   private readonly trip = element<HTMLElement>("trip");
   private readonly pageButtons: Record<PageDirection, HTMLButtonElement> = { earlier: element("earlier"), later: element("later") };
   private readonly pageNotices: Record<PageDirection, HTMLSpanElement> = {
@@ -41,6 +40,8 @@ export class TransitList {
   };
   /** The row of each listed connection, so pointing at one marks it without drawing the list anew (which would lose the focus). */
   private readonly rows = new Map<Connection, HTMLLIElement>();
+  private rowTheme = false;
+  private hasLiveColumn = false;
   /** The row under the pointer or the keyboard. */
   private pointed: Connection | null = null;
   /** Rides of the open trip whose passed stops are shown. */
@@ -63,7 +64,7 @@ export class TransitList {
   shown(): Connection | null {
     const { connections, open } = this.search.state;
     if (!this.host.transitShown() || !connections) return null;
-    return open ?? this.pointed ?? connections.find((connection) => !cancelled(connection)) ?? null;
+    return open ?? this.pointed ?? this.search.state.preview;
   }
 
   /** Drops what the list showed; the search was cleared or asks anew. */
@@ -71,7 +72,6 @@ export class TransitList {
     this.pointed = null;
     this.rows.clear();
     this.list.replaceChildren();
-    this.suggestions.replaceChildren();
     this.trip.replaceChildren();
     this.trip.hidden = true;
     this.hidePageNotices();
@@ -136,9 +136,7 @@ export class TransitList {
     this.host.draw();
     this.content.scrollTop = this.listScroll;
     if (!connection) return;
-    const index = this.search.state.connections?.indexOf(connection) ?? -1;
-    const suggestion = this.shownSuggestions().indexOf(connection);
-    const item = index >= 0 ? this.list.children[index] : suggestion >= 0 ? this.suggestions.children[suggestion] : null;
+    const item = this.rows.get(connection);
     item?.querySelector<HTMLButtonElement>(".row")?.focus();
   }
 
@@ -146,55 +144,67 @@ export class TransitList {
     for (const notice of Object.values(this.pageNotices)) notice.hidden = true;
   }
 
-  /** The rows, drawn anew with the focus kept on the row that had it. */
+  /** Keep existing buttons mounted so an insertion preserves focus, screen reader position and pointer capture. */
   private showList() {
     const found = this.search.state;
     const connections = found.connections ?? [];
     const listed = this.host.transitShown();
     const trip = found.open !== null && listed;
-    const focused = [...this.rows].find(([, item]) => item.contains(document.activeElement))?.[0] ?? null;
-    const all = [...connections, ...this.shownSuggestions()];
+    const all = [...connections, ...this.shownSuggestions()].sort((a, b) => a.departure - b.departure || a.arrival - b.arrival);
     const liveColumn = all.some((connection) => punctuality(connection) !== null);
+    const visible = new Set(all);
+    if (this.pointed && !visible.has(this.pointed)) this.pointed = null;
+    const top = this.content.getBoundingClientRect().top;
+    const anchor =
+      this.content.scrollTop > 0 && !trip
+        ? all.map((it) => this.rows.get(it)).find((item) => item && item.getBoundingClientRect().bottom > top)
+        : null;
+    const before = anchor?.getBoundingClientRect().top;
+    for (const [connection, item] of this.rows) {
+      if (!visible.has(connection)) {
+        item.remove();
+        this.rows.delete(connection);
+      }
+    }
+    const dark = this.host.dark();
     // The tint links the row to the map; with a single row there is nothing to tell apart.
     const marked = all.length > 1 ? this.shown() : null;
-    const row = (connection: Connection, note: string | null = null) => {
+    const row = (connection: Connection) => {
+      const existing = this.rows.get(connection);
+      if (existing) {
+        existing.classList.toggle("shown", connection === marked);
+        if (this.rowTheme === dark && this.hasLiveColumn === liveColumn) return existing;
+      }
       const item = connectionRow(connection, {
         reference: found.query?.at ?? 0,
         shown: connection === marked,
         liveColumn,
-        dark: this.host.dark(),
-        note,
+        dark,
+        note: connection === found.rental ? rentalNote(connection) : null,
         open: () => this.openTrip(connection),
         point: (on) => this.pointAt(on ? connection : null),
       });
+      if (existing) {
+        existing.querySelector("button")!.replaceChildren(...item.querySelector("button")!.childNodes);
+        return existing;
+      }
+      if (connection === found.bikeAndRide || connection === found.rental) item.classList.add("suggestion");
       this.rows.set(connection, item);
       return item;
     };
-    this.rows.clear();
-    this.list.replaceChildren(...connections.map((connection) => row(connection)));
-    this.suggestions.replaceChildren(...this.suggestionRows(row));
-    this.suggestions.hidden = this.suggestions.childElementCount === 0;
-    if (focused) this.rows.get(focused)?.querySelector<HTMLButtonElement>(".row")?.focus({ preventScroll: true });
+    all.forEach((connection, index) => {
+      const item = row(connection);
+      const next = this.list.children.item(index);
+      if (next !== item) this.list.insertBefore(item, next);
+    });
+    this.rowTheme = dark;
+    this.hasLiveColumn = liveColumn;
+    if (anchor && before !== undefined) this.content.scrollTop += anchor.getBoundingClientRect().top - before;
     this.showPaging();
     this.pageButtons.earlier.hidden = connections.length === 0 || trip;
     this.pageNotices.earlier.hidden ||= trip;
     this.card.hidden = connections.length === 0 || trip || !listed;
     this.showHeader();
-  }
-
-  /** Bike & Ride and the rental bicycle as rows, or their quiet stand-ins while they are asked. */
-  private suggestionRows(row: (connection: Connection, note?: string | null) => HTMLLIElement): HTMLLIElement[] {
-    const { bikeAndRide, rental, askingBikeAndRide, askingRental } = this.search.state;
-    const rows: HTMLLIElement[] = [];
-    if (askingBikeAndRide) rows.push(pendingRow("Rad + Öffis wird gesucht …"));
-    else if (bikeAndRide) rows.push(row(bikeAndRide));
-    if (askingRental) rows.push(pendingRow("Leihrad + Öffis wird gesucht …"));
-    else if (rental) {
-      // No own bicycle is needed, but an account with each system on the way.
-      const systems = [...new Set(rental.legs.flatMap((leg) => (leg.rental?.system ? [leg.rental.system] : [])))].join(", ");
-      rows.push(row(rental, systems ? `Braucht ein Konto bei ${systems}.` : null));
-    }
-    return rows;
   }
 
   /** "Früher" and "Später" wait while either is asked; the one asked says so. */
@@ -250,4 +260,9 @@ export class TransitList {
     this.hidePageNotices();
     this.show();
   }
+}
+
+function rentalNote(connection: Connection) {
+  const systems = [...new Set(connection.legs.flatMap((leg) => (leg.rental?.system ? [leg.rental.system] : [])))].join(", ");
+  return systems ? `Braucht ein Konto bei ${systems}.` : null;
 }

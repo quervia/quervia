@@ -116,9 +116,9 @@ async function zooToDom(page: Page) {
   await page.getByRole("tab", { name: /^Öffis/ }).click();
 }
 
-const cards = (page: Page) => page.locator("#connection-list > li");
-/** Bike & Ride and the rental bicycle, as rows at the end of the list once they are found (as in the app). */
-const suggestions = (page: Page) => page.locator("#suggestion-list > li:not(.pending)");
+const cards = (page: Page) => page.locator("#connection-list > li:not(.suggestion, .pending)");
+/** Bike & Ride and the rental bicycle, as rows in departure order once they are found (as in the app). */
+const suggestions = (page: Page) => page.locator("#connection-list > li.suggestion");
 const timeButton = (page: Page) => page.getByRole("button", { name: /Reisezeit ändern$/ });
 /** The opened connection in the column. */
 const trip = (page: Page) => page.getByRole("region", { name: /^\d{2}:\d{2} – \d{2}:\d{2}/ });
@@ -505,7 +505,79 @@ test.describe("Bike & Ride", () => {
     legs: [leg("BICYCLE", 10, 26, { meters: 4200, to: HBF_RAIL }), ...FIRST.legs.slice(3)],
   };
 
-  test("a faster connection with the bicycle to the first stop is a row at the end of the list, asked for after it", async ({ page }) => {
+  for (const scrolled of [false, true]) {
+    test(`late first departure preserves ${scrolled ? "the scroll anchor" : "a press on the original first row"}`, async ({ page }) => {
+      const firstBike = {
+        ...QUICK,
+        departure: at(0),
+        arrival: at(40),
+        legs: [leg("BICYCLE", 0, 10, { to: FLORA }), ride("TRAM", "12", "Bonn", FLORA, BONN, 10, 40)],
+      };
+      const later = { ...LATER, arrival: at(95), legs: [...LATER.legs, walk(85, 95)] };
+      await page.setViewportSize({ width: 1200, height: scrolled ? 450 : 900 });
+      await setUp(
+        page,
+        (_, call) => ({ body: answer(call === 1 ? [FIRST, CANCELLED] : [later]) }),
+        STATUS,
+        () => ({ body: answer([firstBike]) }),
+      );
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route("**/api/transit", async (route) => {
+        if (route.request().postDataJSON().bicycle === "park") await gate;
+        return route.fallback();
+      });
+      await zooToDom(page);
+      const first = cards(page).first().getByRole("button");
+      await expect(first).toBeVisible();
+      if (scrolled) {
+        await page.locator("#later").click();
+        await expect(cards(page)).toHaveCount(3);
+        await cards(page).last().scrollIntoViewIfNeeded();
+        await expect.poll(() => page.locator("#content").evaluate((it) => it.scrollTop)).toBeGreaterThan(0);
+      } else {
+        await first.hover();
+        await page.mouse.down();
+      }
+      const y = (await first.boundingBox())!.y;
+      release();
+      await expect(suggestions(page)).toHaveCount(1);
+      await expect(page.locator("#connection-list .times")).toHaveText(
+        scrolled ? [/14:00/, /14:04/, /14:14/, /14:40/] : [/14:00/, /14:04/, /14:14/],
+      );
+      if (scrolled) expect((await first.boundingBox())!.y).toBeCloseTo(y, 0);
+      else {
+        await expect(suggestions(page)).toBeInViewport();
+        await page.mouse.up();
+        await expect(trip(page)).toHaveAccessibleName(/^14:04/);
+      }
+    });
+  }
+
+  test("keeps the bicycle between departures across both pages", async ({ page }) => {
+    const earlier = { ...FIRST, departure: at(-6), arrival: at(48), legs: [walk(-6, 0), ride("TRAM", "12", "Bonn", FLORA, BONN, 0, 48)] };
+    const later = { ...LATER, arrival: at(95), legs: [...LATER.legs, walk(85, 95)] };
+    await setUp(
+      page,
+      (_, call) => ({ body: answer(call === 1 ? [FIRST, CANCELLED] : call === 2 ? [later] : [earlier, FIRST]) }),
+      STATUS,
+      () => ({ body: answer([QUICK]) }),
+    );
+    await zooToDom(page);
+    const times = page.locator("#connections li .times");
+    await expect(times).toHaveText([/14:04/, /14:10/, /14:14/]);
+    await page.locator("#later").click();
+    await expect(times).toHaveCount(4);
+    const departures = [/14:04/, /14:10/, /14:14/, /14:40/];
+    await expect(times).toHaveText(departures);
+    await page.locator("#earlier").click();
+    await expect(times).toHaveText([/13:54/, ...departures]);
+    await expect(page.locator("#connections .shown .times")).toHaveText(/14:04/);
+  });
+
+  test("a faster connection with the bicycle to the first stop is a row in departure order, asked for after it", async ({ page }) => {
     let answerBicycle: () => void = () => {};
     const held = new Promise<void>((done) => {
       answerBicycle = done;
@@ -516,22 +588,25 @@ test.describe("Bike & Ride", () => {
       STATUS,
       () => ({ body: answer([QUICK]) }),
     );
+    let asked = false;
     await page.route("**/api/transit", async (route) => {
       if (route.request().postDataJSON().bicycle !== "park") return route.fallback();
+      asked = true;
       await held;
       return route.fallback();
     });
     await zooToDom(page);
-    // While it is asked, a quiet stand-in holds its place, so the row that replaces it moves nothing.
-    const pending = page.locator("#suggestion-list > li.pending");
-    await expect(pending).toHaveText("Rad + Öffis wird gesucht …");
-    const before = (await pending.boundingBox())!;
+    await expect.poll(() => asked).toBe(true);
+    await expect(page.locator("#connection-list button")).toHaveCount(1);
+    await expect(page.locator("#connections")).not.toContainText(/Rad|Leihrad/);
+    const ordinary = page.locator("#connection-list button").first();
+    await ordinary.click();
+    await expect(trip(page)).toBeVisible();
+    await back(page).click();
+    await expect(ordinary).toBeFocused();
     answerBicycle();
     await expect(suggestions(page)).toHaveCount(1);
-    await expect(pending).toHaveCount(0);
-    const after = (await suggestions(page).boundingBox())!;
-    expect(after.y).toBeCloseTo(before.y, 0);
-    expect(Math.abs(after.height - before.height)).toBeLessThan(2);
+    await expect(ordinary).toBeFocused();
     // Asked for the same time and direction as the connections on foot, which stay without the bicycle.
     expect(bodies.map((body) => body.bicycle)).toEqual([undefined]);
     expect(bicycleBodies).toEqual([{ ...bodies[0], bicycle: "park" }]);
@@ -565,7 +640,8 @@ test.describe("Bike & Ride", () => {
     await zooToDom(page);
     await expect(cards(page)).toHaveCount(1);
     await expect.poll(() => bicycleBodies.length).toBe(1);
-    await expect(page.locator("#suggestion-list > li")).toHaveCount(0);
+    await expect(page.locator("#connections")).not.toContainText(/Rad|Leihrad/);
+    await expect(page.locator("#connection-list > li:is(.pending, .suggestion)")).toHaveCount(0);
     for (const refusal of [
       { status: 422, body: { error: "cycling_faster", cycling: { seconds: 420, meters: 2140 } } },
       { status: 429, body: { error: "rate_limited" }, headers: { "Retry-After": "5" } },
@@ -577,7 +653,8 @@ test.describe("Bike & Ride", () => {
       await page.getByRole("button", { name: "Verbindungen aktualisieren" }).click();
       await expect.poll(() => bicycleBodies.length).toBe(asked + 1);
       await expect(cards(page)).toHaveCount(1);
-      await expect(page.locator("#suggestion-list > li")).toHaveCount(0);
+      await expect(page.locator("#connections")).not.toContainText(/Rad|Leihrad/);
+      await expect(page.locator("#connection-list > li:is(.pending, .suggestion)")).toHaveCount(0);
       await expect(page.locator("#plan-message")).toHaveText("");
     }
   });
@@ -749,7 +826,8 @@ test.describe("rental bicycles", () => {
     await expect(cards(page)).toHaveCount(1);
     await expect.poll(() => asked("park").length).toBe(1);
     expect(asked("rental")).toHaveLength(0);
-    await expect(page.locator("#suggestion-list > li")).toHaveCount(0);
+    await expect(page.locator("#connections")).not.toContainText(/Rad|Leihrad/);
+    await expect(page.locator("#connection-list > li:is(.pending, .suggestion)")).toHaveCount(0);
 
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await setUp(
@@ -783,7 +861,8 @@ test.describe("rental bicycles", () => {
       await page.getByRole("button", { name: "Verbindungen aktualisieren" }).click();
       await expect.poll(() => asked("rental").length).toBe(before + 1);
       await expect(cards(page)).toHaveCount(1);
-      await expect(page.locator("#suggestion-list > li")).toHaveCount(0);
+      await expect(page.locator("#connections")).not.toContainText(/Rad|Leihrad/);
+      await expect(page.locator("#connection-list > li:is(.pending, .suggestion)")).toHaveCount(0);
       await expect(page.locator("#plan-message")).toHaveText("");
     }
   });

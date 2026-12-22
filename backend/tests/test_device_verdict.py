@@ -39,6 +39,7 @@ class Run:
         self,
         hung: tuple[str, ...] = (),
         crashed: tuple[str, ...] = (),
+        messages: dict[str, str] | None = None,
         rc: int | None = None,
         log: str | None = None,
         announced: int | str | None = None,
@@ -48,6 +49,7 @@ class Run:
         self.tests = tests
         self.hung = hung
         self.crashed = crashed
+        self.messages = messages or {}
         self.rc = int(failed) if rc is None else rc
         self.log = (FAILING if failed else "") if log is None else log
         self.announced = len(tests) if announced is None else announced
@@ -57,10 +59,14 @@ class Run:
         inner = {"passed": "", "failed": "<failure>java.lang.AssertionError</failure>", "skipped": "<skipped />"}
         # What Gradle writes for a test whose process went away, by the guard's hand or in a crash.
         gone = "<failure>Test instrumentation process crashed. Check {0}#{1}.txt for details\n</failure>"
+
+        def result_xml(name: str, result: str) -> str:
+            if name in self.messages:
+                return f"<failure>{self.messages[name]}</failure>"
+            return gone.format(CLASS, name) if name in self.hung + self.crashed else inner[result]
+
         cases = "".join(
-            f'<testcase name="{name}" classname="{CLASS}">'
-            f"{gone.format(CLASS, name) if name in self.hung + self.crashed else inner[result]}</testcase>\n"
-            for name, result in self.tests.items()
+            f'<testcase name="{name}" classname="{CLASS}">{result_xml(name, result)}</testcase>\n' for name, result in self.tests.items()
         )
         counts = f'tests="{len(self.tests)}" failures="{list(self.tests.values()).count("failed")}" errors="0" skipped="0"'
         (folder / "results" / "debug" / "TEST-test(AVD) - 15.xml").write_text(
@@ -184,6 +190,26 @@ class DeviceVerdictTest(unittest.TestCase):
                 with self.subTest(name, known=known):
                     code, verdict, _, commands = self.verify(first, Run(h="passed"), known=known)
                     self.assertEqual((code, verdict.split()[0], len(commands)), (1, "FAIL", 1))
+
+    def test_only_the_guarded_test_can_report_its_own_process_loss(self) -> None:
+        crash = f"Test instrumentation process crashed. Check {CLASS}#h.txt for details"
+        for first in (
+            Run(a="failed", h="failed", hung=("h",), messages={"a": crash}),
+            Run(h="failed", hung=("h",), messages={"h": "java.lang.AssertionError: " + crash}),
+            Run(h="failed", hung=("h",), announced=2),
+            Run(h="failed", hung=("h",), log=FAILING + "INSTRUMENTATION_FAILED"),
+            Run(a="failed", hung=("h",)),
+        ):
+            for known in (None, ("a",)):
+                with self.subTest(first=vars(first), known=known):
+                    code, verdict, _, commands = self.verify(first, Run(h="passed"), known=known)
+                    self.assertEqual((code, verdict.split()[0], len(commands)), (1, "FAIL", 1))
+
+    def test_both_hung_tests_must_pass_on_the_single_retry(self) -> None:
+        first = Run(a="failed", h="failed", j="failed", hung=("j", "h"))
+        for second, expected in ((Run(h="passed", j="passed"), "WARN"), (Run(h="passed"), "FAIL")):
+            code, verdict, _, commands = self.verify(first, second, known=("a",))
+            self.assertEqual((code, verdict.split()[0], len(commands)), (int(expected == "FAIL"), expected, 2))
 
     def test_a_hung_test_next_to_a_new_failure_is_red_at_once(self) -> None:
         code, verdict, judged, commands = self.verify(Run(h="failed", b="failed", hung=("h",)), known=("a",))

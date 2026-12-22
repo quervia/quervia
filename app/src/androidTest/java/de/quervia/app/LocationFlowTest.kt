@@ -122,7 +122,7 @@ class LocationFlowTest {
             compose.onNodeWithTag("startField").performTextInput("Am Hof 1")
             compose.onNodeWithTag("startFieldSearch").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("Adresse · Altstadt-Nord, Köln").performClick()
+            compose.tapHit(compose.onNodeWithText("Adresse · Altstadt-Nord, Köln"))
             compose.waitUntil(5_000) { routes.size == 2 }
             assertEquals(amHof.point to bonnStation.point, routes.last())
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Am Hof 1")

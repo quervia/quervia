@@ -243,6 +243,31 @@ class HangGuardTest(unittest.TestCase):
                 self.assertEqual(hung, "")
                 self.assertNotEqual((folder / "exit-code").read_text(), "0")
 
+    def test_the_runners_own_time_limit_is_the_hang_itself_and_hides_nothing_from_before_it(self) -> None:
+        captured = ["I/FailureEvidence(31444): capture started\n", "I/FailureEvidence(31444): capture finished\n"]
+        stalled = captured[:1]
+        limit = ["I/FailureEvidence(31444): test timed out\n"]
+        failed = ["I/FailureEvidence(31444): test failed\n"]
+        crash = ["E/AndroidRuntime(31444): FATAL EXCEPTION: main\n"]
+        # Name: (what the test's process logged, whether the test counts as hung).
+        runs = {
+            "the limit alone": (captured + limit, True),
+            "cleanup after the limit, itself stuck": (limit + failed + stalled, True),
+            "a waitUntil had run out before": (failed + captured + limit, False),
+            "a capture had stalled before": (stalled + limit, False),
+            "a crash before": (crash + limit, False),
+            "a crash after": (limit + crash, False),
+        }
+        with ThreadPoolExecutor() as pool:
+            results = {
+                name: pool.submit(guard, [*hanging(), *log], [], temporary.folder(self), HANGING_COMMAND, VERIFY_TEST_HANG="1")
+                for name, (log, _) in runs.items()
+            }
+        for name, (_, counts) in runs.items():
+            with self.subTest(name):
+                _, hung = results[name].result()
+                self.assertEqual(hung, f"de.quervia.app.TransitGuidanceFlowTest#{METHOD}\n" if counts else "")
+
     def test_a_completed_capture_and_an_unrelated_crash_do_not_mask_a_real_hang(self) -> None:
         log = [
             *hanging(),

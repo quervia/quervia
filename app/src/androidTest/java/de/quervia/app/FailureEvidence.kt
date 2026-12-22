@@ -9,6 +9,8 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import org.junit.runner.Description
+import org.junit.runners.model.MultipleFailureException
+import org.junit.runners.model.TestTimedOutException
 
 /**
  * Screen, windows and input focus of a failing test, which `verify.sh` puts next to the test's logcat and CI uploads.
@@ -42,9 +44,18 @@ internal object FailureEvidence {
         state = windowsAndFocus("timeout")
     }
 
-    /** Writes what is known about the failed [test]; never fails itself, so that the test's own failure is the one reported. */
-    @Synchronized fun save(test: Description) {
-        Log.i("FailureEvidence", "test failed")
+    /**
+     * Writes what is known about the [test] that failed with [cause]; never fails itself, so that the test's own failure is the
+     * one reported.
+     */
+    @Synchronized fun save(test: Description, cause: Throwable) {
+        // hang-guard.sh reads this line: a test that only ran into the runner's limit may hang, any other has failed. What the
+        // cleanup after the limit adds comes later in the list.
+        val first = (cause as? MultipleFailureException)?.failures?.firstOrNull() ?: cause
+        Log.i("FailureEvidence", if (first is TestTimedOutException) "test timed out" else "test failed")
+        // The report loses the cause when the process does not live to the end of the test. For a test out of time it says where
+        // the test stood. Under its own tag, as the guard reads the other one line by line.
+        Log.e("FailureCause", "$test", cause)
         runCatching {
             val folder = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return).apply { mkdirs() }
             val prefix = "${test.testClass.simpleName}.${test.methodName}"

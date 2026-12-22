@@ -138,12 +138,15 @@ reset_settings() {
   return 1
 }
 # A failure may already be on its way out when evidence collection stalls. Never retry that as a graphics hang.
+# "test timed out" is the runner's own limit (timeout_msec), which a hang reaches before the guard's: no failure, and what the
+# test's cleanup logs after it follows from the hang. A crash counts at any time.
 failed_before_stop() {
   awk -F '[()]' 'NR == 1 { pid = $2 }
        $2 != pid { next }
-       /FailureEvidence.*: capture started$/ { capture = 1 }
+       /FailureEvidence.*: test timed out$/ { over = 1 }
+       /FailureEvidence.*: capture started$/ && !over { capture = 1 }
        /FailureEvidence.*: capture finished$/ { capture = 0 }
-       /FailureEvidence.*: test failed$/ || /AndroidRuntime.*: FATAL EXCEPTION/ { failed = 1 }
+       /FailureEvidence.*: test failed$/ && !over || /AndroidRuntime.*: FATAL EXCEPTION/ { failed = 1 }
        END { exit !(capture || failed) }' "$window"
 }
 guard_failed=0

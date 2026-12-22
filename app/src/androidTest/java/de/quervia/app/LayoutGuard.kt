@@ -82,7 +82,7 @@ class LayoutGuard : TestRule {
             }
             registry.removeLifecycleCallback(onPause)
             // A test skipped by an assumption ends with an exception too.
-            outcome.onFailure { if (it !is AssumptionViolatedException) FailureEvidence.save(description) }.getOrThrow()
+            outcome.onFailure { if (it !is AssumptionViolatedException) FailureEvidence.save(description, it) }.getOrThrow()
         }
     }
 }

@@ -219,16 +219,13 @@ private fun SavedLists(
             }
         }
         HorizontalDivider(Modifier.padding(top = 12.dp), color = colors.line)
-        FlowRow(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            itemVerticalAlignment = Alignment.CenterVertically
-        ) {
+        // The weight breaks the row only where the note's longest word no longer fits beside the button.
+        FlowRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Nur auf diesem Gerät gespeichert.",
                 style = Quervia.type.label,
                 color = colors.muted,
-                modifier = Modifier.padding(vertical = 14.dp)
+                modifier = Modifier.weight(1f).padding(vertical = 14.dp)
             )
             // Also where every recent destination is a favourite: the history is stored all the same and comes back when the star goes.
             if (saved.recents.isNotEmpty()) {

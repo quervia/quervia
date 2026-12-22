@@ -2770,21 +2770,31 @@ class TransitGuidanceFlowTest {
             .onFailure { throw AssertionError("Kopf $what: ${Integer.toHexString(seen)} statt ${Integer.toHexString(rgb)}", it) }
     }
 
-    /** The low column moves the live time beside the countdown when the detail line gives way. */
+    /** The low column moves the live time beside the countdown when the detail line gives way, which it may only without room. */
     private fun assertDepartureCountdown(countdown: String, clock: String) {
         val departure = compose.onNodeWithTag("departureCountdown", useUnmergedTree = true)
-        val compact = aboveLargeFontAcross() &&
-            !compose.onNode(
-                hasAnyAncestor(hasTestTag("thenManeuver")) and hasText(" statt ", substring = true),
-                useUnmergedTree = true
-            ).isDisplayed()
+        val detail = compose.onNode(
+            hasAnyAncestor(hasTestTag("thenManeuver")) and hasText(" statt ", substring = true),
+            useUnmergedTree = true
+        )
+        val compact = aboveLargeFontAcross() && !detail.isDisplayed()
+        if (compact) {
+            // The detail line stands 3 dp below the countdown.
+            val needed = detail.fetchSemanticsNode().size.height + with(compose.density) { 3.dp.toPx() }
+            val free = roomAboveTheFoot("guidanceRows")
+            assertTrue("Abfahrtszeile fehlt trotz Platz: $free frei, $needed nötig", free < needed)
+        }
         departure.assertIsDisplayed().assertTextEquals(if (compact) "$countdown$SEP$clock" else countdown)
         cutShort("departureCountdown")?.let { fail(it) }
     }
 
-    /** The middle of the rider's marker above the line band at the bottom, and the bounds of the pill of [line] there. */
+    /** Across, the free height between [part] of the column and the foot, in pixels. */
+    private fun roomAboveTheFoot(part: String) = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInRoot.top -
+        compose.onNodeWithTag(part).fetchSemanticsNode().boundsInRoot.bottom
+
     private fun bandHere() = compose.onNode(hasTestTag("bandHere") and hasAnyAncestor(hasTestTag("guidanceBand")), useUnmergedTree = true)
 
+    /** The middle of the rider's marker above the line band at the bottom, and the bounds of the pill of [line] there. */
     private fun bandDot() = bandHere().getUnclippedBoundsInRoot().let { (it.left + it.right) / 2 }
     private fun bandPill(line: String) = lineNumberIn("guidanceBand", line).getUnclippedBoundsInRoot()
 
@@ -2817,7 +2827,8 @@ class TransitGuidanceFlowTest {
             waitForHead(palette.banner.toArgb(), "an der Haltestelle")
             if (walking != null) compose.waitUntil(5_000) { bandDot() > walking }
             val waiting = bandDot()
-            assertTrue("Punkt an der Haltestelle $waiting am Anfang der 12 ${bandPill("12")}", waiting <= bandPill("12").left + 1.dp)
+            val boarding = bandPill("12").left
+            assertTrue("Punkt an der Haltestelle $waiting am Anfang der 12 $boarding", waiting in boarding - 1.dp..boarding + 1.dp)
 
             now = at(8, 5)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
@@ -2854,6 +2865,7 @@ class TransitGuidanceFlowTest {
     @Test fun aDelayIsSaidOnceAndFromTenMinutesOnItsButtonStandsAtTheThumb() {
         delays = mapOf("nv:t1" to 300L)
         val five = startGuidance()
+        val strip: Int
         try {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             compose.waitUntil(5_000) {
@@ -2866,6 +2878,7 @@ class TransitGuidanceFlowTest {
             if (compose.onAllNodes(hasTestTag("thenManeuver") and hasText("statt", substring = true)).fetchSemanticsNodes().isNotEmpty()) {
                 assertDepartureCountdown("in\u00A010\u00A0Min.", "08:08")
             }
+            strip = compose.onNodeWithTag("thenManeuver").fetchSemanticsNode().size.height
             compose.onNodeWithTag("showTimeline").inColumn().performClick()
             compose.onNodeWithTag("replanTransit").inColumn().assertIsDisplayed()
             compose.onNode(hasTestTag("replanTransit") and hasAnyAncestor(hasTestTag("timelineSheet"))).assertExists()
@@ -2887,7 +2900,7 @@ class TransitGuidanceFlowTest {
             compose.onAllNodes(hasAnyAncestor(hasTestTag("transitDelay")) and hasText("später", substring = true)).assertCountEquals(0)
             compose.onNodeWithTag("navigationRemaining").assertTextContains("12\u00A0Min. später", substring = true)
             assertWholeInView("replanDelay")
-            assertTheDelaySaidOnceAndAtTheThumb()
+            assertTheDelaySaidOnceAndAtTheThumb(strip)
             compose.onNodeWithTag("maneuverText").assertTextEquals("Zur Haltestelle Zollstockgürtel")
             compose.onNodeWithTag("replanDelay").assertIsDisplayed().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
@@ -2905,20 +2918,25 @@ class TransitGuidanceFlowTest {
     /**
      * With the delay's button: the strip never says how much later, its second line says „… statt …“ or its first row ends with
      * the clock; the line under the arrival keeps 16 dp from „Beenden“; upright the button stands at the thumb right above the
-     * band, at least 48 dp high, and the notice stays under the head.
+     * band, at least 48 dp high, and the notice stays under the head. [strip] is how high the strip stands without the button.
      */
-    private fun assertTheDelaySaidOnceAndAtTheThumb() {
-        // A message can displace the entire strip in the low column. The foot still says the delay exactly once.
+    private fun assertTheDelaySaidOnceAndAtTheThumb(strip: Int) {
+        // The button can displace the entire strip in the low column, where the strip has no room between it and the foot. The
+        // foot still says the delay exactly once.
         if (aboveLargeFontAcross() && compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isEmpty()) {
+            compose.onNode(hasTestTag("replanDelay") and hasAnyAncestor(hasTestTag("guidanceMessage")), useUnmergedTree = true)
+                .assertIsDisplayed()
+            val free = roomAboveTheFoot("guidanceMessage")
+            assertTrue("Abfahrt fehlt trotz Platz: $free frei, $strip nötig", free < strip)
             compose.onAllNodes(hasText("später", substring = true), useUnmergedTree = true).assertCountEquals(1)
             compose.onNodeWithTag("navigationRemaining").assertIsDisplayed()
         } else {
-            val strip = compose.onNodeWithTag("thenManeuver").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(" ")
-            assertFalse("Abfahrt sagt „später“: $strip", strip.contains("später"))
+            val said = compose.onNodeWithTag("thenManeuver").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(" ")
+            assertFalse("Abfahrt sagt „später“: $said", said.contains("später"))
             val countdown = compose.onNodeWithTag("departureCountdown", useUnmergedTree = true).fetchSemanticsNode()
                 .config[SemanticsProperties.Text].joinToString(" ")
             val clock = Regex("\\d\\d:\\d\\d$").containsMatchIn(countdown)
-            assertTrue("weder „statt“ noch Uhrzeit: $strip", strip.contains(" statt ") || clock)
+            assertTrue("weder „statt“ noch Uhrzeit: $said", said.contains(" statt ") || clock)
         }
         val line = compose.onNodeWithTag("navigationRemaining", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val stop = compose.onNodeWithTag("stopNavigation").fetchSemanticsNode().boundsInRoot

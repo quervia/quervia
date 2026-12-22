@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
@@ -1396,20 +1397,27 @@ private fun ComposeTestRule.assertMotorwayLines(lowColumn: Boolean) {
     if (lowColumn) assertScrollableLines(then) else assertWholeText("thenText")
 }
 
-/** The next turn can exceed the viewport. Bring each line to the top, or as far as the end of the rows allows. */
+/** The next turn can exceed the viewport. Bring each line to the top, or as far as the end of the rows allows, clear of the fade. */
 private fun ComposeTestRule.assertScrollableLines(text: SemanticsNodeInteraction) {
     val layout = text.fetchSemanticsNode().textLayout()
     assertNull("thenText", cutShort(layout))
     val rows = onNodeWithTag("guidanceRows")
     val top = rows.fetchSemanticsNode().boundsInWindow.top
+    val fade = with(density) { MORE_BELOW.toPx() }
     for (line in 0 until layout.lineCount) {
         val by = text.fetchSemanticsNode().positionInWindow.y + layout.getLineTop(line) - top
         rows.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by) }
         val node = text.fetchSemanticsNode()
         val visible = node.boundsInWindow
+        val list = rows.fetchSemanticsNode()
+        val scroll = list.config[SemanticsProperties.VerticalScrollAxisRange]
+        val end = list.boundsInWindow.bottom - if (scroll.value() < scroll.maxValue()) fade else 0f
         assertEquals("thenText width", node.size.width.toFloat(), visible.width, .5f)
         assertTrue("line $line starts above $visible", node.positionInWindow.y + layout.getLineTop(line) >= visible.top - 1)
-        assertTrue("line $line ends below $visible", node.positionInWindow.y + layout.getLineBottom(line) <= visible.bottom + 1)
+        assertTrue(
+            "line $line ends below $visible or $end",
+            node.positionInWindow.y + layout.getLineBottom(line) <= minOf(visible.bottom, end) + 1
+        )
     }
 }
 

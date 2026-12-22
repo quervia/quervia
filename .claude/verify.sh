@@ -533,7 +533,7 @@ connected() {  # connected NAME EXTRA_GRADLE_ARGS...
 device_run() {
   local name="$1" variant="$2" filter="$3"
   local results=app/build/outputs/androidTest-results/connected
-  local log="$OUT/$1.log" hung="$OUT/$1.hung" judged="$OUT/$1.judged" diagnostics="$OUT/$1-diagnostics" start end rc again failed hanging listed="" known=""
+  local log="$OUT/$1.log" hung="$OUT/$1.hung" judged="$OUT/$1.judged" diagnostics="$OUT/$1-diagnostics" start end rc again failed_again passed failed hanging listed="" known=""
   local cmd=("$ROOT/.claude/emulator-lock.sh")
   [ -n "$variant" ] && cmd+=("$ROOT/.claude/device-variant.sh" "$variant")
   cmd+=("$ROOT/.claude/clean-install.sh" "$ADB")
@@ -542,7 +542,10 @@ device_run() {
   rm -rf "$results" "$diagnostics" "$ADDITIONAL_OUTPUT"
   if [ -n "${VERIFY_KNOWN_FAILURES:-}" ]; then
     [ -r "$VERIFY_KNOWN_FAILURES" ] || { record FAIL "$name" "VERIFY_KNOWN_FAILURES: $VERIFY_KNOWN_FAILURES nicht lesbar"; return; }
-    listed=$(known_tests "$VERIFY_KNOWN_FAILURES")
+    if ! listed=$(known_tests "$VERIFY_KNOWN_FAILURES"); then
+      record FAIL "$name" "Cannot read $VERIFY_KNOWN_FAILURES"
+      return
+    fi
   fi
   echo "==> $name: ${cmd[*]}"
   start=$(date +%s)
@@ -551,11 +554,23 @@ device_run() {
   end=$(date +%s)
   summarize_instrumented "$name"
   keep_reports "$name"
-  failed=$(failed_tests "$results")
+  if ! failed=$(failed_tests "$results") || ! passed=$(passed_tests "$results"); then
+    record FAIL "$name" "Unreadable device test results: $log"
+    return
+  fi
+  if [ "$rc" = 0 ] && { [ -z "$passed" ] || [ -n "$failed" ] || [ -s "$hung" ]; }; then
+    record FAIL "$name" "No passing tests or inconsistent device results: $log"
+    return
+  fi
+  if [ -n "${VERIFY_KNOWN_FAILURES:-}" ] && ! complete_results "$log" "$results"; then
+    echo "Missing or inconsistent test count in $log and $results"
+    rc=2
+  fi
   if [ -n "$listed" ]; then
-    both "$listed" "$(passed_tests "$results")" | sed 's/^/passes /' >> "$judged"
+    both "$listed" "$passed" | sed 's/^/passes /' >> "$judged"
     if only_tests_failed "$log" $rc "$results"; then
       known=$(both "$listed" "$failed")
+      if [ -s "$hung" ]; then known=$(without "$known" "$(cat "$hung")"); fi
       failed=$(without "$failed" "$known")
       [ -n "$known" ] && sed 's/^/known /' <<< "$known" >> "$judged"
     fi
@@ -569,7 +584,7 @@ device_run() {
   fi
   keep_diagnostics "$diagnostics" "$results" "$failed"
   hanging=$(without "$(cat "$hung" 2>/dev/null)" "$known")
-  if [ -z "$hanging" ] || [ "$failed" != "$hanging" ]; then
+  if [ "$rc" != 1 ] || [ -z "$hanging" ] || [ "$failed" != "$hanging" ]; then
     [ -n "$listed" ] && [ -n "$failed" ] && sed 's/^/new /' <<< "$failed" >> "$judged"
     record FAIL "$name" "$((end - start)) s, Log: .claude/verify-out/$name.log"
     return
@@ -579,8 +594,9 @@ device_run() {
   rm -f "$hung"
   rm -rf "$results" "$ADDITIONAL_OUTPUT"
   if VERIFY_HUNG_FILE="$hung" VERIFY_DIAGNOSTICS="$diagnostics/again" "${cmd[@]}" "-Pandroid.testInstrumentationRunnerArguments.class=$again" \
-      >"$OUT/$name-wiederholung.log" 2>&1 && [ -z "$(failed_tests "$results")" ] \
-      && [ -n "$(find "$results" -name 'TEST-*.xml' 2>/dev/null)" ]; then
+      >"$OUT/$name-wiederholung.log" 2>&1 && [ ! -s "$hung" ] \
+      && failed_again=$(failed_tests "$results") && [ -z "$failed_again" ] \
+      && passed=$(passed_tests "$results") && [ "$passed" = "$failed" ]; then
     rm -f "$hung"
     record WARN "$name" "$((end - start)) s; hing ohne Ende (Muster Emulator-Grafiktreiber, #162), vom Wächter beendet, einzeln wiederholt grün: $again${known:+; dazu bekannte Fehler: $(paste -sd, - <<< "$known")}"
   else
@@ -611,13 +627,17 @@ both() { comm -12 <(sort -u <<< "$1") <(sort -u <<< "$2") | grep . || true; }
 without() { comm -23 <(sort -u <<< "$1") <(sort -u <<< "$2") | grep . || true; }
 
 # only_tests_failed LOG RC RESULTS: whether failed tests are all that went wrong in a red run: Gradle's own exit code (not one
-# of device-variant.sh or a signal) and reason, and a result for every test the runner announced (hang-guard.sh).
+# of device-variant.sh or a signal) and reason, without a crash or instrumentation error.
 only_tests_failed() {
-  local announced reported
   [ "$2" = 1 ] && grep -q 'There were failing tests' "$1" || return 1
+  if grep -Eq '^hang-guard: .* endete ohne Ergebnis|Process crashed|INSTRUMENTATION_FAILED' "$1"; then return 1; fi
+  if grep -riE 'Process crashed|INSTRUMENTATION_FAILED|<error[ >]' "$3" --include='TEST-*.xml' >/dev/null; then return 1; fi
+}
+complete_results() {
+  local announced reported
   announced=$(sed -n 's/^hang-guard: \([0-9]*\) Tests angekündigt$/\1/p' "$1")
-  reported=$(find "$3" -name 'TEST-*.xml' -exec grep -h '<testcase ' {} + | wc -l)
-  [ -n "$announced" ] && [ "$announced" -eq "$reported" ]
+  reported=$(find "$2" -name 'TEST-*.xml' -exec grep -h '<testcase ' {} + | wc -l) || return 1
+  [ -n "$announced" ] && [ "$announced" -gt 0 ] && [ "$announced" -eq "$reported" ]
 }
 
 # Each variant's run overwrites Gradle's results; keep a copy per variant for the failure reports.

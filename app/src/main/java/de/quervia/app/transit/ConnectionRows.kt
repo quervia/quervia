@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -32,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.ui.LocalCutRows
 import de.quervia.app.ui.Quervia
@@ -45,8 +47,9 @@ private val BAND_GAP = 3.dp
 /** A walk is at least a few dots wide, so even a short one reads as walking. */
 private val WALK_MIN = 10.dp
 
+// A three-line bicycle head can be first. Leave room for a second departure at large type.
 private val rowInsets: PaddingValues
-    @Composable get() = if (LocalCutRows.current?.whole == true) {
+    @Composable get() = if (LocalCutRows.current?.whole == true || LocalDensity.current.fontScale > LARGE_FONT) {
         PaddingValues(horizontal = 16.dp, vertical = 4.dp)
     } else {
         PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 12.dp)

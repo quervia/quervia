@@ -12,6 +12,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
@@ -75,11 +78,31 @@ class AccessibilityFlowTest {
     )
     private var fontScale = "1.0"
 
-    private fun shell(command: String) = String(
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
-    ).trim()
+    private val launchTrace = StringBuffer()
+    private var launchedAt = ""
+    private val lifecycle = ActivityLifecycleCallback { activity, stage ->
+        if (activity is MainActivity && stage != Stage.PRE_ON_CREATE) {
+            val config = activity.resources.configuration
+            trace(
+                "${System.identityHashCode(activity)} $stage font=${config.fontScale} orientation=${config.orientation} " +
+                    "changing=${activity.changingConfigurations} finishing=${activity.isFinishing}"
+            )
+        }
+    }
+
+    private fun trace(event: String) {
+        launchTrace.append("${System.currentTimeMillis()} $event\n")
+    }
+
+    private fun shell(command: String): String {
+        if (command.startsWith("settings put")) trace(command)
+        return ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use {
+            String(it.readBytes()).trim()
+        }
+    }
 
     @Before fun setUp() {
+        ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(lifecycle)
         application.clearSavedDestinations()
         fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         application.testClock = { LocalDateTime.of(2026, 11, 18, 7, 55).atZone(PlanningZone) }
@@ -94,21 +117,48 @@ class AccessibilityFlowTest {
     }
 
     @After fun reset() {
+        ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(lifecycle)
         setFontScale(fontScale, ::shell)
         application.testService = null
         application.testClock = null
     }
 
+    private fun awaitFocus(scenario: ActivityScenario<MainActivity>, field: String) {
+        trace("Waiting for focus before $field")
+        var checks = 0
+        runCatching {
+            compose.waitUntil(5_000) {
+                var focused = false
+                scenario.onActivity { focused = it.hasWindowFocus() }
+                checks++
+                focused
+            }
+        }.onFailure {
+            // Each check runs on the main thread, so only a few of them in the whole wait mean that thread was busy.
+            trace("No focus after $checks checks")
+            throw AssertionError("No window focus before $field: $it\n$launchTrace${windowReport()}", it)
+        }
+    }
+
+    /** What the system knows about focus and windows. CI keeps the JUnit failure, but not the emulator and its event buffer. */
+    private fun windowReport(): String = listOf(
+        Triple("logcat -d -b events -v epoch -t $launchedAt", Regex("input_focus|configuration_changed|am_anr| wm_"), 120),
+        Triple("dumpsys window", Regex("^ *Window #|mDrawState|isReadyForDisplay|mCurrentFocus|mFocusedApp"), 60),
+        Triple("dumpsys input", Regex("Focus|MainActivity|NO_WINDOW|NOT_VISIBLE"), 60)
+    ).joinToString("\n") { (command, wanted, limit) ->
+        val found = runCatching { shell(command).lines().filter(wanted::containsMatchIn).takeLast(limit).joinToString("\n") }
+        "--- $command\n" + found.getOrElse { "not readable: $it" }
+    }
+
     private fun launchAndPlan(): ActivityScenario<MainActivity> {
+        val config = application.resources.configuration
+        trace("Launch originalFont=$fontScale appFont=${config.fontScale} orientation=${config.orientation}")
+        launchedAt = "%.3f".format(java.util.Locale.ROOT, System.currentTimeMillis() / 1000.0)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
         for ((field, query) in listOf("destinationField" to "Köln Zoo", "startField" to "Bonn UN Campus")) {
             // After a font change the map can be ready before Android gives the window input focus.
-            compose.waitUntil(5_000) {
-                var focused = false
-                scenario.onActivity { focused = it.hasWindowFocus() }
-                focused
-            }
+            awaitFocus(scenario, field)
             compose.onNodeWithTag(field).performClick().performTextInput(query)
             compose.awaitKeyboard(scenario)
             compose.onNodeWithTag(field).performImeAction()

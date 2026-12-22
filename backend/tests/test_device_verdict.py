@@ -116,12 +116,22 @@ class DeviceVerdictTest(unittest.TestCase):
             "tests missing: the runner stopped early": Run(a="failed", announced=2),
             "the number of tests is unknown": Run(a="failed", announced=""),
             "Gradle failed for another reason": Run(a="failed", log="> Could not install the APK\n"),
+            "listed test crashed": Run(a="failed", log=FAILING + "Process crashed.\n"),
+            "listed test lost its process": Run(a="failed", log=FAILING + "hang-guard: a endete ohne Ergebnis (Prozess weg)\n"),
+            "partial green shard": Run(a="passed", announced=2),
+            "empty green shard": Run(),
+            "green despite failing XML": Run(a="failed", rc=0),
             "no results at all": Run(rc=1),
         }
         for name, run in runs.items():
             with self.subTest(name):
                 code, verdict, _, _ = self.verify(run, known=("a",))
                 self.assertEqual((code, verdict.split()[0]), (1, "FAIL"))
+
+    def test_a_listed_hang_needs_a_passing_result_for_that_test(self) -> None:
+        for second in (Run(), Run(b="passed"), Run(a="skipped"), Run(a="failed", hung=("a",))):
+            code, verdict, _, commands = self.verify(Run(a="failed", hung=("a",)), second, known=("a",))
+            self.assertEqual((code, verdict.split()[0], len(commands)), (1, "FAIL", 2))
 
     def test_without_a_list_every_failure_is_red(self) -> None:
         code, verdict, judged, _ = self.verify(Run(a="failed"), known=None)

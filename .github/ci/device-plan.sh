@@ -39,7 +39,7 @@ tested_nightly() {
     [ "$run" != "$GITHUB_RUN_ID" ] || continue
     results=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" \
       --jq '.jobs[] | select(.name | startswith("device (quer20, shard ")) | .conclusion // "none"') || return
-    if [ -n "$results" ] && ! grep -qvxE 'success|failure' <<< "$results"; then echo "$run"; return; fi
+    if [ "$(grep -cxE 'success|failure' <<< "$results")" = "$shards" ] && [ "$(wc -l <<< "$results")" = "$shards" ]; then echo "$run"; return; fi
   done
 }
 
@@ -61,14 +61,17 @@ case "$EVENT" in
     done ;;
   *) fail "no variants defined for the event '$EVENT'" ;;
 esac
-output checks "$(jq -nc '$ARGS.positional' --args -- "${checks[@]}")"
+checks_json=$(jq -nc '$ARGS.positional' --args -- "${checks[@]}")
+shards_json=$(jq -nc "[range($shards)]")
+output checks "$checks_json"
 output shard-count "$shards"
-output shards "$(jq -nc "[range($shards)]")"
+output shards "$shards_json"
 
 case "$EVENT" in
   pull_request)
     # Without rename detection a file moved out of app/ still counts, with -z git leaves names with umlauts unquoted.
     # A failing git diff ends the script here (set -e, pipefail).
+    : "${BASE:?missing base}" "${HEAD:?missing head}"
     files=$(git diff --name-only --no-renames -z "$BASE...$HEAD" | tr '\0' '\n')
     needed=$(relevant <<< "$files")
     # An empty list says nothing about the app: then the tests run.

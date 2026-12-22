@@ -305,7 +305,7 @@ jobs:
   # A matrix job's result in needs covers all variants at once, so the shards' own results come from the run's job list.
   device:
     needs: [changes, device-shard]
-    if: ${{ !cancelled() }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -336,6 +336,7 @@ jobs:
   # Nobody waits for a run on main, so a red one must not go unseen: it opens an issue, or comments on the one still open. For
   # a push it names the failed checks, for the nightly run the failures at quer20 that are not known.
   alert:
+    concurrency: device-alert-${{ github.event_name }}
     needs: device
     if: ${{ failure() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
     runs-on: ubuntu-latest
@@ -368,5 +369,6 @@ jobs:
             body=$(printf 'Run %s on %s failed:\n\n%s\n\nmain alone runs the larger-font variants; fix or file the failures before the next merge.' "$RUN" "${GITHUB_SHA:0:8}" "${failed:-"- (no summary job failed; see the run)"}")
           fi
           # Listed, not searched: the search index lags behind a just-opened issue.
-          issue=$(gh issue list --state open --limit 200 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          issue=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
+            | jq -r '.[] | select(.pull_request == null and .title == env.TITLE) | .number' | sed -n '1p')
           if [ -n "$issue" ]; then gh issue comment "$issue" --body "$body"; else gh issue create --title "$TITLE" --label needs-triage --body "$body"; fi

@@ -171,7 +171,8 @@ class DevicePlanTest(unittest.TestCase):
         cases = {
             "no nightly run on this commit yet": ({9: []}, True),
             "already tested, green or red": ({9: [], 7: ["success", "failure", "success"]}, False),
-            "the last one skipped, the one before tested": ({9: [], 8: [], 7: ["success"]}, False),
+            "the last one skipped, the one before tested": ({9: [], 8: [], 7: ["success"] * 3}, False),
+            "a shard was never started": ({9: [], 7: ["success"]}, True),
             "the earlier one was cancelled": ({9: [], 7: ["success", "cancelled"]}, True),
             "the earlier one still runs": ({9: [], 7: ["success", "none"]}, True),
         }

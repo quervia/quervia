@@ -224,7 +224,7 @@ class WorldMapTest {
             compose.onNodeWithTag("destinationField").performTextInput("Bonn Hauptbahnhof")
             compose.onNodeWithTag("destinationField").performImeAction()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodesWithTag("searchResult")[0].performClick()
+            compose.tapHit()
             compose.waitUntil(
                 5_000
             ) { compose.onAllNodesWithTag("modeTransitDuration", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }

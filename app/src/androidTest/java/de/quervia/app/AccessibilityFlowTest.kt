@@ -163,7 +163,7 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag(field).performImeAction()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
             compose.awaitKeyboardGone(scenario)
-            compose.onAllNodesWithTag("searchResult")[0].performScrollTo().performClick()
+            compose.tapHit()
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
         return scenario
@@ -244,7 +244,7 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("destinationField").performImeAction()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
             compose.awaitKeyboardGone(scenario)
-            compose.onAllNodesWithTag("searchResult")[0].performScrollTo().performClick()
+            compose.tapHit()
             compose.onNodeWithTag("modeTransit").performClick()
             compose.onNodeWithTag("planColumn").assertIsDisplayed()
             compose.onNodeWithTag("routeNotes").performScrollTo().performClick()

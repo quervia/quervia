@@ -21,6 +21,7 @@ import de.quervia.app.data.LocationSource
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
+import de.quervia.app.map.STOPS_SOURCE
 import de.quervia.app.map.WALK_METERS
 import de.quervia.app.map.worldStyle
 import de.quervia.app.transit.TransitConnection
@@ -39,7 +40,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Point
 
 /** The own position as a dot with its accuracy while the app is in front, and the button that centers the map on it. */
 @RunWith(AndroidJUnit4::class)
@@ -501,10 +505,41 @@ class OwnPositionFlowTest {
             compose.waitForStillCamera(scenario, map)
             compose.waitUntil(5_000) { names(scenario, map, "stops-near").isEmpty() }
             assertTrue(names(scenario, map, "stops").isEmpty())
-            assertTrue("Nahe Haltestelle" in names(scenario, map, "stops-dot"))
+            assertNearbyDot(scenario, map, listOf(near, nearMast))
         } finally {
             scenario.close()
         }
+    }
+
+    private fun assertNearbyDot(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, masts: List<MapPoint>) {
+        scenario.onActivity { activity ->
+            val view = findMapView(activity.window.decorView)!!
+            val bounds = RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
+            val dots = map.queryRenderedFeatures(bounds, "stops-dot").mapNotNull { it.getStringProperty("name") }
+            val found = "Nahe Haltestelle" in dots
+            val message = if (found) null else "Missing Nahe Haltestelle in stops-dot=$dots. " + stopState(map, bounds, masts)
+            assertTrue(message, found)
+        }
+    }
+
+    private fun stopState(map: MapLibreMap, bounds: RectF, masts: List<MapPoint>): String {
+        fun project(latitude: Double, longitude: Double): String {
+            val pixel = map.projection.toScreenLocation(LatLng(latitude, longitude))
+            return "$pixel inView=${bounds.contains(pixel.x, pixel.y)}"
+        }
+
+        val style = map.style ?: return "Style unavailable"
+        val layer = style.getLayer("stops-dot")
+        val sources = listOf("world", STOPS_SOURCE).associateWith { id ->
+            style.getSourceAs<GeoJsonSource>(id)?.querySourceFeatures(null)?.map { feature ->
+                val point = feature.geometry() as? Point
+                val position = point?.let { project(it.latitude(), it.longitude()) }
+                "${feature.getStringProperty("name")} near=${feature.getBooleanProperty("near")} at $position"
+            }?.distinct()
+        }
+        return "zoom=${map.cameraPosition.zoom} dotZoom=[${layer?.minZoom}, ${layer?.maxZoom}) " +
+            "visibility=${layer?.visibility?.value} viewport=$bounds masts=${masts.map { project(it.latitude, it.longitude) }} " +
+            "sources=$sources"
     }
 
     /** The app's own world style, with its tiles replaced by these bus stops, so the test draws the real stop layers. */

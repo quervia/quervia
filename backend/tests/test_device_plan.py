@@ -80,7 +80,6 @@ class DevicePlanTest(unittest.TestCase):
         code, values, _ = self.pull_request("docs/a.md", "app/src/main/A.kt")
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(values["checks"]), ["hoch", "quer"])
-        self.assertEqual(values["variants"], values["checks"])
         self.assertEqual(json.loads(values["shards"]), list(range(9)))
         self.assertEqual((values["shard-count"], values["note"]), ("9", ""))
 
@@ -88,14 +87,14 @@ class DevicePlanTest(unittest.TestCase):
         for changed in (("app/src/test/java/ATest.kt",), ("docs/a.md", "app/src/test/ä.kt")):
             with self.subTest(changed):
                 code, values, _ = self.pull_request(*changed)
-                self.assertEqual((code, values["variants"], json.loads(values["checks"])), (0, "[]", ["hoch", "quer"]))
+                self.assertEqual((code, json.loads(values["checks"])), (0, ["hoch", "quer"]))
                 self.assertIn("not needed", values["note"])
                 self.assertIn(values["note"], (self.folder / "summary").read_text())
 
     def test_unit_tests_next_to_app_code_still_start_the_device_tests(self) -> None:
         for changed in (("app/src/test/ATest.kt", "app/src/androidTest/B.kt"), ("app/src/main/Straße.kt",), ("app/src/testing/A.kt",)):
             with self.subTest(changed):
-                self.assertEqual(self.pull_request(*changed)[1]["variants"], '["hoch","quer"]')
+                self.assertEqual(self.pull_request(*changed)[1]["note"], "")
 
     def test_a_file_moved_out_of_the_app_counts_as_a_change_to_the_app(self) -> None:
         repository = temporary.folder(self)
@@ -109,16 +108,15 @@ class DevicePlanTest(unittest.TestCase):
         git(repository, "mv", "app/src/main/A.kt", "app/src/test/A.kt")
         git(repository, "commit", "-q", "-m", "move")
         _, values, _ = plan(self.folder, "pull_request", repository, BASE="HEAD~1", HEAD="HEAD")
-        self.assertEqual(values["variants"], '["hoch","quer"]')
+        self.assertEqual(values["note"], "")
 
-    def test_a_failing_git_diff_ends_red_without_variants(self) -> None:
+    def test_a_failing_git_diff_ends_red_without_a_reason_to_skip(self) -> None:
         code, values, _ = self.pull_request("app/src/main/A.kt", base="0" * 40)
         self.assertNotEqual(code, 0)
-        self.assertNotIn("variants", values)
         self.assertNotIn("note", values)
 
     def test_an_empty_diff_tests_everything(self) -> None:
-        self.assertEqual(self.pull_request()[1]["variants"], '["hoch","quer"]')
+        self.assertEqual(self.pull_request()[1]["note"], "")
 
     def test_pull_requests_and_pushes_agree_on_the_files_that_matter(self) -> None:
         # Every push pattern with its wildcards filled in, and files next to them that must not match.
@@ -130,12 +128,12 @@ class DevicePlanTest(unittest.TestCase):
         for name in filled + others:
             with self.subTest(name):
                 _, values, _ = self.pull_request(name)
-                self.assertEqual(values["variants"] != "[]", starts_on_push(name))
+                self.assertEqual(values["note"] == "", starts_on_push(name))
 
     def test_a_push_to_main_tests_all_but_quer20(self) -> None:
         code, values, _ = plan(self.folder, "push")
-        self.assertEqual((code, json.loads(values["variants"])), (0, ["hoch", "quer", "quer13", "hoch20"]))
-        self.assertEqual((values["checks"], values["shard-count"]), (values["variants"], "3"))
+        self.assertEqual((code, json.loads(values["checks"])), (0, ["hoch", "quer", "quer13", "hoch20"]))
+        self.assertEqual((values["shard-count"], values["note"]), ("3", ""))
 
     def test_a_manual_run_tests_the_variants_it_is_given(self) -> None:
         default = re.search(r"^        default: (\S+)$", WORKFLOW.read_text(), re.MULTILINE)
@@ -145,7 +143,7 @@ class DevicePlanTest(unittest.TestCase):
         for given, expected in cases.items():
             with self.subTest(given):
                 code, values, _ = plan(self.folder, "workflow_dispatch", VARIANTS=given)
-                self.assertEqual((code, json.loads(values["variants"]), values["checks"]), (0, expected, values["variants"]))
+                self.assertEqual((code, json.loads(values["checks"]), values["note"]), (0, expected, ""))
 
     def test_a_manual_run_with_an_invalid_list_ends_red(self) -> None:
         for given in ("", " , ", "quer14", "hoch,quer 20", "hoch, all", "*", "HOCH", "hoch\nnonsense"):
@@ -181,7 +179,7 @@ class DevicePlanTest(unittest.TestCase):
             with self.subTest(name):
                 code, values = self.nightly(runs)
                 self.assertEqual((code, values["checks"]), (0, '["quer20"]'))
-                self.assertEqual(values["variants"], '["quer20"]' if tests else "[]")
+                self.assertEqual(values["note"] == "", tests)
                 self.assertEqual("runs/7" in values["note"], not tests)
 
     def test_a_nightly_run_that_cannot_list_the_earlier_ones_ends_red(self) -> None:
@@ -189,7 +187,7 @@ class DevicePlanTest(unittest.TestCase):
             with self.subTest(name):
                 code, values = self.nightly(runs)
                 self.assertEqual(code, 1)
-                self.assertNotIn("variants", values)
+                self.assertNotIn("note", values)
 
 
 if __name__ == "__main__":

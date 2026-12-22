@@ -554,7 +554,7 @@ device_run() {
   failed=$(failed_tests "$results")
   if [ -n "$listed" ]; then
     both "$listed" "$(passed_tests "$results")" | sed 's/^/passes /' >> "$judged"
-    if [ $rc != 0 ] && only_tests_failed "$log" $rc "$results"; then
+    if only_tests_failed "$log" $rc "$results"; then
       known=$(both "$listed" "$failed")
       failed=$(without "$failed" "$known")
       [ -n "$known" ] && sed 's/^/known /' <<< "$known" >> "$judged"
@@ -568,8 +568,7 @@ device_run() {
     return
   fi
   keep_diagnostics "$diagnostics" "$results" "$failed"
-  hanging=""
-  [ -s "$hung" ] && hanging=$(without "$(cat "$hung")" "$known")
+  hanging=$(without "$(cat "$hung" 2>/dev/null)" "$known")
   if [ -z "$hanging" ] || [ "$failed" != "$hanging" ]; then
     [ -n "$listed" ] && [ -n "$failed" ] && sed 's/^/new /' <<< "$failed" >> "$judged"
     record FAIL "$name" "$((end - start)) s, Log: .claude/verify-out/$name.log"

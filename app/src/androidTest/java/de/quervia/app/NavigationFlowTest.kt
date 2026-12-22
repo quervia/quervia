@@ -1060,21 +1060,24 @@ internal fun ComposeTestRule.awaitKeyboard(scenario: ActivityScenario<MainActivi
             top > 0 && list?.let { it.bottom <= top + 1 } == true
         }
     } catch (timeout: ComposeTimeoutException) {
-        var window = "unavailable"
+        var window = ""
         runCatching {
             scenario.onActivity {
                 val view = it.window.decorView
                 window = "${view.width}x${view.height} focus=${it.hasWindowFocus()}"
             }
-        }
+        }.onFailure { window = "unavailable: $it" }
         val fields = listOf("startField", "destinationField").joinToString { tag ->
             val state = runCatching {
                 onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()
                     ?.let { "${it.boundsInRoot} focused=${isFocused().matches(it)}" } ?: "absent"
-            }.getOrDefault("unavailable")
+            }.getOrElse { "unavailable: $it" }
             "$tag=$state"
         }
-        throw AssertionError("Keyboard wait timed out: keyboardTop=$top searchList=$list window=$window $fields", timeout)
+        throw AssertionError(
+            "Keyboard wait timed out. Last poll: keyboardTop=$top searchList=$list. After it: window=$window $fields",
+            timeout
+        )
     }
 }
 

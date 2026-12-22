@@ -55,7 +55,7 @@ trap 'exit 143' TERM
 
 # Only from now on (-T 1): device-variant.sh may be reading the same buffer, so it is not cleared here.
 # adb itself in the background, not the dev function: a subshell would keep it running after cleanup kills $logger.
-"$ADB" -s "$ANDROID_SERIAL" logcat -v brief -T 1 TestRunner:I ActivityManager:E AndroidRuntime:E '*:S' > "$events" 2>/dev/null &
+"$ADB" -s "$ANDROID_SERIAL" logcat -v brief -T 1 TestRunner:I FailureEvidence:I ActivityManager:E AndroidRuntime:E '*:S' > "$events" 2>/dev/null &
 logger=$!
 
 "$@" &
@@ -97,7 +97,9 @@ hung() { [ -n "${VERIFY_HUNG_FILE:-}" ] && echo "$1" >> "$VERIFY_HUNG_FILE"; ret
 lost() {
   echo "hang-guard: $(as_filter "$1") endete ohne Ergebnis (Prozess weg)" >&2
   grep -E 'ActivityManager|AndroidRuntime' "$window" | tail -n 15 >&2
-  if not_responding; then
+  if failed_before_stop; then
+    guard_failed=1
+  elif not_responding; then
     echo "hang-guard: $(as_filter "$1") war blockiert (ANR), zählt als Hänger" >&2
     hung "$(as_filter "$1")"
   fi
@@ -124,15 +126,27 @@ save_state() (
 # While the hung process still holds the run up, so the next test cannot start before the system has the font.
 reset_settings() {
   local now
-  dev shell settings put system font_scale "$font"
-  dev shell settings put system accelerometer_rotation "$rotates"
+  dev shell settings put system font_scale "$font" || return 1
+  dev shell settings put system accelerometer_rotation "$rotates" || return 1
+  [ "$(setting accelerometer_rotation)" = "$rotates" ] || return 1
   for _ in $(seq 20); do
     now=$(dev shell dumpsys window 2>/dev/null | sed -n 's/.*mGlobalConfiguration={\([0-9.]*\).*/\1/p' | head -n 1)
     awk -v now="${now:-0}" -v font="$font" 'BEGIN { exit !(now - font < 0.01 && font - now < 0.01) }' && return
     sleep 0.5
   done
   echo "hang-guard: Schriftgröße $font kam im System nicht an (dort ${now:-unbekannt})" >&2
+  return 1
 }
+# A failure may already be on its way out when evidence collection stalls. Never retry that as a graphics hang.
+failed_before_stop() {
+  awk -F '[()]' 'NR == 1 { pid = $2 }
+       $2 != pid { next }
+       /FailureEvidence.*: capture started$/ { capture = 1 }
+       /FailureEvidence.*: capture finished$/ { capture = 0 }
+       /FailureEvidence.*: test failed$/ || /AndroidRuntime.*: FATAL EXCEPTION/ { failed = 1 }
+       END { exit !(capture || failed) }' "$window"
+}
+guard_failed=0
 current=""; since=0; ended=""
 check_lost() {
   [ -n "$current" ] && [ "$current" != "$ended" ] || return 0
@@ -151,9 +165,18 @@ while kill -0 "$command" 2>/dev/null; do
     echo "hang-guard: $(as_filter "$test") läuft seit $limit s ohne Ende, App-Prozess wird beendet" >&2
     save_state "$test"
     [ "$(running)" = "$test" ] || continue   # it did end, while its state was saved
-    reset_settings
-    dev shell am force-stop "$app" >/dev/null 2>&1
-    hung "$(as_filter "$test")"
+    if ! reset_settings; then
+      echo "hang-guard: failed to restore device settings" >&2
+      guard_failed=1
+    fi
+    [ "$(running)" = "$test" ] || continue
+    own_run "$test"
+    if failed_before_stop; then
+      echo "hang-guard: failure or stalled diagnostics in $(as_filter "$test")" >&2
+      guard_failed=1
+    fi
+    dev shell am force-stop "$app" >/dev/null 2>&1 || guard_failed=1
+    if [ "$guard_failed" = 0 ]; then hung "$(as_filter "$test")"; fi
     ended=$test
   fi
 done
@@ -165,4 +188,5 @@ sleep 2
 check_lost
 # How many tests the run was to have, for verify.sh: the orchestrator lists them all in one run before it starts each in its own.
 echo "hang-guard: $(sed -n 's/.*TestRunner.*: run started: \([0-9]*\) tests.*/\1/p' "$events" | sort -n | tail -n 1) Tests angekündigt" >&2
+[ "$guard_failed" = 0 ] || exit 2
 exit $rc

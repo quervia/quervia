@@ -49,7 +49,7 @@ case "$*" in
     done
     exec "$REAL_SLEEP" 60 ;;
   *"settings get system "*) cat "$DEVICE/${@: -1}" ;;
-  *"settings put system "*) set -- "${@: -2}"; echo "$2" > "$DEVICE/$1" ;;
+  *"settings put system "*) [ ! -e "$DEVICE/reset_blocked" ] || exit 1; set -- "${@: -2}"; echo "$2" > "$DEVICE/$1" ;;
   *"dumpsys window"*) echo "  mGlobalConfiguration={$(cat "$DEVICE/font_scale") ?mcc0mnc [de_DE] ldltr" ;;
   *"dumpsys input"*) echo "FocusedWindows: some window" ;;
   *"screencap -p"*) [ ! -e "$DEVICE/screen_hangs" ] || exec "$REAL_SLEEP" 60; echo "a picture" ;;
@@ -115,6 +115,7 @@ def guard(log: list[str], cuts: list[str], folder: Path, script: str = COMMAND, 
         **settings,
     }
     run = subprocess.run([str(GUARD), str(command)], env=env, capture_output=True, text=True, timeout=60)
+    (folder / "exit-code").write_text(str(run.returncode))
     return run.stderr, hung.read_text() if hung.exists() else ""
 
 
@@ -229,6 +230,35 @@ class HangGuardTest(unittest.TestCase):
         self.assertIn("input_focus", saved[f"{name}.events-at-hang.txt"])
         # Taken while the test still hung: with its font, not yet the variant's.
         self.assertIn("mGlobalConfiguration={2.0", saved[f"{name}.window-at-hang.txt"])
+
+    def test_a_crash_or_failure_during_diagnostics_is_never_retried_as_a_hang(self) -> None:
+        for event in (
+            "E/AndroidRuntime(31444): FATAL EXCEPTION: main",
+            "I/FailureEvidence(31444): test failed",
+            "I/FailureEvidence(31444): capture started",
+        ):
+            with self.subTest(event=event):
+                folder = temporary.folder(self)
+                _, hung = guard([*hanging(), event + "\n"], [], folder, HANGING_COMMAND, VERIFY_TEST_HANG="1")
+                self.assertEqual(hung, "")
+                self.assertNotEqual((folder / "exit-code").read_text(), "0")
+
+    def test_a_completed_capture_and_an_unrelated_crash_do_not_mask_a_real_hang(self) -> None:
+        log = [
+            *hanging(),
+            "I/FailureEvidence(31444): capture started\n",
+            "I/FailureEvidence(31444): capture finished\n",
+            "E/AndroidRuntime(12345): FATAL EXCEPTION: main\n",
+        ]
+        _, hung = guard(log, [], temporary.folder(self), HANGING_COMMAND, VERIFY_TEST_HANG="1")
+        self.assertEqual(hung, f"de.quervia.app.TransitGuidanceFlowTest#{METHOD}\n")
+
+    def test_a_failed_reset_fails_the_run(self) -> None:
+        folder = temporary.folder(self)
+        script = HANGING_COMMAND.replace("until", 'touch "$DEVICE/reset_blocked"\nuntil', 1)
+        _, hung = guard(hanging(), [], folder, script, VERIFY_TEST_HANG="1")
+        self.assertEqual(hung, "")
+        self.assertNotEqual((folder / "exit-code").read_text(), "0")
 
     def test_a_screenshot_that_hangs_too_does_not_hold_up_the_end(self) -> None:
         folder = temporary.folder(self)

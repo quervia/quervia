@@ -37,12 +37,14 @@ internal object FailureEvidence {
     }
 
     @Synchronized fun atTimeout() {
+        Log.i("FailureEvidence", "test failed")
         keepScreen("timeout")
         state = windowsAndFocus("timeout")
     }
 
     /** Writes what is known about the failed [test]; never fails itself, so that the test's own failure is the one reported. */
     @Synchronized fun save(test: Description) {
+        Log.i("FailureEvidence", "test failed")
         runCatching {
             val folder = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return).apply { mkdirs() }
             val prefix = "${test.testClass.simpleName}.${test.methodName}"
@@ -57,10 +59,12 @@ internal object FailureEvidence {
 
     /** Never throws, as the pause callback goes on to check the layout; why a picture is missing is in the test's logcat. */
     private fun keepScreen(moment: String) {
+        Log.i("FailureEvidence", "capture started")
         screens.remove(moment)
         runCatching { checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()) }
             .onSuccess { screens[moment] = it }
             .onFailure { Log.e("FailureEvidence", "No screen at $moment", it) }
+        Log.i("FailureEvidence", "capture finished")
     }
 
     private fun windowsAndFocus(moment: String) = mapOf(

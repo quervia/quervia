@@ -2,13 +2,9 @@ name: Android device tests
 # The instrumented tests on an emulator, upright (hoch), across (quer), and at larger fonts: across at font scale 1.3 (quer13),
 # upright and across at 2.0 (hoch20, quer20). Most interface bugs that slipped through showed only across or at a large font.
 # Each variant runs in shards; the job "device (VARIANT)" sums them up under the name the main ruleset requires.
-# Which run tests which variants is decided in .github/ci/device-plan.sh: a pull request upright and across; a push to main
-# that changes the app those and the larger fonts quer13 and hoch20; a manual run the variants it is given, quer13 and hoch20
-# by default, the two a pull request leaves out; the nightly run on main quer20.
-# A red run on main and a red nightly run each open or update an issue of their own (job "alert").
-# Across at 2.0 (quer20) content may be reached by scrolling instead of standing all at once (DESIGN.md, The Grow-Along Rule),
-# and some tests have always failed there. .claude/quer20-known-failures.txt lists them: quer20 is red only for other tests,
-# and names a listed one that passes again.
+# Which run tests which variants: .github/ci/device-plan.sh. quer20 is red only for tests that
+# .claude/quer20-known-failures.txt does not list (why some fail there: see that file). A red run on main and a red nightly
+# run each open or update an issue of their own (job "alert").
 on:
   push:
     branches: [main]
@@ -71,7 +67,6 @@ jobs:
     outputs:
       # What each of them means: .github/ci/device-plan.sh.
       checks: ${{ steps.plan.outputs.checks }}
-      variants: ${{ steps.plan.outputs.variants }}
       shard-count: ${{ steps.plan.outputs.shard-count }}
       shards: ${{ steps.plan.outputs.shards }}
       note: ${{ steps.plan.outputs.note }}
@@ -98,7 +93,7 @@ jobs:
   # saves it. Shards waiting for a separate snapshot job would starve it: GitHub hands them the runners first.
   device-shard:
     needs: changes
-    if: needs.changes.outputs.variants != '[]'
+    if: needs.changes.outputs.note == ''
     # Only GitHub-hosted runners (see android.yml). Their Linux runners have KVM, so the emulator runs accelerated.
     runs-on: ubuntu-latest
     # Room for a miss (build up to 20 minutes, settle and save about 6) before VERIFY_VARIANT_LIMIT's 30 minutes of tests,
@@ -114,7 +109,7 @@ jobs:
       # One variant or shard failing must not hide what the others find.
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(needs.changes.outputs.variants) }}
+        variant: ${{ fromJSON(needs.changes.outputs.checks) }}
         shard: ${{ fromJSON(needs.changes.outputs.shards) }}
     name: device (${{ matrix.variant }}, shard ${{ matrix.shard }})
     steps:
@@ -296,13 +291,12 @@ jobs:
           [ -f "$judged" ] || { echo 'No test results to compare; see the steps above.'; exit 0; }
           while read -r verdict test; do
             case "$verdict" in
-              new) line="\`$test\` failed and is not a known failure"; echo "::error title=device (quer20)::$test failed and is not in .claude/quer20-known-failures.txt." ;;
-              known) line="\`$test\` failed, as known" ;;
-              passes) line="\`$test\` passes again; once it stays green, take it off .claude/quer20-known-failures.txt"
-                echo "::warning title=device (quer20)::$test passes again; once it stays green, take it off .claude/quer20-known-failures.txt." ;;
+              new) echo "::error title=device (quer20)::$test failed and is not in .claude/quer20-known-failures.txt." ;;
+              passes) echo "::warning title=device (quer20)::$test passes again; once it stays green, take it off .claude/quer20-known-failures.txt." ;;
+              known) ;;
               *) echo "::error::unreadable line in $judged: $verdict $test"; exit 1 ;;
             esac
-            echo "- $line" >> "$GITHUB_STEP_SUMMARY"
+            echo "- $verdict: \`$test\`" >> "$GITHUB_STEP_SUMMARY"
           done < "$judged"
 
   # The required checks carry the variant's name only; each one is green when all shards of its variant passed, or when the
@@ -327,15 +321,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VARIANT: ${{ matrix.variant }}
           CHANGES: ${{ needs.changes.result }}
-          VARIANTS: ${{ needs.changes.outputs.variants }}
           NOTE: ${{ needs.changes.outputs.note }}
           SHARD_COUNT: ${{ needs.changes.outputs.shard-count }}
         run: |
           if [ "$CHANGES" != success ]; then echo "::error::the job changes did not decide what to test ($CHANGES); see its log"; exit 1; fi
-          # Fails closed: only an empty list with its reason lets a variant pass untested.
-          if [ "$VARIANTS" = '[]' ] && [ -n "$NOTE" ]; then echo "$NOTE"; exit 0; fi
-          jq -e --arg v "$VARIANT" 'type == "array" and index($v) != null' <<< "$VARIANTS" > /dev/null ||
-            { echo "::error::the job changes gave no list of variants with $VARIANT: '$VARIANTS'"; exit 1; }
+          # Only a reason from the plan lets a variant pass untested.
+          if [ -n "$NOTE" ]; then echo "$NOTE"; exit 0; fi
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
             --jq ".jobs[] | select(.name | startswith(\"device ($VARIANT, shard \")) | \"\(.conclusion) \(.name)\"" > shards
           cat shards
@@ -357,7 +348,6 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: device-results-quer20-*
-          path: results
       - shell: bash  # with -o pipefail
         env:
           GH_TOKEN: ${{ github.token }}
@@ -370,8 +360,7 @@ jobs:
             --jq '.jobs[] | select(.name | startswith("device (")) | select(.conclusion == "failure") | "- `\(.name)`"')
           # shellcheck disable=SC2016 # Markdown, not shell
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            mkdir -p results
-            new=$(find results -name 'device-quer20.judged' -exec sed -n 's/^new \(.*\)$/- `\1`/p' {} + | sort -u)
+            new=$(find . -name 'device-quer20.judged' -exec sed -n 's/^new \(.*\)$/- `\1`/p' {} + | sort -u)
             body=$(printf 'Nightly run %s on %s, across at font scale 2.0. Failed and not in `.claude/quer20-known-failures.txt`:\n\n%s\n\nFailed jobs:\n\n%s\n\nFix the test or the app. Only a failure that is accepted at this font goes on the list, with its reason.' \
               "$RUN" "${GITHUB_SHA:0:8}" "${new:-"- (no test named: a job failed before or outside the tests)"}" "${failed:-"- (none; see the run)"}")
           else

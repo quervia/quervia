@@ -102,27 +102,25 @@ lost() {
     hung "$(as_filter "$1")"
   fi
 }
-# save_state TEST: at most 20 s, as a hung graphics driver may hold up any of the commands.
-save_state() {
-  [ -n "${VERIFY_DIAGNOSTICS:-}" ] || return 0
-  local filter class name jobs="" job
+# save_state TEST: at most 20 s, as a hung graphics driver may hold up any of the commands. A subshell, so that its jobs
+# are these four alone.
+save_state() (
+  [ -n "${VERIFY_DIAGNOSTICS:-}" ] || exit 0
   filter=$(as_filter "$1"); class=${filter%#*}
   name="$VERIFY_DIAGNOSTICS/${class##*.}.${filter#*#}"
   mkdir -p "$VERIFY_DIAGNOSTICS"
-  "$ADB" -s "$ANDROID_SERIAL" exec-out screencap -p > "$name.screen-at-hang.png" 2>/dev/null & jobs="$jobs $!"
-  "$ADB" -s "$ANDROID_SERIAL" shell dumpsys window > "$name.window-at-hang.txt" 2>&1 & jobs="$jobs $!"
-  "$ADB" -s "$ANDROID_SERIAL" shell dumpsys input > "$name.input-at-hang.txt" 2>&1 & jobs="$jobs $!"
-  "$ADB" -s "$ANDROID_SERIAL" logcat -d -b events -v threadtime -t 3000 > "$name.events-at-hang.txt" 2>&1 & jobs="$jobs $!"
+  adb=("$ADB" -s "$ANDROID_SERIAL")   # not dev: the kill below has to reach adb itself
+  "${adb[@]}" exec-out screencap -p > "$name.screen-at-hang.png" 2>/dev/null &
+  "${adb[@]}" shell dumpsys window > "$name.window-at-hang.txt" 2>&1 &
+  "${adb[@]}" shell dumpsys input > "$name.input-at-hang.txt" 2>&1 &
+  "${adb[@]}" logcat -d -b events -v threadtime -t 3000 > "$name.events-at-hang.txt" 2>&1 &
   for _ in $(seq 20); do
-    # shellcheck disable=SC2086
-    kill -0 $jobs 2>/dev/null || break
+    [ -n "$(jobs -pr)" ] || exit 0
     sleep 1
   done
-  for job in $jobs; do kill "$job" 2>/dev/null && echo "hang-guard: Diagnose zu $filter unvollständig (nach 20 s abgebrochen)" >&2; done
-  # shellcheck disable=SC2086
-  wait $jobs 2>/dev/null
-  return 0
-}
+  # shellcheck disable=SC2046
+  kill $(jobs -pr) 2>/dev/null && echo "hang-guard: Diagnose zu $filter unvollständig (nach 20 s abgebrochen)" >&2
+)
 # While the hung process still holds the run up, so the next test cannot start before the system has the font.
 reset_settings() {
   local now

@@ -2,9 +2,10 @@ package de.quervia.app
 
 import android.app.Activity
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.ComposeTestRule
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import org.junit.runner.Description
@@ -16,12 +17,13 @@ import org.junit.runner.Description
  * launcher is left. The state is therefore taken earlier, kept in memory and written only for a test that failed:
  * - at the moment a `waitUntil` runs out of time ([emptyComposeRule]): screen, windows and focus;
  * - whenever an activity gives way ([atPause]): the screen alone, as every passing test pays for it. After a failed assertion
- *   that is the screen it failed on.
+ *   that is the screen it failed on, unless the test turned the activity on its way out (`closeUpright` while across): then
+ *   it is the recreated, upright one.
  *
  * [LayoutGuard] calls this for every test. Gradle names the folder and fetches the files after the run.
  */
 internal object FailureEvidence {
-    private val screens = linkedMapOf<String, Result<Bitmap>>()
+    private val screens = linkedMapOf<String, Bitmap>()
     private var state = emptyMap<String, String>()
 
     @Synchronized fun clear() {
@@ -44,21 +46,21 @@ internal object FailureEvidence {
         runCatching {
             val folder = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return).apply { mkdirs() }
             val prefix = "${test.testClass.simpleName}.${test.methodName}"
-            for ((moment, screen) in screens) {
-                screen.onSuccess { image ->
-                    File(folder, "$prefix.screen-at-$moment.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                }.onFailure { File(folder, "$prefix.screen-at-$moment.txt").writeText(it.stackTraceToString()) }
+            for ((moment, image) in screens) {
+                File(folder, "$prefix.screen-at-$moment.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
             // Without a timeout the state is the one after the test has closed its activity; the event log still tells who had
             // the focus before that.
             for ((name, text) in state.ifEmpty { windowsAndFocus("end") }) File(folder, "$prefix.$name.txt").writeText(text)
-        }.onFailure { android.util.Log.e("FailureEvidence", "Not saved for $test", it) }
+        }.onFailure { Log.e("FailureEvidence", "Not saved for $test", it) }
     }
 
+    /** Never throws, as the pause callback goes on to check the layout; why a picture is missing is in the test's logcat. */
     private fun keepScreen(moment: String) {
-        screens[moment] = runCatching {
-            checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()) { "no screenshot" }
-        }
+        screens.remove(moment)
+        runCatching { checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()) }
+            .onSuccess { screens[moment] = it }
+            .onFailure { Log.e("FailureEvidence", "No screen at $moment", it) }
     }
 
     private fun windowsAndFocus(moment: String) = mapOf(

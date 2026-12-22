@@ -38,7 +38,7 @@ verify_and_log() {
     echo "$output"
     return 75
   fi
-  summary=$(echo "$output" | sed -n '/^=== verify.sh Ergebnis/,$p' | grep -E '^(FAIL|SKIP|WARN)' | awk '{print $1":"$2}' | tr '\n' ' ')
+  summary=$(echo "$output" | sed -n '/^=== verify.sh result/,$p' | grep -E '^(FAIL|SKIP|WARN)' | awk '{print $1":"$2}' | tr '\n' ' ')
   if [ $status = 0 ]; then
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) PASS mode=$mode branch=$branch ${summary}" >> "$log"
   else

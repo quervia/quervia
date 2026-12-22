@@ -27,7 +27,7 @@ booted() { [ "$("$ADB" -s "$1" shell getprop sys.boot_completed 2>/dev/null | tr
 running() { "$ADB" devices 2>/dev/null | awk '$1 ~ /^emulator-[0-9]+$/ { print $1 }' | sort; }
 
 machine() {
-  echo "Last: $(uptime | sed 's/.*load average[s]*: //')"
+  echo "Load: $(uptime | sed 's/.*load average[s]*: //')"
   if command -v sysctl >/dev/null 2>&1 && sysctl -n vm.swapusage >/dev/null 2>&1; then
     echo "Swap: $(sysctl -n vm.swapusage)"
   elif [ -r /proc/meminfo ]; then
@@ -39,16 +39,16 @@ status() {
   local s state d
   for s in $(running); do
     state=$("$ADB" devices | awk -v s="$s" '$1 == s { print $2 }')
-    [ "$state" = device ] && ! booted "$s" && state="startet"
+    [ "$state" = device ] && ! booted "$s" && state="booting"
     d=$(lock_path "$s")
     if [ -d "$d" ]; then
-      printf '%-15s %-8s belegt: %s\n' "$s" "$state" "$(cat "$d/owner" 2>/dev/null || echo 'von Hand gesetzt')"
+      printf '%-15s %-8s held: %s\n' "$s" "$state" "$(cat "$d/owner" 2>/dev/null || echo 'taken by hand')"
     else
-      printf '%-15s %-8s frei\n' "$s" "$state"
+      printf '%-15s %-8s free\n' "$s" "$state"
     fi
   done
-  [ -n "$(running)" ] || echo "kein Emulator läuft (.claude/emulator-pool.sh start)"
-  [ -d "${LOCK%.lock}-gateway.lock" ] && echo "Tests gegen den Server: $(cat "${LOCK%.lock}-gateway.lock/owner" 2>/dev/null)"
+  [ -n "$(running)" ] || echo "no emulator is running (.claude/emulator-pool.sh start)"
+  [ -d "${LOCK%.lock}-gateway.lock" ] && echo "Tests against the server: $(cat "${LOCK%.lock}-gateway.lock/owner" 2>/dev/null)"
   machine
 }
 
@@ -60,13 +60,13 @@ make_avd() {
   local basedir dir
   [ -f "$AVD_HOME/$2.ini" ] && return 0
   basedir=$(sed -n 's/^path=//p' "$AVD_HOME/$1.ini" 2>/dev/null)
-  [ -f "$basedir/config.ini" ] || { echo "emulator-pool: $AVD_HOME/$1.ini zeigt auf keine config.ini" >&2; return 1; }
+  [ -f "$basedir/config.ini" ] || { echo "emulator-pool: $AVD_HOME/$1.ini points to no config.ini" >&2; return 1; }
   dir="$AVD_HOME/$2.avd"
   mkdir -p "$dir" || return 1
   grep -v -E '^(AvdId|avd\.ini\.displayname|hw\.ramSize|hw\.cpu\.ncore|fastboot\.[A-Za-z]+) *=' "$basedir/config.ini" > "$dir/config.ini"
   printf 'AvdId=%s\navd.ini.displayname=%s\nhw.ramSize=2048\nhw.cpu.ncore=2\nfastboot.forceColdBoot=no\nfastboot.forceFastBoot=yes\n' "$2" "$2" >> "$dir/config.ini"
   { echo "avd.ini.encoding=UTF-8"; echo "path=$dir"; echo "path.rel=avd/$2.avd"; grep '^target=' "$AVD_HOME/$1.ini"; } > "$AVD_HOME/$2.ini"
-  echo "AVD $2 angelegt (Kopie der Einstellungen von $1, eigene Daten)"
+  echo "AVD $2 created (copy of the settings of $1, own data)"
 }
 
 # Builds on the same machine come first, the emulators take what is left.
@@ -76,16 +76,16 @@ NICE=""
 start() {
   local want="${1:-2}" base avd port serial i started="" waited pid log
   base="${QUERVIA_AVD:-$("$EMULATOR" -list-avds 2>/dev/null | grep -v '^Quervia_Pool_' | head -n 1)}"
-  [ -n "$base" ] || { echo "emulator-pool: keine AVD gefunden ($EMULATOR -list-avds)" >&2; return 1; }
+  [ -n "$base" ] || { echo "emulator-pool: no AVD found ($EMULATOR -list-avds)" >&2; return 1; }
   i=0
   while [ "$i" -lt "$want" ]; do
     port=$((5554 + 2 * i)); serial="emulator-$port"; i=$((i + 1))
-    if running | grep -qx "$serial"; then echo "$serial läuft schon"; continue; fi
+    if running | grep -qx "$serial"; then echo "$serial already runs"; continue; fi
     # emulator-5554 is the base AVD; every further port gets its own pool AVD.
     avd="$base"
     if [ "$port" != 5554 ]; then avd="Quervia_Pool_$port"; make_avd "$base" "$avd" || return 1; fi
     log="/tmp/quervia-$serial.log"
-    echo "starte $serial ($avd, ohne Fenster), Log: $log"
+    echo "starting $serial ($avd, without a window), log: $log"
     nohup $NICE "$EMULATOR" -avd "$avd" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot-save \
       -gpu "${QUERVIA_EMULATOR_GPU:-host}" -cores 2 >"$log" 2>&1 &
     started="$started $serial:$!"
@@ -94,12 +94,12 @@ start() {
     serial=${i%%:*}; pid=${i##*:}; log="/tmp/quervia-$serial.log"; waited=0
     until booted "$serial"; do
       if ! kill -0 "$pid" 2>/dev/null; then
-        echo "emulator-pool: $serial hat sich nach $waited s beendet:" >&2; tail -n 15 "$log" >&2; return 1
+        echo "emulator-pool: $serial exited after $waited s:" >&2; tail -n 15 "$log" >&2; return 1
       fi
-      [ "$waited" -ge 300 ] && { echo "emulator-pool: $serial nach 300 s nicht hochgefahren, siehe $log" >&2; return 1; }
+      [ "$waited" -ge 300 ] && { echo "emulator-pool: $serial did not boot within 300 s, see $log" >&2; return 1; }
       sleep 5; waited=$((waited + 5))
     done
-    echo "$serial bereit nach $waited s"
+    echo "$serial ready after $waited s"
   done
   status
 }
@@ -111,13 +111,13 @@ stop() {
   for s in $(running); do
     d=$(lock_path "$s")
     if ! mkdir "$d" 2>/dev/null; then
-      echo "$s belegt ($(cat "$d/owner" 2>/dev/null || echo 'von Hand gesetzt')), bleibt an"; rc=1; continue
+      echo "$s held ($(cat "$d/owner" 2>/dev/null || echo 'taken by hand')), keeps running"; rc=1; continue
     fi
     echo "$$ $(date '+%H:%M:%S') $(pwd) [$s] emulator-pool stop" > "$d/owner"
     "$ADB" -s "$s" emu kill >/dev/null 2>&1
     waited=0
     while running | grep -qx "$s" && [ "$waited" -lt 60 ]; do sleep 2; waited=$((waited + 2)); done
-    if running | grep -qx "$s"; then echo "$s nach 60 s noch da" >&2; rc=1; else echo "$s beendet"; fi
+    if running | grep -qx "$s"; then echo "$s still there after 60 s" >&2; rc=1; else echo "$s stopped"; fi
     rm -f "$d/owner"; rmdir "$d" 2>/dev/null
   done
   return $rc

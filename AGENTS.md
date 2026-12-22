@@ -4,7 +4,7 @@ Android app (`de.quervia.app`, debug `.dev`), self-hosted backend, website querv
 
 ## Read when it applies
 
-- Tickets: GitHub Issues in `quervia/quervia`, `docs/agents/issue-tracker.md`; labels `docs/agents/triage-labels.md`; terms `docs/agents/domain.md`. Board github.com/orgs/quervia/projects/1: `.claude/board.sh set <n> arbeit|mensch|review|offen` when you start, when it waits on a human, when its PR waits for review, when you hand it back; never to Done (closes it).
+- Tickets: GitHub Issues in `quervia/quervia`, `docs/agents/issue-tracker.md`; labels `docs/agents/triage-labels.md`; terms `docs/agents/domain.md`. Board github.com/orgs/quervia/projects/1: `.claude/board.sh set <n> doing|human|review|todo` when you start, when it waits on a human, when its PR waits for review, when you hand it back; never to Done (closes it).
 - Server `root@api.quervia.de`: agents may deploy, build/check/activate/roll back data releases, measure, clean up own test files, restart services without asking. Only the command forms in `docs/agents/server.md`, which also lists what needs the maintainer.
 - Verifying: `.claude/verify.sh --help`, skill `verify`, flows in `docs/feature-map.md`.
 - Harness problems (a command the classifier blocks, a missing tool, a hung emulator, expired access, a rule that does not fit the situation): file an issue labelled `agent-harness` with the exact command and what happened, then carry on; the weekly memory loop reads them.

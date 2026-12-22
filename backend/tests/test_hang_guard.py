@@ -168,20 +168,20 @@ class HangGuardTest(unittest.TestCase):
                 with self.subTest(name):
                     # Only the lost test, not the one before or after it.
                     self.assertEqual(
-                        [line for line in stderr.splitlines() if "endete ohne Ergebnis" in line],
-                        [f"hang-guard: {lost} endete ohne Ergebnis (Prozess weg)"],
+                        [line for line in stderr.splitlines() if "ended without a result" in line],
+                        [f"hang-guard: {lost} ended without a result (process gone)"],
                     )
                     if counts:
-                        self.assertIn(f"{lost} war blockiert (ANR)", stderr)
+                        self.assertIn(f"{lost} was blocked (ANR)", stderr)
                         self.assertEqual(hung.splitlines(), [lost])
                     else:
-                        self.assertNotIn("war blockiert", stderr)
+                        self.assertNotIn("was blocked", stderr)
                         self.assertEqual(hung, "")
 
     def test_it_says_how_many_tests_the_run_was_to_have(self) -> None:
         # The whole run, although its first test was lost, and not the one test of each process.
         stderr, _ = guard(fixture("process-killed.log"), [], temporary.folder(self))
-        self.assertEqual(stderr.splitlines()[-1], "hang-guard: 2 Tests angekündigt")
+        self.assertEqual(stderr.splitlines()[-1], "hang-guard: 2 tests announced")
 
 
 if __name__ == "__main__":

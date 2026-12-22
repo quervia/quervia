@@ -18,18 +18,18 @@ set -uo pipefail
 
 [ $# -ge 2 ] || { echo "usage: $0 hoch|quer[13|20] COMMAND..." >&2; exit 2; }
 variant="$1"; shift
-[ -n "${ANDROID_SERIAL:-}" ] || { echo "device-variant: ANDROID_SERIAL fehlt (nur unter .claude/emulator-lock.sh)" >&2; exit 2; }
+[ -n "${ANDROID_SERIAL:-}" ] || { echo "device-variant: ANDROID_SERIAL is not set (only under .claude/emulator-lock.sh)" >&2; exit 2; }
 
 case "$variant" in
   hoch*) across=0; size=${variant#hoch} ;;
   quer*) across=1; size=${variant#quer} ;;
-  *) echo "device-variant: unbekannte Variante $variant (hoch, quer, hoch13, quer13, hoch20, quer20)" >&2; exit 2 ;;
+  *) echo "device-variant: unknown variant $variant (hoch, quer, hoch13, quer13, hoch20, quer20)" >&2; exit 2 ;;
 esac
 case "$size" in
   '') font=1.0 ;;
   13) font=1.3 ;;
   20) font=2.0 ;;
-  *) echo "device-variant: unbekannte Schriftgröße in $variant (13 oder 20)" >&2; exit 2 ;;
+  *) echo "device-variant: unknown font size in $variant (13 or 20)" >&2; exit 2 ;;
 esac
 
 ADB="adb"
@@ -63,9 +63,9 @@ trap 'exit 143' TERM
 
 dev shell settings put system accelerometer_rotation 1
 if [ $across = 1 ]; then sensor=$across_sensor; else sensor=$upright_sensor; fi
-dev emu sensor set acceleration "$sensor" >/dev/null || { echo "device-variant: adb emu sensor set geht nicht auf $ANDROID_SERIAL" >&2; exit 1; }
+dev emu sensor set acceleration "$sensor" >/dev/null || { echo "device-variant: adb emu sensor set fails on $ANDROID_SERIAL" >&2; exit 1; }
 dev shell settings put system font_scale "$font"
-echo "device-variant: $ANDROID_SERIAL $variant (quer=$across, Schrift $font)"
+echo "device-variant: $ANDROID_SERIAL $variant (across=$across, font $font)"
 
 rotation() { dev shell dumpsys window displays 2>/dev/null | sed -n 's/.*mCurrentRotation=\(ROTATION_[0-9]*\).*/\1/p' | head -n 1; }
 (while :; do rotation >> "$samples"; sleep 2; done) &
@@ -81,7 +81,7 @@ logger=$!
 command=$!
 if [ "${VERIFY_VARIANT_LIMIT:-0}" -gt 0 ]; then
   # Short sleeps: an orphaned long sleep would hold the step's output open after the run.
-  (waited=0; while [ $waited -lt "$VERIFY_VARIANT_LIMIT" ]; do sleep 5; waited=$((waited + 5)); done; echo "device-variant: $variant nach ${VERIFY_VARIANT_LIMIT} s abgebrochen" >&2; kill "$command") &
+  (waited=0; while [ $waited -lt "$VERIFY_VARIANT_LIMIT" ]; do sleep 5; waited=$((waited + 5)); done; echo "device-variant: $variant stopped after ${VERIFY_VARIANT_LIMIT} s" >&2; kill "$command") &
   watchdog=$!
 fi
 wait "$command"
@@ -92,14 +92,14 @@ for p in $sampler $logger $watchdog; do kill "$p" 2>/dev/null; done; sampler="";
 running=$(sed -n 's/.*TestRunner.*: started: \(.*\)/\1/p' "$events" | while IFS= read -r t; do
   grep -qF "finished: $t" "$events" || echo "$t"; done)
 if [ -n "$running" ]; then
-  echo "device-variant: begonnen, nicht beendet: $running" >&2
+  echo "device-variant: started, not finished: $running" >&2
   grep -E 'AndroidRuntime|ActivityManager' "$events" | tail -n 20 >&2
 fi
 total=$(grep -c . "$samples" || true)
 turned=$(grep -cE 'ROTATION_(90|270)' "$samples" || true)
-echo "device-variant: $variant, Display quer in $turned von $total Proben"
+echo "device-variant: $variant, display across in $turned of $total samples"
 if [ $across = 1 ] && [ "$turned" = 0 ]; then
-  echo "device-variant: Lauf $variant stand nie quer (Sensor nicht angekommen?); als nicht geprüft gewertet" >&2
+  echo "device-variant: run $variant never stood across (sensor not applied?); counted as not checked" >&2
   # Also when tests failed: a code of its own, so that nobody takes them for the run's only fault.
   rc=3
 fi

@@ -1050,10 +1050,35 @@ internal fun ActivityScenario<MainActivity>.across(): Boolean {
  */
 internal fun ComposeTestRule.awaitKeyboard(scenario: ActivityScenario<MainActivity>) {
     if (!scenario.across() || scenario.typesOnHardwareKeyboard()) return
-    waitUntil(5_000) {
-        val top = scenario.keyboardTop()
-        val list = onAllNodesWithTag("searchList").fetchSemanticsNodes().firstOrNull()?.boundsInRoot
-        top > 0 && list != null && list.bottom <= top + 1
+    var top = 0
+    var list: androidx.compose.ui.geometry.Rect? = null
+    try {
+        waitUntil(5_000) {
+            top = scenario.keyboardTop()
+            list = onAllNodesWithTag("searchList").fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+            top > 0 && list?.let { it.bottom <= top + 1 } == true
+        }
+    } catch (timeout: ComposeTimeoutException) {
+        val window = runCatching {
+            var info = "unavailable"
+            scenario.onActivity {
+                val view = it.window.decorView
+                info = "${view.width}x${view.height} focus=${it.hasWindowFocus()}"
+            }
+            info
+        }.getOrDefault("unavailable")
+        val fields = listOf("startField", "destinationField").joinToString { tag ->
+            val state = runCatching {
+                val field = onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull() ?: return@runCatching "absent"
+                val focus = isFocused().matches(field)
+                "${field.boundsInRoot} focused=$focus"
+            }.getOrDefault("unavailable")
+            "$tag=$state"
+        }
+        throw AssertionError(
+            "Keyboard wait timed out: visible=${top > 0} keyboardTop=$top searchList=$list window=$window $fields",
+            timeout
+        )
     }
 }
 

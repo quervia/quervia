@@ -79,6 +79,7 @@ class AccessibilityFlowTest {
     private var fontScale = "1.0"
 
     private val launchTrace = StringBuffer()
+    private var launchedAt = ""
     private val lifecycle = ActivityLifecycleCallback { activity, stage ->
         if (activity is MainActivity && stage != Stage.PRE_ON_CREATE) {
             val config = activity.resources.configuration
@@ -124,28 +125,35 @@ class AccessibilityFlowTest {
 
     private fun awaitFocus(scenario: ActivityScenario<MainActivity>, field: String) {
         trace("Waiting for focus before $field")
-        try {
+        var checks = 0
+        runCatching {
             compose.waitUntil(5_000) {
                 var focused = false
                 scenario.onActivity { focused = it.hasWindowFocus() }
+                checks++
                 focused
             }
-        } catch (timeout: ComposeTimeoutException) {
-            trace("Focus timeout")
-            // CI retains the JUnit failure, but the emulator and its event buffer disappear after the shard.
-            val events = runCatching {
-                shell(
-                    "logcat -d -b events -v epoch input_focus:I configuration_changed:I wm_relaunch_activity:I " +
-                        "wm_relaunch_resume_activity:I wm_activity_launch_time:I wm_task_moved:I wm_finish_activity:I *:S"
-                ).lines().takeLast(60).joinToString("\n")
-            }.getOrElse { "Could not read window events: $it" }
-            throw AssertionError("Window focus timeout before $field\n$launchTrace$events", timeout)
+        }.onFailure {
+            // Each check runs on the main thread, so only a few of them in the whole wait mean that thread was busy.
+            trace("No focus after $checks checks")
+            throw AssertionError("No window focus before $field: $it\n$launchTrace${windowReport()}", it)
         }
+    }
+
+    /** What the system knows about focus and windows. CI keeps the JUnit failure, but not the emulator and its event buffer. */
+    private fun windowReport(): String = listOf(
+        Triple("logcat -d -b events -v epoch -t $launchedAt", Regex("input_focus|configuration_changed|am_anr| wm_"), 120),
+        Triple("dumpsys window", Regex("^ *Window #|mDrawState|isReadyForDisplay|mCurrentFocus|mFocusedApp"), 60),
+        Triple("dumpsys input", Regex("Focus|MainActivity|NO_WINDOW|NOT_VISIBLE"), 60)
+    ).joinToString("\n") { (command, wanted, limit) ->
+        val found = runCatching { shell(command).lines().filter(wanted::containsMatchIn).takeLast(limit).joinToString("\n") }
+        "--- $command\n" + found.getOrElse { "not readable: $it" }
     }
 
     private fun launchAndPlan(): ActivityScenario<MainActivity> {
         val config = application.resources.configuration
         trace("Launch originalFont=$fontScale appFont=${config.fontScale} orientation=${config.orientation}")
+        launchedAt = "%.3f".format(java.util.Locale.ROOT, System.currentTimeMillis() / 1000.0)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
         for ((field, query) in listOf("destinationField" to "Köln Zoo", "startField" to "Bonn UN Campus")) {

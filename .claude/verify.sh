@@ -50,10 +50,6 @@ flow_classes() {
 FLOWS="suche fahrrad oepnv navigation eigene-dienste position fehler oepnv-begleiten ziele barrierefreiheit routenlink weltkarte regional"
 HELPERS="NoLocation LayoutGuard FailureEvidence"   # androidTest files without tests
 
-KNOWN_QUER20=.claude/quer20-known-failures.txt
-# The tests a list of known failures names (Class#method first on the line, "#" starts a comment line), sorted.
-known_tests() { awk '!/^#/ && NF { print $1 }' "$1" | sort -u; }
-
 usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
 
 ORIG_ARGS="$*"
@@ -207,18 +203,6 @@ check_feature_map() {
 }
 run feature-map check_feature_map
 
-# A renamed or deleted test must leave the list, or its next failure under the new name counts as new.
-check_known_failures() {
-  local test class ok=0
-  while read -r test; do
-    class=${test%%#*}; class=${class##*.}
-    grep -qF "fun ${test#*#}(" "app/src/androidTest/java/de/quervia/app/$class.kt" \
-      || { echo "$test steht in $KNOWN_QUER20, aber nicht im Testcode"; ok=1; }
-  done < <(known_tests "$KNOWN_QUER20")
-  return $ok
-}
-run bekannte-fehler check_known_failures
-
 # --- 1b. CI artifacts stay small -----------------------------------------------------------
 # The Free plan has 500 MB of Actions storage; artifacts count with every hour they are kept.
 # Every upload needs its own short retention-days (at most 7), not the 90-day default.
@@ -266,7 +250,7 @@ if [ -z "$BASE" ]; then
   record SKIP pruefungen-unveraendert "kein origin/main zum Vergleich"
 else
   warn=""
-  touched=$(changed_files | grep -E '^(\.claude/verify\.sh|\.claude/verify-fast\.sh|\.claude/hooks/|\.claude/settings\.json|\.claude/reliability\.md|REVIEW\.md|\.claude/quer20-known-failures\.txt|\.github/workflows/|\.editorconfig$|config/detekt|ruff\.toml$|mypy\.ini$|web/biome\.jsonc$)' | tr '\n' ' ' | sed 's/ $//')
+  touched=$(changed_files | grep -E '^(\.claude/verify\.sh|\.claude/verify-fast\.sh|\.claude/hooks/|\.claude/settings\.json|\.claude/reliability\.md|REVIEW\.md|\.github/workflows/|\.editorconfig$|config/detekt|ruff\.toml$|mypy\.ini$|web/biome\.jsonc$)' | tr '\n' ' ' | sed 's/ $//')
   [ -n "$touched" ] && warn="ändert Prüfungen: $touched"
   TEST_DIRS="app/src/test app/src/androidTest backend/tests web/tests"
   # shellcheck disable=SC2086
@@ -525,28 +509,18 @@ connected() {  # connected NAME EXTRA_GRADLE_ARGS...
 # If the hang guard had to end tests and they are the run's only failures, just those run once more: every such hang
 # so far lay in the emulator's graphics driver, not in the app. Green the second time is a WARN that names them; anything else,
 # or a second hang, is a FAIL.
-# VERIFY_KNOWN_FAILURES=FILE (CI, for quer20) names tests that may fail: a run in which only they failed is a WARN that names
-# them, and the rules above apply to the others. NAME.judged then holds a line per test: new (failed, not listed), known
-# (failed, listed) or passes (listed, green).
 # A FAIL, and a WARN after a hang, leaves NAME-diagnostics: per failed test its logcat, and the screen, windows and input focus
 # from before it gave way (FailureEvidence.kt; hang-guard.sh for a test it ended). CI uploads it.
 device_run() {
   local name="$1" variant="$2" filter="$3"
   local results=app/build/outputs/androidTest-results/connected
-  local log="$OUT/$1.log" hung="$OUT/$1.hung" judged="$OUT/$1.judged" diagnostics="$OUT/$1-diagnostics" start end rc again failed_again passed failed hanging listed="" known=""
+  local log="$OUT/$1.log" hung="$OUT/$1.hung" diagnostics="$OUT/$1-diagnostics" start end rc again failed_again passed failed hanging
   local cmd=("$ROOT/.claude/emulator-lock.sh")
   [ -n "$variant" ] && cmd+=("$ROOT/.claude/device-variant.sh" "$variant")
   cmd+=("$ROOT/.claude/clean-install.sh" "$ADB")
   cmd+=("$ROOT/.claude/hang-guard.sh" ./gradlew --console=plain connectedDebugAndroidTest "${GRADLE_ARGS[@]}")
-  rm -f "$hung" "$judged"
+  rm -f "$hung"
   rm -rf "$results" "$diagnostics" "$ADDITIONAL_OUTPUT"
-  if [ -n "${VERIFY_KNOWN_FAILURES:-}" ]; then
-    [ -r "$VERIFY_KNOWN_FAILURES" ] || { record FAIL "$name" "VERIFY_KNOWN_FAILURES: $VERIFY_KNOWN_FAILURES nicht lesbar"; return; }
-    if ! listed=$(known_tests "$VERIFY_KNOWN_FAILURES"); then
-      record FAIL "$name" "Cannot read $VERIFY_KNOWN_FAILURES"
-      return
-    fi
-  fi
   echo "==> $name: ${cmd[*]}"
   start=$(date +%s)
   VERIFY_HUNG_FILE="$hung" VERIFY_DIAGNOSTICS="$diagnostics" "${cmd[@]}" ${filter:+"-Pandroid.testInstrumentationRunnerArguments.class=$filter"} >"$log" 2>&1
@@ -562,33 +536,16 @@ device_run() {
     record FAIL "$name" "No passing tests or inconsistent device results: $log"
     return
   fi
-  if { [ -n "${VERIFY_KNOWN_FAILURES:-}" ] || [ -s "$hung" ]; } && ! complete_results "$log" "$results"; then
+  if ! complete_results "$log" "$results"; then
     echo "Missing or inconsistent test count in $log and $results"
     rc=2
   fi
-  if [ "$rc" = 1 ] && { [ -n "$listed" ] || [ -s "$hung" ]; } && ! only_tests_failed "$log" "$results" "$hung"; then
-    rc=2
-  fi
-  if [ -n "$listed" ]; then
-    both "$listed" "$passed" | sed 's/^/passes /' >> "$judged"
-    if [ "$rc" = 1 ]; then
-      known=$(both "$listed" "$failed")
-      if [ -s "$hung" ]; then known=$(without "$known" "$(cat "$hung")"); fi
-      failed=$(without "$failed" "$known")
-      [ -n "$known" ] && sed 's/^/known /' <<< "$known" >> "$judged"
-    fi
-  fi
+  if [ "$rc" = 1 ] && [ -s "$hung" ] && ! only_tests_failed "$log" "$results" "$hung"; then rc=2; fi
   if [ $rc = 0 ]; then rm -rf "$hung" "$diagnostics"; record PASS "$name" "$((end - start)) s"; return; fi
   tail -n 40 "$log" | sed 's/^/    /'
-  if [ -z "$failed" ] && [ -n "$known" ]; then
-    rm -f "$hung"
-    record WARN "$name" "$((end - start)) s; nur bekannte Fehler ($VERIFY_KNOWN_FAILURES): $(paste -sd, - <<< "$known")"
-    return
-  fi
   keep_diagnostics "$diagnostics" "$results" "$failed"
-  hanging=$(without "$(cat "$hung" 2>/dev/null)" "$known")
+  hanging=$(sort -u "$hung" 2>/dev/null)
   if [ "$rc" != 1 ] || [ -z "$hanging" ] || [ "$failed" != "$hanging" ]; then
-    [ -n "$listed" ] && [ -n "$failed" ] && sed 's/^/new /' <<< "$failed" >> "$judged"
     record FAIL "$name" "$((end - start)) s, Log: .claude/verify-out/$name.log"
     return
   fi
@@ -601,10 +558,9 @@ device_run() {
       && failed_again=$(failed_tests "$results") && [ -z "$failed_again" ] \
       && passed=$(passed_tests "$results") && [ "$passed" = "$failed" ]; then
     rm -f "$hung"
-    record WARN "$name" "$((end - start)) s; hing ohne Ende (Muster Emulator-Grafiktreiber, #162), vom Wächter beendet, einzeln wiederholt grün: $again${known:+; dazu bekannte Fehler: $(paste -sd, - <<< "$known")}"
+    record WARN "$name" "$((end - start)) s; hing ohne Ende (Muster Emulator-Grafiktreiber, #162), vom Wächter beendet, einzeln wiederholt grün: $again"
   else
     keep_diagnostics "$diagnostics/again" "$results" "$(failed_tests "$results")"
-    [ -n "$listed" ] && sed 's/^/new /' <<< "$failed" >> "$judged"
     record FAIL "$name" "$((end - start)) s; hing und war auch einzeln rot$([ -s "$hung" ] && echo ' (hing wieder)'): $again, Log: .claude/verify-out/$name-wiederholung.log"
     tail -n 40 "$OUT/$name-wiederholung.log" | sed 's/^/    /'
   fi
@@ -625,9 +581,6 @@ keep_diagnostics() {
   done <<< "$3"
   [ $number -le 5 ] || echo "Diagnose nur für die ersten 5 von $number Tests" | tee "$dir/README.txt"
 }
-# Lists of tests, one per line: those in both, and those of the first that are not in the second; sorted, no empty line.
-both() { comm -12 <(sort -u <<< "$1") <(sort -u <<< "$2") | grep . || true; }
-without() { comm -23 <(sort -u <<< "$1") <(sort -u <<< "$2") | grep . || true; }
 
 # Gradle reports a guard stop as a crash. Only accept that exact failure on the test the guard ended.
 only_tests_failed() {
@@ -636,7 +589,7 @@ only_tests_failed() {
   grep -q 'There were failing tests' "$1" || return 1
   if grep -Ei 'Process crashed|INSTRUMENTATION_FAILED' "$1"; then return 1; fi
   lost=$(sed -n 's/^hang-guard: \(.*\) endete ohne Ergebnis.*/\1/p' "$1") || return 1
-  [ -z "$(without "$lost" "$hung")" ] || return 1
+  if comm -23 <(sort -u <<< "$lost") <(sort -u <<< "$hung") | grep .; then return 1; fi
   python3 - "$2" "$hung" <<'PYTHON'
 import sys
 import xml.etree.ElementTree as ET

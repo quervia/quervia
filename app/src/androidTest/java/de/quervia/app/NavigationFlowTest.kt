@@ -17,6 +17,7 @@ import android.provider.Settings
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -1049,10 +1050,33 @@ internal fun ActivityScenario<MainActivity>.across(): Boolean {
  */
 internal fun ComposeTestRule.awaitKeyboard(scenario: ActivityScenario<MainActivity>) {
     if (!scenario.across() || scenario.typesOnHardwareKeyboard()) return
-    waitUntil(5_000) {
-        val top = scenario.keyboardTop()
-        val list = onAllNodesWithTag("searchList").fetchSemanticsNodes().firstOrNull()?.boundsInRoot
-        top > 0 && list != null && list.bottom <= top + 1
+    var top = 0
+    var list: Rect? = null
+    try {
+        waitUntil(5_000) {
+            top = scenario.keyboardTop()
+            list = onAllNodesWithTag("searchList").fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+            top > 0 && list?.let { it.bottom <= top + 1 } == true
+        }
+    } catch (timeout: ComposeTimeoutException) {
+        var window = ""
+        runCatching {
+            scenario.onActivity {
+                val view = it.window.decorView
+                window = "${view.width}x${view.height} focus=${it.hasWindowFocus()}"
+            }
+        }.onFailure { window = "unavailable: $it" }
+        val fields = listOf("startField", "destinationField").joinToString { tag ->
+            val state = runCatching {
+                onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()
+                    ?.let { "${it.boundsInRoot} focused=${isFocused().matches(it)}" } ?: "absent"
+            }.getOrElse { "unavailable: $it" }
+            "$tag=$state"
+        }
+        throw AssertionError(
+            "Keyboard wait timed out. Last poll: keyboardTop=$top searchList=$list. After it: window=$window $fields",
+            timeout
+        )
     }
 }
 

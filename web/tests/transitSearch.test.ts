@@ -364,6 +364,34 @@ describe("live state of the open trip", () => {
     expect(FIRST.arrival).toBe(at(57));
   });
 
+  test("the marked connection gives way to the first that runs once it is cancelled, and stays through pages", async () => {
+    const { search, onFoot, asked, tripsAsked } = setUp();
+    search.ask(QUERY);
+    await asked[0].answer([FIRST, THIRD]);
+    search.more("earlier");
+    await onFoot()[1].answer([connection([leg("WALK", -6, 0), ride("12", FLORA, BONN, 0, 48)])]);
+    expect(search.state.connections).toHaveLength(3);
+    expect(search.state.preview).toBe(FIRST);
+    search.open(FIRST);
+    void search.tick();
+    await tripsAsked[0].answer([
+      { cancelled: true, departureDelay: null, arrivalDelay: null },
+      { cancelled: false, departureDelay: null, arrivalDelay: null },
+    ]);
+    expect(search.state.preview).toBe(search.state.connections![0]);
+  });
+
+  test("a page brings the marked connection when none on the first ran", async () => {
+    const { search, onFoot, asked } = setUp();
+    const gone = connection([ride("16", FLORA, BONN, 18, 60, { cancelled: true })]);
+    search.ask(QUERY);
+    await asked[0].answer([gone]);
+    expect(search.state.preview).toBeNull();
+    search.more("later");
+    await onFoot()[1].answer([LATER]);
+    expect(search.state.preview).toBe(LATER);
+  });
+
   test("an open suggestion whose ride turns out cancelled is withdrawn", async () => {
     const setup = setUp();
     setup.search.ask(QUERY);

@@ -178,6 +178,11 @@ class HangGuardTest(unittest.TestCase):
                         self.assertNotIn("war blockiert", stderr)
                         self.assertEqual(hung, "")
 
+    def test_it_says_how_many_tests_the_run_was_to_have(self) -> None:
+        # The whole run, although its first test was lost, and not the one test of each process.
+        stderr, _ = guard(fixture("process-killed.log"), [], temporary.folder(self))
+        self.assertEqual(stderr.splitlines()[-1], "hang-guard: 2 Tests angekündigt")
+
 
 if __name__ == "__main__":
     unittest.main()

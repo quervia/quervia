@@ -120,4 +120,6 @@ command=""
 # The last test of the run may have lost its process too.
 sleep 2
 check_lost
+# How many tests the run was to have, for verify.sh: the orchestrator lists them all in one run before it starts each in its own.
+echo "hang-guard: $(sed -n 's/.*TestRunner.*: run started: \([0-9]*\) tests.*/\1/p' "$events" | sort -n | tail -n 1) Tests angekündigt" >&2
 exit $rc

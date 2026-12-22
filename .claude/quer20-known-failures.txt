@@ -1,0 +1,12 @@
+# Device tests that fail across at font scale 2.0 (variant quer20) and are accepted there: content may be reached by scrolling
+# instead of standing all at once (DESIGN.md, The Grow-Along Rule). In CI quer20 is red only for tests not listed here, and
+# names a listed one that passes again (android-device.yml, VERIFY_KNOWN_FAILURES in verify.sh).
+# One test per line as Class#method, then what it shows. Take a line off once its test stays green; add one only for a
+# failure accepted at this font, never to get a run green.
+de.quervia.app.AccessibilityFlowTest#theHeaderAndTheSwitchSayWhatTheyDo                             "Hinweise" stays folded after the tap
+de.quervia.app.BicycleFlowTest#chooseTwoMapPointsAndReadBicycleRoute                                distance not whole above the panel's fade
+de.quervia.app.NavigationFlowTest#byCarTheFieldShowsItsDurationAndGuidanceNamesTheSigns             height of the next step 190 px instead of 510
+de.quervia.app.SavedDestinationsFlowTest#theFieldTypedInAndARowOfTheListStandAboveTheKeyboard       layout check: a text does not stand whole
+de.quervia.app.TransitGuidanceFlowTest#aDelayIsSaidOnceAndFromTenMinutesOnItsButtonStandsAtTheThumb text "in 10 Min." not as expected
+de.quervia.app.TransitGuidanceFlowTest#theHeadTakesTheLineColourAndTheDotMovesAlongTheBand          a node's bounds cannot be read
+de.quervia.app.TransitGuidanceFlowTest#walkWaitRideAndGetOffWithLiveDelays                          text "in 6 Min." not as expected

@@ -82,7 +82,7 @@ jobs:
       - id: plan
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: '0000000000000000000000000000000000000000'
           HEAD: ${{ github.event.pull_request.head.sha }}
           VARIANTS: ${{ inputs.variants }}
           GH_TOKEN: ${{ github.token }}

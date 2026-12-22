@@ -17,6 +17,7 @@ import android.provider.Settings
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -1051,7 +1052,7 @@ internal fun ActivityScenario<MainActivity>.across(): Boolean {
 internal fun ComposeTestRule.awaitKeyboard(scenario: ActivityScenario<MainActivity>) {
     if (!scenario.across() || scenario.typesOnHardwareKeyboard()) return
     var top = 0
-    var list: androidx.compose.ui.geometry.Rect? = null
+    var list: Rect? = null
     try {
         waitUntil(5_000) {
             top = scenario.keyboardTop()
@@ -1059,26 +1060,21 @@ internal fun ComposeTestRule.awaitKeyboard(scenario: ActivityScenario<MainActivi
             top > 0 && list?.let { it.bottom <= top + 1 } == true
         }
     } catch (timeout: ComposeTimeoutException) {
-        val window = runCatching {
-            var info = "unavailable"
+        var window = "unavailable"
+        runCatching {
             scenario.onActivity {
                 val view = it.window.decorView
-                info = "${view.width}x${view.height} focus=${it.hasWindowFocus()}"
+                window = "${view.width}x${view.height} focus=${it.hasWindowFocus()}"
             }
-            info
-        }.getOrDefault("unavailable")
+        }
         val fields = listOf("startField", "destinationField").joinToString { tag ->
             val state = runCatching {
-                val field = onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull() ?: return@runCatching "absent"
-                val focus = isFocused().matches(field)
-                "${field.boundsInRoot} focused=$focus"
+                onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()
+                    ?.let { "${it.boundsInRoot} focused=${isFocused().matches(it)}" } ?: "absent"
             }.getOrDefault("unavailable")
             "$tag=$state"
         }
-        throw AssertionError(
-            "Keyboard wait timed out: visible=${top > 0} keyboardTop=$top searchList=$list window=$window $fields",
-            timeout
-        )
+        throw AssertionError("Keyboard wait timed out: keyboardTop=$top searchList=$list window=$window $fields", timeout)
     }
 }
 

@@ -128,6 +128,7 @@ dependencies {
     // Layouts run on the JVM: Robolectric draws Compose natively, so a cut-off line shows in seconds.
     testImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")

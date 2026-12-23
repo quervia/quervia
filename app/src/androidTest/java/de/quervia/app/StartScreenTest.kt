@@ -2,7 +2,6 @@ package de.quervia.app
 
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.PatternMatcher
@@ -10,8 +9,6 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -280,63 +277,6 @@ class StartScreenTest {
             scenario.close()
         }
     }
-
-    /**
-     * At a larger font a long name takes two lines: the fields of the row still share the height of the tallest, their labels
-     * one line, and the row fades out where it runs on under the edge.
-     */
-    @OnlyIn("hoch")
-    @Test
-    fun atALargerFontTheSavedFieldsShareOneHeight() {
-        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
-        setFontScale("1.3", ::shell)
-        try {
-            PreferencesDestinationStore(application).save(
-                SavedDestinations(
-                    favorites = listOf(
-                        Endpoint(MapPoint(50.7320, 7.0968), "Bonn Hauptbahnhof", station = true),
-                        Endpoint(MapPoint(50.9413, 6.9583), "Kölner Dom")
-                    ),
-                    recents = listOf(Endpoint(MapPoint(50.9330, 6.9300), "Rathenauplatz"), Endpoint(zoo.point, zoo.name, station = true))
-                )
-            )
-            val scenario = ActivityScenario.launch(MainActivity::class.java)
-            try {
-                // Fields side by side are the upright layout; across the saved destinations are rows in the column.
-                compose.turnTo(scenario, across = false)
-                waitForMap()
-                compose.waitUntil(
-                    5_000
-                ) { compose.besideColumn() == null && compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes().size == 4 }
-                val fields = compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes()
-                val heights = fields.map { it.size.height }
-                assertTrue("Felder verschieden hoch: $heights", heights.max() - heights.min() <= 1)
-                val labels = compose.onAllNodes(hasText("Favorit") or hasText("Zuletzt"), useUnmergedTree = true)
-                    .fetchSemanticsNodes().map { it.positionInWindow.y }
-                assertTrue("Beschriftungen nicht auf einer Linie: $labels", labels.max() - labels.min() <= 1f)
-                // The fade lies over the row's viewport, whose end is the screen's edge; the tagged content scrolls under it.
-                val row = compose.onNodeWithTag("savedRow").fetchSemanticsNode().boundsInRoot
-                val image = compose.onRoot().captureToImage().asAndroidBitmap()
-                val surface = paletteOf(scenario).surface.toArgb()
-                val edge = (row.top.toInt() until row.bottom.toInt().coerceAtMost(image.height))
-                    .map { image.getPixel(image.width - 1, it) }.filterNot { sameColour(it, surface) }
-                assertTrue("Reihe endet ohne Verlauf: ${edge.map { Integer.toHexString(it) }}", edge.isEmpty())
-                val density = compose.onRoot().fetchSemanticsNode().layoutInfo.density.density
-                val fade = fadeWidth(image, row, surface, density)
-                assertEquals("Verlauf am Ende der Reihe in dp", 24f, fade / density, 2f)
-            } finally {
-                scenario.closeUpright()
-            }
-        } finally {
-            setFontScale(fontScale, ::shell)
-        }
-    }
-
-    private fun shell(command: String) = String(
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(
-            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
-        ).use { it.readBytes() }
-    ).trim()
 
     /**
      * The page about Quervia opens from the end of the search's saved lists and from the notes below a plan. It names the
@@ -1005,20 +945,3 @@ private fun ComposeTestRule.assertWholePillsThenMore(all: List<StopLine>) {
     val spoken = more.config[SemanticsProperties.ContentDescription].joinToString()
     for (line in all.takeLast(rest)) assertTrue("„+$rest“ nennt Linie ${line.label} nicht: $spoken", "Linie ${line.label}" in spoken)
 }
-
-/**
- * How wide the fade at the right edge of the [row] is: along the frame of the field cut there, the first pixel from the left of
- * the last 40 dp that is no longer the frame's own colour starts it.
- */
-private fun fadeWidth(image: Bitmap, row: Rect, surface: Int, density: Float): Float {
-    val clear = image.width - (40 * density).toInt()
-    // The frame's top edge, left of the fade: its first pixel down from the row's top, then the darkest of its stroke.
-    val top = (row.top.toInt() until row.bottom.toInt()).firstOrNull { !sameColour(image.getPixel(clear, it), surface) }
-    assertNotNull("kein Rahmen eines Feldes am Rand der Reihe", top)
-    val frameY = (top!!..top + 2).minBy { brightness(image.getPixel(clear, it)) }
-    val frame = image.getPixel(clear, frameY)
-    val start = (clear until image.width).first { !sameColour(image.getPixel(it, frameY), frame) }
-    return (image.width - start).toFloat()
-}
-
-private fun brightness(colour: Int) = Color.red(colour) + Color.green(colour) + Color.blue(colour)

@@ -2,7 +2,6 @@ package de.quervia.app
 
 import android.content.pm.ActivityInfo
 import android.os.SystemClock
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -11,41 +10,16 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import de.quervia.app.data.BicycleRoute
-import de.quervia.app.data.DataStatus
-import de.quervia.app.data.LocationAccess
-import de.quervia.app.data.LocationOutcome
-import de.quervia.app.data.LocationSource
-import de.quervia.app.data.MapPoint
 import de.quervia.app.data.NO_CAR_ROUTE
-import de.quervia.app.data.Place
-import de.quervia.app.data.PlaceDetails
-import de.quervia.app.data.PlanningException
-import de.quervia.app.data.PlanningService
-import de.quervia.app.data.Recovery
-import de.quervia.app.transit.PlanningZone
-import de.quervia.app.transit.TransitConnection
-import de.quervia.app.transit.TransitLeg
-import de.quervia.app.transit.TransitStop
 import de.quervia.app.ui.Palette
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZonedDateTime
-import java.util.Collections
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
-import kotlinx.coroutines.CompletableDeferred
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.maplibre.android.geometry.LatLng
@@ -57,125 +31,8 @@ import org.maplibre.android.maps.MapLibreMap
  * Each mode answers when the test lets it.
  */
 @RunWith(AndroidJUnit4::class)
-class ModeSwitchFlowTest {
-    @get:Rule val compose = emptyComposeRule()
-
-    @get:Rule val layout = LayoutGuard()
-
-    private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
-    private val bonn = Place("Bonn UN Campus", "Gronau, Bonn", "Haltestelle", MapPoint(50.7200, 7.1150))
-    private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", MapPoint(50.9580, 6.9730))
-
-    // A place with opening hours, open all the time: the header of the column says nothing about them.
-    private val cafe = Place("Café Flora", "Riehl, Köln", "Café", MapPoint(50.9585, 6.9720), details = PlaceDetails(openingHours = "24/7"))
-
-    @Volatile private var regionalOffered = false
-    private fun at(hour: Int, minute: Int): Instant = LocalDateTime.of(2026, 11, 18, hour, minute).atZone(PlanningZone).toInstant()
-
-    // 45 minutes by tram.
-    private val connection = TransitConnection(
-        at(8, 20),
-        at(9, 5),
-        listOf(
-            TransitLeg("TRAM", "16", null, null, null, null, null, at(8, 20), at(9, 5), 27_000.0, listOf(bonn.point, zoo.point))
-        )
-    )
-
-    @Volatile private var transitAnswer = listOf(connection)
-
-    // Ten trams every ten minutes from 08:00, north to south, three at a time and more with "Später"; each tells itself apart by its times.
-    private val manyConnections = (0 until 10).map { i ->
-        val departure = at(8, 0).plusSeconds(600L * i)
-        val arrival = departure.plusSeconds(45 * 60)
-        TransitConnection(
-            departure,
-            arrival,
-            listOf(
-                TransitLeg(
-                    "TRAM", "16", null, null, "Köln Sebastianstr.",
-                    TransitStop(
-                        "Bonn UN Campus",
-                        null
-                    ),
-                    TransitStop("Köln Zoo/Flora", null),
-                    departure, arrival, 27_000.0, listOf(bonn.point, MapPoint(50.8300, 7.0400), zoo.point)
-                )
-            )
-        )
-    }
-
-    private val bicycleGate = CompletableDeferred<Unit>()
-    private val transitGate = CompletableDeferred<Unit>()
-    private val carGate = CompletableDeferred<Unit>()
-    private val bicycles = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
-    private val transits = AtomicInteger()
-    private val cars = AtomicInteger()
-
-    @Before fun setUp() {
-        touchModeAgain()
-        application.testLocation = NoLocation
-        application.testClock = { LocalDateTime.of(2026, 11, 18, 7, 55).atZone(PlanningZone) }
-        application.testService = object : PlanningService {
-            override val mapStyle = PLAIN_MAP_STYLE
-            override suspend fun dataStatus() = DataStatus(
-                false, "r", null, null, null, null, planningArea = "Deutschland", carArea = "Deutschland",
-                regionalOnly = regionalOffered
-            )
-            override suspend fun search(query: String) = listOf(
-                when {
-                    query.startsWith("Bonn") -> bonn
-                    query.startsWith("Café") -> cafe
-                    else -> zoo
-                }
-            )
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
-                bicycles += start to destination
-                bicycleGate.await()
-                // 20 minutes.
-                return BicycleRoute(listOf(start, destination), 4_800.0, 1_200.0)
-            }
-            override suspend fun transitConnections(
-                start: MapPoint,
-                destination: MapPoint,
-                time: ZonedDateTime,
-                arriveBy: Boolean
-            ): List<TransitConnection> {
-                transits.incrementAndGet()
-                transitGate.await()
-                // The many trams answer like a timetable: from the asked time on, so "Später" pages through them.
-                return if (transitAnswer === manyConnections) {
-                    transitAnswer.filter {
-                        !it.departure.isBefore(
-                            time.toInstant()
-                        )
-                    }
-                } else {
-                    transitAnswer
-                }
-            }
-            override suspend fun carRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
-                cars.incrementAndGet()
-                carGate.await()
-                throw PlanningException(NO_CAR_ROUTE, Recovery.CHANGE_DESTINATION)
-            }
-        }
-    }
-
-    @After fun reset() {
-        listOf(bicycleGate, transitGate, carGate).forEach { it.complete(Unit) }
-        application.testService = null
-        application.testClock = null
-        application.testLocation = null
-    }
-
-    private fun launchAndChoose(): ActivityScenario<MainActivity> {
-        val scenario = ActivityScenario.launch(MainActivity::class.java)
-        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
-        for ((field, query) in listOf("destinationField" to "Köln Zoo", "startField" to "Bonn UN Campus")) {
-            compose.searchAndPick(field, query)
-        }
-        return scenario
-    }
+internal class ModeSwitchFlowTest : ModeSwitchTestBase() {
+    @Before fun touch() = touchModeAgain()
 
     private fun duration(tag: String) = compose.onNodeWithTag("${tag}Duration", useUnmergedTree = true)
 
@@ -322,46 +179,6 @@ class ModeSwitchFlowTest {
         }
     }
 
-    @Test fun acrossThePlanningStillLeavesTheMapRoom() {
-        listOf(bicycleGate, transitGate, carGate).forEach { it.complete(Unit) }
-        val scenario = launchAndChoose()
-        try {
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
-            // Upright too the way to the place is the header's "i", not a band between the map and the panel.
-            assertTheWayToThePlace(compose.headerHasMenu(), regional = false)
-            scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-            compose.waitUntil(5_000) {
-                val window = AtomicReference<IntArray>()
-                scenario.onActivity { window.set(intArrayOf(it.window.decorView.width, it.window.decorView.height)) }
-                window.get()[0] > window.get()[1]
-            }
-            compose.waitForIdle()
-            // Header, panel and switch stand in the column beside the map, which keeps the full height of the low screen, for the
-            // bicycle and for bus and train.
-            for (mode in listOf("modeBicycle", "modeTransit")) {
-                compose.onNodeWithTag(mode).performClick()
-                compose.assertColumnBesideTheMap(scenario)
-            }
-            compose.onNodeWithTag("connection").performScrollTo().assertIsDisplayed()
-            // The way to the destination's place view is no band that takes the map's height: in the column it is the "i" in
-            // the header (at large type in its "⋮"), which stands fixed above the list and the panel.
-            // The test service's timetable offers no "Nur Nahverkehr".
-            assertTheWayToThePlace(compose.headerHasMenu(), regional = false)
-            compose.onNodeWithTag("modeBicycle").performClick()
-            compose.onNodeWithTag("startNavigation").assertIsDisplayed()
-            assertTheWayToThePlace(compose.headerHasMenu(), regional = false)
-        } finally {
-            scenario.closeUpright()
-        }
-    }
-
-    /** Every mode answers at once, bus and train with [manyConnections]; no destination saved yet. */
-    private fun acrossFixture() {
-        listOf(bicycleGate, transitGate, carGate).forEach { it.complete(Unit) }
-        transitAnswer = manyConnections
-        application.clearSavedDestinations()
-    }
-
     private fun turn(scenario: ActivityScenario<MainActivity>, across: Boolean) {
         scenario.onActivity {
             it.requestedOrientation = if (across) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -374,10 +191,6 @@ class ModeSwitchFlowTest {
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
     }
-
-    private fun choose(field: String, query: String) = compose.searchAndPick(field, query)
-
-    private fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
 
     /**
      * The phone across: from 600 dp width the app stands as a column of 360 dp at the left, the map beside it in the full
@@ -487,224 +300,6 @@ class ModeSwitchFlowTest {
         }
     }
 
-    private fun shell(command: String) = String(
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(
-            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
-        ).use { it.readBytes() }
-    ).trim()
-
-    /**
-     * Across the list leads again. In the column the destination's place has no line of its own: the header says whether it
-     * is open and its "i" opens the place view, back returns to the planning. The line with the time, "Nur Nahverkehr" and "Früher"
-     * stays one line, also at 1.3 times the font size, "Früher" at its right end. Below it stand two whole connections and the start
-     * of a third. At 1.3 the list opens with two whole connections and the time row scrolled out above them.
-     */
-    @OnlyIn("quer")
-    @Test
-    fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections() {
-        acrossFixture()
-        regionalOffered = true
-        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
-        try {
-            for (scale in listOf("1.0", "1.3")) {
-                checkListAcross(scale)
-            }
-        } finally {
-            setFontScale(fontScale, ::shell)
-        }
-    }
-
-    private fun checkListAcross(scale: String) {
-        setFontScale(scale, ::shell)
-        val scenario = ActivityScenario.launch(MainActivity::class.java)
-        try {
-            turn(scenario, across = true)
-            choose("destinationField", "Café Flora")
-            choose("startField", "Bonn UN Campus")
-            compose.onNodeWithTag("modeTransit").performClick()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().size == 3 }
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("earlierConnections").fetchSemanticsNodes().isNotEmpty() }
-            compose.waitForIdle()
-
-            // The header: the start and the "i" to the place view; open at the arrival, the place gets no word; no line in the
-            // list.
-            compose.onNodeWithTag("arrivalNote", useUnmergedTree = true).assertDoesNotExist()
-            // Where the line is short the start is cut with "…"; TalkBack then hears the whole start.
-            val shownFrom = textOf("routeFrom")
-            assertTrue(
-                "Start: $shownFrom",
-                shownFrom == "von Bonn UN Campus" ||
-                    shownFrom.endsWith("…") &&
-                    "von Bonn UN Campus".startsWith(shownFrom.dropLast(1)) &&
-                    shownFrom.length > "von …".length
-            )
-            if (shownFrom != "von Bonn UN Campus") {
-                compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertContentDescriptionEquals("von Bonn UN Campus")
-            }
-            // With large type only the swap stays beside the destination; the "i", the star and "Nur Nahverkehr" move into "⋮".
-            val large = scale != "1.0"
-            assertTheWayToThePlace(large)
-
-            compose.onNodeWithTag("mapConnection").assertIsDisplayed()
-            assertTrue("Kartenzeiten außerhalb der Liste", bounds("map").contains(bounds("mapConnection").center))
-            compose.assertInitialConnections(density(scenario), scale)
-            if (large) compose.onNodeWithTag("transitHeaderLine").performScrollTo()
-            compose.assertTimeLine(scale, large)
-
-            // The "i" opens the place view; back returns to the planning with its list.
-            openThePlace()
-            compose.onNodeWithTag("placeView").assertIsDisplayed()
-            compose.onNodeWithTag("placeName").assertTextEquals("Café Flora")
-            Espresso.closeSoftKeyboard()
-            Espresso.pressBack()
-            compose.onNodeWithTag("placeView").assertDoesNotExist()
-            compose.onNodeWithTag("connectionList").assertIsDisplayed()
-            compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Café Flora")
-            compose.onNodeWithTag(if (large) "headerMore" else "destinationPlace").assertIsDisplayed()
-        } finally {
-            scenario.closeUpright()
-        }
-    }
-
-    private fun openThePlace() = compose.headerEntry("destinationPlace").performClick()
-
-    /**
-     * At the usual font: the "i" beside the destination. Large type: the "i", the star and, where [regional] is offered,
-     * "Nur Nahverkehr" in "⋮".
-     */
-    private fun assertTheWayToThePlace(large: Boolean, regional: Boolean = true) {
-        if (large) {
-            compose.onNodeWithTag("toggleFavorite").assertDoesNotExist()
-            compose.onNodeWithTag("headerMore").assertContentDescriptionEquals("Weitere Optionen")
-            assertWithinVertically("routeBar", "headerMore")
-            compose.onNodeWithTag("headerMore").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zu"))
-            compose.onNodeWithTag("headerMore").performClick()
-            compose.onNodeWithTag("headerMore").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "offen"))
-            // Where the room below the header is short (across at 1.3), the menu scrolls.
-            compose.onNodeWithTag("destinationPlace").performScrollTo().assertIsDisplayed().assertTextEquals("Ort ansehen")
-            compose.onNodeWithTag("toggleFavorite").performScrollTo().assertIsDisplayed()
-            if (regional) {
-                compose.onNodeWithTag("regionalOnly").performScrollTo().assertIsDisplayed().assertTextEquals("Nur Nahverkehr")
-                    .assertIsOff()
-            } else {
-                compose.onNodeWithTag("regionalOnly").assertDoesNotExist()
-            }
-            compose.closeHeaderMenu()
-            compose.onNodeWithTag("destinationPlace").assertDoesNotExist()
-        } else {
-            compose.onNodeWithTag("headerMore").assertDoesNotExist()
-            compose.onAllNodesWithTag("destinationPlace").assertCountEquals(1)
-            compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertContentDescriptionEquals("Ort ansehen")
-            assertWithinVertically("routeBar", "destinationPlace")
-        }
-    }
-
-    private fun layout(tag: String): androidx.compose.ui.text.TextLayoutResult {
-        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
-            .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(results)
-        return results.single()
-    }
-
-    private fun textOf(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
-        .config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString()
-
-    /**
-     * In the column the header keeps two lines at every font size: the destination on one, cut with "…" where needed, and
-     * below it "von Mein Standort" with "Bei Ankunft geschlossen" for a place closed then, on one line. The state stays whole; where
-     * the line is short the start drops its accuracy before it is cut. Swapping swaps what the header shows.
-     */
-    @OnlyIn("quer")
-    @Test
-    fun acrossTheHeaderShowsTheWholeStartAndAPlaceClosedAtTheArrival() {
-        acrossFixture()
-        val longCafe = cafe.copy(
-            name = "Café Flora im Botanischen Garten am Rheinufer in Riehl",
-            details = PlaceDetails(openingHours = "Mo-Su off")
-        )
-        val service = application.testService!!
-        application.testService = object : PlanningService by service {
-            override suspend fun search(query: String) = listOf(if (query.startsWith("Café")) longCafe else zoo)
-            override suspend fun search(query: String, near: MapPoint?) = search(query)
-        }
-        application.testLocation = object : LocationSource {
-            override fun access() = LocationAccess.PRECISE
-            override suspend fun currentFix() = LocationOutcome.Fix(bonn.point, 12f, false)
-        }
-        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
-        try {
-            for (scale in listOf("1.0", "1.3")) {
-                setFontScale(scale, ::shell)
-                val scenario = ActivityScenario.launch(MainActivity::class.java)
-                try {
-                    turn(scenario, across = true)
-                    choose("destinationField", "Café Flora")
-                    // With location allowed the app takes the own position as the start by itself; no chip to tap.
-                    compose.waitUntil(
-                        5_000
-                    ) { compose.onAllNodesWithTag("routeTitle", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-                    compose.onNodeWithTag("modeTransit").performClick()
-                    compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
-                    compose.waitForIdle()
-
-                    assertHeaderWithState(scenario, scale)
-
-                    // Swapping swaps what the header shows; the own position has no place to show.
-                    compose.onNodeWithTag("swapEndpoints").performClick()
-                    compose.waitUntil(5_000) { textOf("routeTitle").startsWith("Mein Standort") }
-                    compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von ${longCafe.name}")
-                    compose.onNodeWithTag("arrivalNote", useUnmergedTree = true).assertDoesNotExist()
-                    compose.onNodeWithTag("destinationPlace").assertDoesNotExist()
-                } finally {
-                    scenario.closeUpright()
-                }
-            }
-        } finally {
-            setFontScale(fontScale, ::shell)
-        }
-    }
-
-    /**
-     * The column's header at [scale]: the destination on one line, cut; below it the whole start ("von …" is never cut for the
-     * state) and "Bei Ankunft geschlossen", whole, beside the start where both fit, else on a line of its own below it.
-     */
-    private fun assertHeaderWithState(scenario: ActivityScenario<MainActivity>, scale: String) {
-        val title = layout("routeTitle")
-        assertEquals("Zielname in einer Zeile (Schrift $scale)", 1, title.lineCount)
-        assertTrue("Langer Zielname nicht gekürzt (Schrift $scale)", title.isLineEllipsized(0))
-        val from = layout("routeFrom")
-        val state = layout("arrivalNote")
-        assertEquals("Bei Ankunft geschlossen", textOf("arrivalNote"))
-        for ((name, text) in listOf("Start" to from, "Zustand" to state)) {
-            // Not hasVisualOverflow: an ellipsized one-line text is laid out at the full width it may take, so a text shorter than
-            // that counts as overflowing although it stands whole.
-            assertTrue(
-                "$name gekürzt (Schrift $scale): „${text.layoutInput.text}“, Platz ${text.size}, Zeilen ${text.lineCount}, " +
-                    "Ende ${text.getLineRight(0)}, gekürzt ${text.isLineEllipsized(0)}, Überlauf ${text.hasVisualOverflow}, " +
-                    "Absatz ${text.multiParagraph.width} x ${text.multiParagraph.height}, ${text.layoutInput.constraints}",
-                text.lineCount == 1 && !text.isLineEllipsized(0) && text.getLineRight(0) <= text.size.width
-            )
-        }
-        val fromText = textOf("routeFrom")
-        assertTrue(
-            "Start: $fromText (Schrift $scale)",
-            fromText == "von Mein Standort · Radius 10\u00A0m" || fromText == "von Mein Standort"
-        )
-        val fromNode = compose.onNodeWithTag("routeFrom", useUnmergedTree = true).fetchSemanticsNode()
-        val stateNode = compose.onNodeWithTag("arrivalNote", useUnmergedTree = true).fetchSemanticsNode()
-        val (fromBounds, stateBounds) = fromNode.boundsInWindow to stateNode.boundsInWindow
-        val beside = abs(fromBounds.center.y - stateBounds.center.y) <= 2f
-        assertTrue(
-            "Zustand weder neben noch unter dem Start: $fromBounds, $stateBounds (Schrift $scale)",
-            if (beside) stateBounds.left >= fromBounds.right - 1f else stateBounds.top >= fromBounds.bottom - 1f
-        )
-        // The lines of text plus the header's padding, no more.
-        val header = compose.onNodeWithTag("routeHeader", useUnmergedTree = true).fetchSemanticsNode().size.height
-        val lines = compose.onNodeWithTag("routeTitle", useUnmergedTree = true).fetchSemanticsNode().size.height +
-            if (beside) maxOf(fromNode.size.height, stateNode.size.height) else fromNode.size.height + stateNode.size.height
-        assertTrue("Kopfleiste $header px, Zeilen $lines px (Schrift $scale)", header <= lines + 16 * density(scenario) + 2f)
-    }
-
     /** Turning the phone keeps destination, chosen connection and scroll position, across and upright again. */
     @Test fun turningThePhoneKeepsTheDestinationTheChosenConnectionAndTheScrollPosition() {
         acrossFixture()
@@ -761,15 +356,6 @@ class ModeSwitchFlowTest {
         }
     }
 
-    private fun assertWithinVertically(outer: String, inner: String) {
-        val o = bounds(outer)
-        val i = compose.onNodeWithTag(inner).fetchSemanticsNode().boundsInWindow
-        assertTrue(
-            "$inner $i liegt nicht in $outer $o",
-            i.top >= o.top - 1f && i.bottom <= o.bottom + 1f && i.left >= o.left - 1f && i.right <= o.right + 1f
-        )
-    }
-
     private fun assertWithin(outer: String, inner: String) {
         val o = bounds(outer)
         val i = compose.onNodeWithTag(inner).fetchSemanticsNode().boundsInWindow
@@ -789,12 +375,6 @@ class ModeSwitchFlowTest {
         assertTrue("Strecke nur ${span.get()} von ${height.get()} px hoch", span.get() >= height.get() / 2)
     }
 
-    private fun density(scenario: ActivityScenario<MainActivity>): Float {
-        val density = AtomicReference<Float>()
-        scenario.onActivity { density.set(it.resources.displayMetrics.density) }
-        return density.get()
-    }
-
     private fun navigationBarTop(scenario: ActivityScenario<MainActivity>): Float {
         val top = AtomicReference<Float>()
         scenario.onActivity { activity ->
@@ -805,41 +385,6 @@ class ModeSwitchFlowTest {
         return top.get()
     }
 }
-
-/**
- * Across the column stands at the left edge, 360 dp wide plus a cut-out or the navigation buttons at that side, with the
- * map beside it from the top to the bottom edge of the window, not under it.
- */
-internal fun ComposeTestRule.assertColumnBesideTheMap(scenario: ActivityScenario<MainActivity>) {
-    waitForIdle()
-    val window = AtomicReference<IntArray>()
-    val start = AtomicReference<Float>()
-    val density = AtomicReference<Float>()
-    scenario.onActivity { activity ->
-        val root = activity.window.decorView
-        window.set(intArrayOf(root.width, root.height))
-        val insets = ViewCompat.getRootWindowInsets(root)!!
-            .getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-        start.set(insets.left.toFloat())
-        density.set(activity.resources.displayMetrics.density)
-    }
-    val column = onNodeWithTag("planColumn").fetchSemanticsNode().boundsInWindow
-    val map = onNodeWithTag("map").fetchSemanticsNode().boundsInWindow
-    val problems = listOfNotNull(
-        "Spalte beginnt bei ${column.left}".takeIf { column.left > 1f },
-        "Spalte ${column.width} px breit statt 360 dp (${360 * density.get() + start.get()} px)"
-            .takeIf { kotlin.math.abs(column.width - (360 * density.get() + start.get())) > 2f },
-        "Karte beginnt bei ${map.left}, Spalte endet bei ${column.right}".takeIf { map.left < column.right - 1f },
-        "Karte reicht von ${map.top} bis ${map.bottom}, Fenster ${window.get()[1]} px hoch".takeIf {
-            map.top > 1f || map.bottom < window.get()[1] - 1f
-        },
-        "Karte endet bei ${map.right}, Fenster ${window.get()[0]} px breit".takeIf { map.right < window.get()[0] - 1f }
-    )
-    if (problems.isNotEmpty()) fail("Spalte und Karte stehen nicht nebeneinander: " + problems.joinToString("; "))
-}
-
-/** The column beside the map, when the window is wide enough for it; null upright. */
-internal fun ComposeTestRule.besideColumn(): Rect? = onAllNodesWithTag("planColumn").fetchSemanticsNodes().firstOrNull()?.boundsInWindow
 
 /** Where the status bar ends in the window: across the map beside the column runs up to the top edge under it. */
 internal fun statusBarBottom(scenario: ActivityScenario<MainActivity>): Float {
@@ -884,58 +429,3 @@ private const val RIPPLE_ARRIVED_MS = 500L
 
 /** Longer than a ripple takes to fade after a tap (about 0.8 s on the emulator) plus [RIPPLE_ARRIVED_MS]. */
 private const val RIPPLE_GONE_MS = 5_000L
-
-/** Top and bottom of a node in the window, not cut by the scrolling list it stands in. */
-private fun span(node: androidx.compose.ui.semantics.SemanticsNode) = node.positionInWindow.y to node.positionInWindow.y + node.size.height
-
-private fun ComposeTestRule.assertInitialConnections(density: Float, scale: String) {
-    // The connections between the header and the switch.
-    val top = onNodeWithTag("routeBar").fetchSemanticsNode().boundsInWindow.bottom
-    val bottom = onNodeWithTag("modeSwitch").fetchSemanticsNode().boundsInWindow.top
-    val rows = onAllNodesWithTag("connection").fetchSemanticsNodes().map { span(it) }
-    val whole = rows.count { (t, b) -> t >= top - 1f && b <= bottom + 1f }
-    assertTrue("Nur $whole ganze Verbindungen bei Schrift $scale: $rows zwischen $top und $bottom", whole >= 2)
-    if (scale == "1.0") {
-        // Of the third, more than its padding: the start of its times.
-        val cut = 20 * density
-        assertTrue(
-            "Von der dritten Verbindung weniger als 20 dp zu sehen: ${rows[2]} bis $bottom",
-            rows[2].first < bottom - cut
-        )
-    }
-}
-
-private fun ComposeTestRule.assertTimeLine(scale: String, large: Boolean) {
-    // One line: the time, "Nur Nahverkehr" (with large type in "⋮") and "Früher" side by side, "Früher" at the right end.
-    val line = onNodeWithTag("transitHeaderLine").fetchSemanticsNode().boundsInWindow
-    val parts = listOfNotNull(
-        "transitTime",
-        "regionalOnly".takeIf { !large },
-        "earlierConnections"
-    ).map { onNodeWithTag(it).fetchSemanticsNode() }
-    // The buttons keep a touch target of 48 dp around their semantic bounds, so the line is a little higher than its
-    // tallest part; a second line would at least double it. All three stand centred on the one line.
-    val tallest = parts.maxOf { it.size.height }
-    assertTrue(
-        "Zeile mit der Zeitwahl ${line.height} px hoch, höchster Teil $tallest px (Schrift $scale)",
-        line.height < tallest * 1.5f
-    )
-    val centres = parts.map { span(it).let { (t, b) -> (t + b) / 2 } }
-    assertTrue("Teile nicht auf einer Höhe: $centres (Schrift $scale)", centres.max() - centres.min() <= 2f)
-    parts.forEach { part ->
-        val (top, bottom) = span(part)
-        assertTrue(
-            "${part.config.getOrElseNullable(
-                androidx.compose.ui.semantics.SemanticsProperties.TestTag
-            ) { null }} nicht in der einen Zeile $line (Schrift $scale)",
-            top >= line.top - 1f && bottom <= line.bottom + 1f
-        )
-    }
-    assertEquals(
-        "„Früher“ am rechten Ende (Schrift $scale)",
-        line.right,
-        onNodeWithTag("earlierConnections").fetchSemanticsNode().boundsInWindow.right,
-        2f
-    )
-    onNodeWithTag("earlierConnections").assertIsDisplayed()
-}

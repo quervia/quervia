@@ -1,7 +1,6 @@
 package de.quervia.app
 
 import android.content.pm.ActivityInfo
-import android.graphics.Color
 import android.graphics.PointF
 import android.graphics.RectF
 import android.os.SystemClock
@@ -39,7 +38,6 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -219,13 +217,6 @@ class BicycleFlowTest {
             application.testService = null
         }
     }
-}
-
-/** A planning service on the plain map that finds [hits] for every query and rides straight there by bicycle. */
-internal fun searchAndCycle(hits: List<Place>, meters: Double = 1_000.0, seconds: Double = 300.0) = object : PlanningService {
-    override val mapStyle = PLAIN_MAP_STYLE
-    override suspend fun search(query: String) = hits
-    override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), meters, seconds)
 }
 
 /**
@@ -600,10 +591,6 @@ internal fun ComposeTestRule.assertPanelRestsOnTheSwitch(scenario: ActivityScena
     }
     if (problems.isNotEmpty()) fail("Planung steht nicht an ihrem Platz: " + problems.joinToString("; "))
 }
-
-internal fun sameColour(actual: Int, expected: Int) = abs(Color.red(actual) - Color.red(expected)) <= 6 &&
-    abs(Color.green(actual) - Color.green(expected)) <= 6 &&
-    abs(Color.blue(actual) - Color.blue(expected)) <= 6
 
 private fun hex(colour: Int) = colour.cssHex()
 

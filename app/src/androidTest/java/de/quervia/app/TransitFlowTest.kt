@@ -1499,51 +1499,6 @@ class TransitFlowTest {
         }
     }
 
-    /**
-     * Across at the usual font the chosen trip shows two whole rows of its course between head and "Begleiten": "Los in …" stands
-     * at the end of the times' line, which has room for it, and no longer takes a line of its own. Before, only the walk's row
-     * stood whole.
-     */
-    @OnlyIn("quer")
-    @Test
-    fun acrossTheChosenTripShowsTwoWholeRowsOfItsCourse() {
-        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
-        setFontScale("1.0", ::shell)
-        answer(listOf(viaHbf, direct))
-        val scenario = ActivityScenario.launch(MainActivity::class.java)
-        try {
-            compose.turnTo(scenario, across = true)
-            chooseEndpointsAndSwitchToTransit()
-            compose.onAllNodesWithTag("connection")[0].performScrollTo().performClick()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("courseRow", useUnmergedTree = true).fetchSemanticsNodes().size >= 2 }
-            compose.waitForIdle()
-            val times = compose.onNodeWithTag("tripTimes", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            val leave = compose.onNodeWithTag("tripLeave", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            assertTrue("„Los in …“ $leave nicht in der Zeile der Zeiten $times", leave.top < times.bottom && leave.bottom > times.top)
-            var parent = compose.onNodeWithTag("legDetails", useUnmergedTree = true).fetchSemanticsNode().parent
-            while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
-            val viewport = parent!!.boundsInRoot
-            val rows = compose.onAllNodes(
-                (hasTestTag("courseRow") or hasTestTag("stopTime")) and hasAnyAncestor(hasTestTag("legDetails")),
-                useUnmergedTree = true
-            ).fetchSemanticsNodes().map {
-                androidx.compose.ui.geometry.Rect(
-                    it.positionInRoot,
-                    androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())
-                )
-            }.sortedBy { it.top }
-            rows.take(2).forEachIndexed { index, row ->
-                assertTrue(
-                    "Zeile ${index + 1} $row ganz im Verlauf $viewport",
-                    row.top >= viewport.top - 1f && row.bottom <= viewport.bottom + 1f
-                )
-            }
-        } finally {
-            scenario.closeUpright()
-            setFontScale(fontScale, ::shell)
-        }
-    }
-
     @Test fun linesAreDrawnInTheirOwnColourOrElseInTheColourOfTheirVehicleType() {
         // RB 26 brings its operator's yellow with black text; tram 18 has no colour in the data and takes the tram colour.
         val coloured = viaHbf.copy(
@@ -1975,15 +1930,6 @@ class TransitFlowTest {
             shown.get()
         }
     }
-}
-
-/**
- * The time chip above the connections, scrolled into view. In the column beside the map it sits in a row that scrolls
- * sideways, and performScrollTo only scrolls the nearest scrolling ancestor, that row: the list is scrolled to the row first.
- */
-internal fun ComposeTestRule.transitTimeInView(): SemanticsNodeInteraction {
-    onNodeWithTag("transitHeaderLine").performScrollTo()
-    return onNodeWithTag("transitTime").performScrollTo()
 }
 
 /** The cycled stretch of the Bike & Ride trip: numbers kept with their units. */

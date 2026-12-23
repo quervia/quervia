@@ -37,6 +37,7 @@ import de.quervia.app.transit.planned
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
+import de.quervia.app.ui.landscape
 import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.wideWindow
 import de.quervia.app.ui.windowSize
@@ -88,10 +89,9 @@ internal fun TimeDialog(current: TransitTime, now: ZonedDateTime, onDismiss: () 
         date = day
         error = null
     }
-    val window = windowSize()
     val wide = wideWindow() &&
-        window.width > window.height &&
-        window.height >= 400.dp &&
+        landscape() &&
+        windowSize().height >= 400.dp &&
         LocalDensity.current.fontScale <= 1f &&
         LocalActivity.current?.isInMultiWindowMode != true
     AlertDialog(
@@ -102,7 +102,7 @@ internal fun TimeDialog(current: TransitTime, now: ZonedDateTime, onDismiss: () 
         text = {
             TimeDialogContent {
                 TimeLayout(wide, if (kind == TimeKind.NOW) null else time) {
-                    TimeChoices(kind, spacious = wide && kind == TimeKind.NOW) {
+                    TimeChoices(kind) {
                         kind = it
                         error = null
                     }
@@ -165,11 +165,11 @@ private fun TimeLayout(wide: Boolean, time: TimePickerState?, choices: @Composab
 }
 
 @Composable
-private fun TimeChoices(kind: TimeKind, spacious: Boolean, select: (TimeKind) -> Unit) {
+private fun TimeChoices(kind: TimeKind, select: (TimeKind) -> Unit) {
     for (option in TimeKind.entries) {
         Row(
             Modifier.fillMaxWidth().selectable(selected = kind == option, role = Role.RadioButton) { select(option) }
-                .padding(vertical = if (spacious) 14.dp else 2.dp).testTag(option.tag),
+                .padding(vertical = 2.dp).testTag(option.tag),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(selected = kind == option, onClick = null)

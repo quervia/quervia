@@ -36,11 +36,25 @@ internal class TimeDialogLayoutTest {
         }
         val confirm = compose.onNodeWithTag("confirmTime")
         val before = confirm.fetchSemanticsNode().boundsInRoot
+        // Left and vertical edges only: with "Jetzt" the rows are wider, which moves nothing.
+        val rows = {
+            listOf("timeNow", "timeDepart", "timeArrive").map {
+                val row = compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot
+                Triple(row.left, row.top, row.bottom)
+            }
+        }
+        val rowsNow = if (together) rows() else null
         compose.onNodeWithTag("timeDepart").performScrollTo().performClick()
         val more = compose.onNodeWithTag("moreTimeChoices")
         if (together) {
             assertEquals(before, confirm.fetchSemanticsNode().boundsInRoot)
             more.assertDoesNotExist()
+            // The rows must not jump away under the finger when the mode changes.
+            for (mode in listOf("timeArrive", "timeNow", "timeDepart")) {
+                compose.onNodeWithTag(mode).performClick()
+                assertEquals(mode, rowsNow, rows())
+                assertEquals(mode, before, confirm.fetchSemanticsNode().boundsInRoot)
+            }
         } else {
             more.assertIsDisplayed()
         }

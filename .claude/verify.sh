@@ -48,7 +48,7 @@ flow_classes() {
   esac
 }
 FLOWS="search bicycle transit navigation own-services position failures transit-guidance destinations accessibility route-link world-map regional"
-HELPERS="NoLocation LayoutGuard FailureEvidence"   # androidTest files without tests
+HELPERS="NoLocation LayoutGuard FailureEvidence OnlyIn"   # androidTest files without tests
 
 usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
 

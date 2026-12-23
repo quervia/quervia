@@ -52,7 +52,7 @@ case "$*" in
   *"settings put system "*) [ ! -e "$DEVICE/reset_blocked" ] || exit 1; set -- "${@: -2}"; echo "$2" > "$DEVICE/$1" ;;
   *"dumpsys window"*) echo "  mGlobalConfiguration={$(cat "$DEVICE/font_scale") ?mcc0mnc [de_DE] ldltr" ;;
   *"dumpsys input"*) echo "FocusedWindows: some window" ;;
-  *"debuggerd -b 31444 "*) [ ! -e "$DEVICE/stacks_hang" ] || exec "$REAL_SLEEP" 60; cat "$DEVICE/font_scale"; echo "a stack" ;;
+  *"su 0 timeout -k 2 10 debuggerd -b 31444 "*) [ ! -e "$DEVICE/stacks_hang" ] || exec "$REAL_SLEEP" 60; cat "$DEVICE/font_scale"; echo "a stack" ;;
   *"screencap -p"*) [ ! -e "$DEVICE/screen_hangs" ] || exec "$REAL_SLEEP" 60; echo "a picture" ;;
   *"am force-stop "*) grep -H . "$DEVICE"/*_* > "$DEVICE/ended" ;;
 esac

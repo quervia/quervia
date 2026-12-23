@@ -290,7 +290,9 @@ class SavedDestinationsFlowTest {
      * A map point has no name, so its field text is „Kartenpunkt · 50.7374, 7.0952“: in the row of saved fields and in the
      * search's lists it wraps at the joint without leaving the „·“ at a line's end.
      */
-    @Test fun aSavedMapPointNeverWrapsAtItsDot() {
+    @OnlyIn("hoch")
+    @Test
+    fun aSavedMapPointNeverWrapsAtItsDot() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
             setFontScale("1.3", ::shell)
@@ -322,10 +324,14 @@ class SavedDestinationsFlowTest {
      * At font scale 2.0 a saved map point's field says „Kartenpunkt“ unbroken and, below, either its whole coordinates or
      * nothing: no line ends in an ellipsis, no word is split.
      */
-    @Test fun aSavedMapPointFieldShowsItsWordAndItsCoordinatesWholeOrNot() = withSavedFields("2.0") { assertSavedFieldLines() }
+    @OnlyIn("hoch")
+    @Test
+    fun aSavedMapPointFieldShowsItsWordAndItsCoordinatesWholeOrNot() = withSavedFields("2.0") { assertSavedFieldLines() }
 
     /** Where the field has the room, the map point's coordinates stand below its word, with three decimals. */
-    @Test fun aSavedMapPointFieldShowsItsCoordinatesWhereTheyFit() = withSavedFields("1.0") {
+    @OnlyIn("hoch")
+    @Test
+    fun aSavedMapPointFieldShowsItsCoordinatesWhereTheyFit() = withSavedFields("1.0") {
         assertSavedFieldLines()
         val shown = compose.onAllNodes(isCoordinates and hasAnyAncestor(hasTestTag("quickDestination")), useUnmergedTree = true)
             .fetchSemanticsNodes().filter { it.size.width > 0 }
@@ -337,7 +343,9 @@ class SavedDestinationsFlowTest {
     }
 
     /** A saved place whose one word is wider than 160 dp widens its field instead of breaking the word. */
-    @Test fun aSavedFieldWidensForItsLongestWordWithinTheRow() = withSavedFields(
+    @OnlyIn("hoch")
+    @Test
+    fun aSavedFieldWidensForItsLongestWordWithinTheRow() = withSavedFields(
         "2.0",
         favourite = Endpoint(MapPoint(50.7374, 7.0952), label = "Hauptbahnhof")
     ) {

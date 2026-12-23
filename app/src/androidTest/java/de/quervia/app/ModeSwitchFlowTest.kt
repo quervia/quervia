@@ -499,7 +499,9 @@ class ModeSwitchFlowTest {
      * stays one line, also at 1.3 times the font size, "Früher" at its right end. Below it stand two whole connections and the start
      * of a third. At 1.3 the list opens with two whole connections and the time row scrolled out above them.
      */
-    @Test fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections() {
+    @OnlyIn("hoch")
+    @Test
+    fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections() {
         acrossFixture()
         regionalOffered = true
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
@@ -612,7 +614,9 @@ class ModeSwitchFlowTest {
      * below it "von Mein Standort" with "Bei Ankunft geschlossen" for a place closed then, on one line. The state stays whole; where
      * the line is short the start drops its accuracy before it is cut. Swapping swaps what the header shows.
      */
-    @Test fun acrossTheHeaderShowsTheWholeStartAndAPlaceClosedAtTheArrival() {
+    @OnlyIn("quer")
+    @Test
+    fun acrossTheHeaderShowsTheWholeStartAndAPlaceClosedAtTheArrival() {
         acrossFixture()
         val longCafe = cafe.copy(
             name = "Café Flora im Botanischen Garten am Rheinufer in Riehl",

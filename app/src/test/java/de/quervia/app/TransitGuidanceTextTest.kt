@@ -314,7 +314,7 @@ internal class TransitGuidanceTextTest : TransitGuidanceTestBase() {
      * "an 08:36 · 7 Min. später · dann [18]": the dot before "dann" is the same joint as the dot between the facts, as wide and
      * right after them.
      */
-    @Test fun theOffersCostHasOneKindOfDot() = try {
+    @Test fun theOffersCostHasOneKindOfDot() {
         cancelled = setOf("nv:t1")
         replacement = laterWithATransfer()
         bothWays("1.0", "1.3", "2.0") { scenario ->
@@ -329,14 +329,12 @@ internal class TransitGuidanceTextTest : TransitGuidanceTestBase() {
             val (between, before) = compose.offerCostJoints()
             assertEquals("the dot between the facts $between px, the one before „dann“ $before px", between, before, 1f)
         }
-    } finally {
-        cancelled = emptySet()
     }
 
     /**
      * At twice the font size "dann" and the pill of the ride after it share a line in the offer's cost, wherever the line wraps.
      */
-    @Test fun atTwiceTheFontSizeDannAndItsPillStayTogether() = try {
+    @Test fun atTwiceTheFontSizeDannAndItsPillStayTogether() {
         cancelled = setOf("nv:t1")
         replacement = laterWithATransfer()
         now = at(7, 58)
@@ -356,8 +354,6 @@ internal class TransitGuidanceTextTest : TransitGuidanceTestBase() {
                 assertTrue("Pille $pill nicht rechts von „dann“ $word", pill.left >= word.right)
             }
         }
-    } finally {
-        cancelled = emptySet()
     }
 }
 

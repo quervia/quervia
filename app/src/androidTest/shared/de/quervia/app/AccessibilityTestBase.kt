@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
@@ -93,13 +94,16 @@ internal abstract class AccessibilityTestBase {
         spoken.all { it.isBlank() }
     }.map(SemanticsNode::toString)
 
+    /** How the one text under [tag] is laid out. */
+    protected fun textLayout(tag: String) = mutableListOf<TextLayoutResult>().also {
+        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+    }.single()
+
     /** „von …“ under the destination: the accuracy goes whole and the start wraps before any line ends in „…“. */
     protected fun assertStartNotCut() {
         compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertIsDisplayed()
-        val from = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
-            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).fetchSemanticsNode()
-                .config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
-        }.single()
+        val from = textLayout("routeFrom")
         val shown = from.layoutInput.text.text
         assertTrue("„$shown“ cut", (0 until from.lineCount).none(from::isLineEllipsized))
         assertTrue(

@@ -112,11 +112,16 @@ internal object FailureEvidence {
     fun save(@Suppress("UNUSED_PARAMETER") test: Description, @Suppress("UNUSED_PARAMETER") cause: Throwable) = Unit
 }
 
+/** Waits for the box that stands in for the map. */
+internal fun ComposeTestRule.awaitMap() {
+    waitUntil(15_000) { onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+}
+
 /** Turns the activity across or upright and waits for the recreated map. */
 internal fun ComposeTestRule.turnTo(scenario: ActivityScenario<MainActivity>, across: Boolean) {
     waitForIdle()
     turnDisplay(across)
-    waitUntil(15_000) { onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+    awaitMap()
     waitForIdle()
     assertDisplay(across)
     scenario.onActivity { it.assertWindow(across) }

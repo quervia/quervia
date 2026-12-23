@@ -27,7 +27,7 @@ internal class AccessibilityLayoutTest : AccessibilityTestBase() {
         setFontScale(scale)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+            compose.awaitMap()
             check(scenario)
         } finally {
             scenario.closeUpright()
@@ -140,20 +140,12 @@ internal class AccessibilityLayoutTest : AccessibilityTestBase() {
             top >= list.top - 1 && bottom <= switch.top + 1
         )
         for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) {
-            val lines = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
-                compose.onNodeWithTag("${tag}Duration", useUnmergedTree = true).fetchSemanticsNode()
-                    .config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
-            }.single().lineCount
-            assertEquals("$tag: Dauer in einer Zeile", 1, lines)
+            assertEquals("$tag: Dauer in einer Zeile", 1, textLayout("${tag}Duration").lineCount)
         }
         compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1\u00A0Std. 34\u00A0Min.")
         assertStartNotCut()
         // The destination in the head wraps rather than being cut.
-        val title = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
-            compose.onNodeWithTag("routeTitle", useUnmergedTree = true).fetchSemanticsNode()
-                .config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
-        }.single()
-        cutShort(title)?.let { fail("Ziel im Kopf gekürzt: $it") }
+        cutShort(textLayout("routeTitle"))?.let { fail("Ziel im Kopf gekürzt: $it") }
     }
 
     /**

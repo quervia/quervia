@@ -101,3 +101,12 @@ internal fun ComposeTestRule.besideColumn(): Rect? = onAllNodesWithTag("planColu
 internal fun sameColour(actual: Int, expected: Int) = abs(Color.red(actual) - Color.red(expected)) <= 6 &&
     abs(Color.green(actual) - Color.green(expected)) <= 6 &&
     abs(Color.blue(actual) - Color.blue(expected)) <= 6
+
+/**
+ * The time chip above the connections, scrolled into view. In the column beside the map it sits in a row that scrolls
+ * sideways, and performScrollTo only scrolls the nearest scrolling ancestor, that row: the list is scrolled to the row first.
+ */
+internal fun ComposeTestRule.transitTimeInView(): SemanticsNodeInteraction {
+    onNodeWithTag("transitHeaderLine").performScrollTo()
+    return onNodeWithTag("transitTime").performScrollTo()
+}

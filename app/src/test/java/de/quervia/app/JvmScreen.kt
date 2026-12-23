@@ -7,7 +7,6 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -166,10 +165,4 @@ internal fun ComposeTestRule.searchAndPick(field: String, query: String) {
     waitUntil(5_000) { onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
     onAllNodesWithTag("searchResult").onFirst().performScrollTo().performClick()
     waitUntil(5_000) { onAllNodesWithTag("searchList").fetchSemanticsNodes().isEmpty() }
-}
-
-/** The time chip above the connections, scrolled into view: first the list to its row, then the row, which scrolls sideways, to it. */
-internal fun ComposeTestRule.transitTimeInView(): SemanticsNodeInteraction {
-    onNodeWithTag("transitHeaderLine").performScrollTo()
-    return onNodeWithTag("transitTime").performScrollTo()
 }

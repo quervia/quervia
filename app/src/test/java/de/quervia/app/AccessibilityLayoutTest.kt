@@ -11,17 +11,26 @@ import de.quervia.app.map.MAP_ATTRIBUTION
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /** The planning's layout across and at larger fonts, in the app itself with an empty box in the map's place. */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(ParameterizedRobolectricTestRunner::class)
 @Config(sdk = [34], application = JvmApplication::class, qualifiers = PHONE_UPRIGHT)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-internal class AccessibilityLayoutTest : AccessibilityTestBase() {
+internal class AccessibilityLayoutTest(private val heldAcross: Boolean) : AccessibilityTestBase() {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "held across: {0}")
+        fun held() = HELD_BOTH_WAYS
+    }
+
+    @Before fun hold() = holdPhone(heldAcross)
+
     /** Opens the app at the system's font [scale], runs [check] on it and closes it upright. */
     private fun opened(scale: String, check: (ActivityScenario<MainActivity>) -> Unit) {
         setFontScale(scale)

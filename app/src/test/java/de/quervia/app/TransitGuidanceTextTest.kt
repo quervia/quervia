@@ -17,9 +17,10 @@ import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -27,10 +28,18 @@ import org.robolectric.annotation.GraphicsMode
  * What the guidance says at larger fonts, in the app itself with an empty box in the map's place: names, times and facts stand
  * whole, and lines break where they may.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(ParameterizedRobolectricTestRunner::class)
 @Config(sdk = [34], application = JvmApplication::class, qualifiers = PHONE_UPRIGHT)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-internal class TransitGuidanceTextTest : TransitGuidanceTestBase() {
+internal class TransitGuidanceTextTest(private val heldAcross: Boolean) : TransitGuidanceTestBase() {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "held across: {0}")
+        fun held() = HELD_BOTH_WAYS
+    }
+
+    @Before fun hold() = holdPhone(heldAcross)
+
     /** The tram 16 from the same stop to Friesenplatz, then the tram 5 from there: an offer with a further ride after "dann". */
     private fun laterWithATransfer(): TransitConnection {
         fun i(hour: Int, minute: Int): Instant = at(hour, minute).toInstant()
@@ -66,25 +75,19 @@ internal class TransitGuidanceTextTest : TransitGuidanceTestBase() {
         )
     }
 
-    /**
-     * At each of the system's font [scales], runs [check] on the guidance of an app opened upright and of one opened across, from
-     * two minutes before the walk starts.
-     */
-    private fun bothWays(vararg scales: String, check: (ActivityScenario<MainActivity>) -> Unit) = atFontScales(*scales) {
-        for (across in listOf(false, true)) {
-            now = at(7, 58)
-            asked.clear()
-            searches.clear()
-            turnPhone(across)
-            guided(check)
-        }
+    /** At each of the system's font [scales], runs [check] on a guidance of its own, from two minutes before the walk starts. */
+    private fun guidedAt(vararg scales: String, check: (ActivityScenario<MainActivity>) -> Unit) = atFontScales(*scales) {
+        now = at(7, 58)
+        asked.clear()
+        searches.clear()
+        guided(check)
     }
 
     /**
      * At 1.3 times the font size the band of the next stops in the vehicle keeps the stop to get off at and the next stop whole;
      * the stop passed last makes room first, where before it was cut short ("Zollstockgü…").
      */
-    @Test fun atLargerFontTheBandKeepsTheStopToGetOffAtWhole() = bothWays("1.3") { scenario ->
+    @Test fun atLargerFontTheBandKeepsTheStopToGetOffAtWhole() = guidedAt("1.3") { scenario ->
         compose.waitUntil(5_000) { asked.isNotEmpty() }
         now = at(8, 5)
         fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
@@ -160,7 +163,7 @@ internal class TransitGuidanceTextTest : TransitGuidanceTestBase() {
      * At twice the font size the time of arrival stays on one line, and the open course leaves the current step in view: upright
      * below the head, across in the course that takes the column.
      */
-    @Test fun atTwiceTheFontSizeTheCourseLeavesTheStepAndTheArrivalReadable() = bothWays("2.0") { scenario ->
+    @Test fun atTwiceTheFontSizeTheCourseLeavesTheStepAndTheArrivalReadable() = guidedAt("2.0") { scenario ->
         compose.waitUntil(5_000) { asked.isNotEmpty() }
         fixes.trySend(LocationOutcome.Fix(home, 8f, false))
         waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
@@ -186,7 +189,7 @@ internal class TransitGuidanceTextTest : TransitGuidanceTestBase() {
      * At a larger font the rows of facts wrap: in the vehicle, at „Gleich aussteigen“ and in the open steps no line begins or
      * ends with „·“; the dot goes where the line wraps.
      */
-    @Test fun atALargerFontNoLineBeginsOrEndsWithTheDot() = bothWays("1.3") { scenario ->
+    @Test fun atALargerFontNoLineBeginsOrEndsWithTheDot() = guidedAt("1.3") { scenario ->
         val wrapped = mutableSetOf<String>()
         compose.waitUntil(5_000) { asked.isNotEmpty() }
         fixes.trySend(LocationOutcome.Fix(home, 8f, false))
@@ -251,8 +254,37 @@ internal class TransitGuidanceTextTest : TransitGuidanceTestBase() {
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("timeline").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitForIdle()
                 assertNoLineCutThroughItsLetters("across=$across", "timeline", surface)
+                scrollALineOntoTheEnd("across=$across", "timeline")
+                assertNoLineCutThroughItsLetters("across=$across, gescrollt", "timeline", surface)
             }
         }
+    }
+
+    /** The text laid out in [container]. */
+    private fun textsIn(container: String) =
+        compose.onAllNodes(hasAnyAncestor(hasTestTag(container)), useUnmergedTree = true).fetchSemanticsNodes()
+            .filter { SemanticsActions.GetTextLayoutResult in it.config && it.layoutInfo.isPlaced }
+
+    /**
+     * Scrolls [container] until its lower edge runs through the middle of a line, where a mere fade would leave the upper half of
+     * the letters to be seen.
+     */
+    private fun scrollALineOntoTheEnd(what: String, container: String) {
+        val lane = compose.onNodeWithTag(container)
+        val middles = {
+            textsIn(container).flatMap { node ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+                layouts.take(1).flatMap { layout ->
+                    (0 until layout.lineCount).map { node.positionInRoot.y + (layout.getLineTop(it) + layout.getLineBottom(it)) / 2 }
+                }
+            }
+        }
+        val end = lane.fetchSemanticsNode().boundsInRoot.bottom
+        val next = middles().filter { it > end }.min()
+        lane.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, next - end) }
+        compose.waitForIdle()
+        assertTrue("$what: keine Zeile auf der Unterkante $end: ${middles()}", middles().any { kotlin.math.abs(it - end) <= 1 })
     }
 
     /**
@@ -260,12 +292,8 @@ internal class TransitGuidanceTextTest : TransitGuidanceTestBase() {
      * shows no letter. Pixels, as the cover is drawn, not laid out.
      */
     private fun assertNoLineCutThroughItsLetters(what: String, container: String, surface: Int) {
-        val texts = {
-            compose.onAllNodes(hasAnyAncestor(hasTestTag(container)), useUnmergedTree = true).fetchSemanticsNodes()
-                .filter { SemanticsActions.GetTextLayoutResult in it.config && it.layoutInfo.isPlaced }
-        }
         val bounds = { compose.onNodeWithTag(container).fetchSemanticsNode().boundsInRoot }
-        val places = { bounds() to texts().map { Triple(it.id, it.positionInRoot, it.size) } }
+        val places = { bounds() to textsIn(container).map { Triple(it.id, it.positionInRoot, it.size) } }
         lateinit var image: Bitmap
         // The sheet scrolls again as its sizes settle; picture and places belong together only where nothing moved in between.
         compose.waitUntil(5_000) {
@@ -275,7 +303,7 @@ internal class TransitGuidanceTextTest : TransitGuidanceTestBase() {
         }
         val view = bounds()
         assertEquals("$what: Inhalt am Ursprung des Fensters", Offset.Zero, compose.onRoot().fetchSemanticsNode().positionInWindow)
-        texts().forEach { node ->
+        textsIn(container).forEach { node ->
             val layouts = mutableListOf<TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
             val layout = layouts.firstOrNull() ?: return@forEach
@@ -317,7 +345,7 @@ internal class TransitGuidanceTextTest : TransitGuidanceTestBase() {
     @Test fun theOffersCostHasOneKindOfDot() {
         cancelled = setOf("nv:t1")
         replacement = laterWithATransfer()
-        bothWays("1.0", "1.3", "2.0") { scenario ->
+        guidedAt("1.0", "1.3", "2.0") { scenario ->
             compose.turnTo(scenario, across = false)
             bringAbout(Break.CANCELLED)
             compose.waitUntil(

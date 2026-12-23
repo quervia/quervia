@@ -61,6 +61,20 @@ internal class JvmScreenTest {
         }
     }
 
+    /** Held across, every launch starts across, also the one after a test that turned the app and closed it. */
+    @Test fun thePhoneStaysAsHeldFromLaunchToLaunch() {
+        for (across in listOf(true, false)) {
+            val held = if (across) "2400x1080 px, 914x411 dp" else "1080x2400 px, 411x914 dp"
+            holdPhone(across)
+            repeat(2) { launch ->
+                val scenario = ActivityScenario.launch(MainActivity::class.java)
+                assertEquals("launch ${launch + 1}", "$held, font 1.0, bars 63+63", windowOf(scenario))
+                compose.turnTo(scenario, !across)
+                scenario.closeUpright()
+            }
+        }
+    }
+
     /** Turned past the harness, the way that loses pixels: the next change must not go on with the wrong size. */
     @Test fun aScreenOfAnotherSizeFailsAtTheNextFontChange() {
         ActivityScenario.launch(MainActivity::class.java).use {

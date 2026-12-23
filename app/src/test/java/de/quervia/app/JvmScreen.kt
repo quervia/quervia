@@ -62,6 +62,9 @@ internal class JvmApplication :
     TestLifecycleApplication {
     private val barsBefore = SystemBars.behaviors()
 
+    /** How the phone is held when the app opens, as the device variants "hoch" and "quer" hold it. */
+    var heldAcross = false
+
     override fun startMaps() = Unit
 
     override fun keepMapAlong(route: BicycleRoute) = Unit
@@ -140,16 +143,21 @@ internal fun systemFontScale(): String = RuntimeEnvironment.getFontScale().toStr
 
 internal fun awaitSettledConfiguration() = InstrumentationRegistry.getInstrumentation().waitForIdleSync()
 
+/** Closes the activity. The phone is then held as before the test turned the app, so the next launch starts that way, as on the device. */
 internal fun ActivityScenario<MainActivity>.closeUpright() {
     close()
-    turnPhone(across = false)
+    holdPhone((RuntimeEnvironment.getApplication() as JvmApplication).heldAcross)
 }
 
-/** Turns the phone before the app opens. */
-internal fun turnPhone(across: Boolean) {
+/** Holds the phone upright or across for every launch of the test. */
+internal fun holdPhone(across: Boolean) {
+    (RuntimeEnvironment.getApplication() as JvmApplication).heldAcross = across
     turnDisplay(across)
     assertDisplay(across)
 }
+
+/** The parameter of the tests that open the app both ways: whether the phone is held across at every launch. */
+internal val HELD_BOTH_WAYS = listOf(arrayOf<Any>(false), arrayOf<Any>(true))
 
 /** Types [query] into [field], sends it and picks the first hit. */
 internal fun ComposeTestRule.searchAndPick(field: String, query: String) {

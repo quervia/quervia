@@ -115,6 +115,7 @@ save_state() (
   filter=$(as_filter "$1"); class=${filter%#*}
   name="$VERIFY_DIAGNOSTICS/${class##*.}.${filter#*#}"
   mkdir -p "$VERIFY_DIAGNOSTICS"
+  own_run "$1"   # own_pid reads it
   adb=("$ADB" -s "$ANDROID_SERIAL")   # not dev: the kill below has to reach adb itself
   "${adb[@]}" exec-out screencap -p > "$name.screen-at-hang.png" 2>/dev/null &
   "${adb[@]}" shell dumpsys window > "$name.window-at-hang.txt" 2>&1 &
@@ -172,7 +173,6 @@ while kill -0 "$command" 2>/dev/null; do
   [ -z "$test" ] || [ "$test" = "$ended" ] && continue
   if [ $(( $(date +%s) - since )) -ge "$limit" ]; then
     echo "hang-guard: $(as_filter "$test") has been running for $limit s without an end, ending the app process" >&2
-    own_run "$test"   # for save_state, which needs the test's process
     save_state "$test"
     [ "$(running)" = "$test" ] || continue   # it did end, while its state was saved
     if ! reset_settings; then

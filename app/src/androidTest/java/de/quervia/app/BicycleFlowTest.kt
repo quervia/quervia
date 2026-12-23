@@ -1,7 +1,6 @@
 package de.quervia.app
 
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PointF
 import android.graphics.RectF
@@ -36,8 +35,6 @@ import de.quervia.app.map.MAP_ATTRIBUTION
 import de.quervia.app.map.PointKind
 import de.quervia.app.transit.cssHex
 import de.quervia.app.ui.MORE_BELOW
-import de.quervia.app.ui.Palette
-import de.quervia.app.ui.paletteFor
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -381,13 +378,6 @@ internal fun ComposeTestRule.loadedMap(scenario: ActivityScenario<MainActivity>)
     scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
     waitUntil(5_000) { map.get() != null }
     return map.get()
-}
-
-/** The palette of the design the activity shows, light or dark, as the app picks it. */
-internal fun paletteOf(scenario: ActivityScenario<MainActivity>): Palette {
-    var dark = false
-    scenario.onActivity { dark = it.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES }
-    return paletteFor(dark)
 }
 
 /**

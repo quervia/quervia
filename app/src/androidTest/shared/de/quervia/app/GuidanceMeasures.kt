@@ -1,5 +1,6 @@
 package de.quervia.app
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -14,6 +15,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import de.quervia.app.guidance.LARGE_FONT
+import de.quervia.app.ui.Palette
+import de.quervia.app.ui.paletteFor
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -59,6 +62,9 @@ internal abstract class GuidanceMeasures {
 
     /** Across, above 1.3 times the font size, where the column gives way in the order the design set for it. */
     protected fun aboveLargeFontAcross() = across() && shownFontScale() > LARGE_FONT
+
+    /** The stops ahead in the vehicle: upright the short band, across the stops one below the other. */
+    protected fun stops() = compose.onNodeWithTag(if (across()) "stopColumn" else "nextStops")
 
     protected fun shownFontScale() = compose.onRoot().fetchSemanticsNode().layoutInfo.density.fontScale
 
@@ -186,8 +192,17 @@ internal abstract class GuidanceMeasures {
         }
     }
 
+    protected fun sameColour(a: Int, b: Int) = listOf(16, 8, 0).all { kotlin.math.abs((a shr it and 0xff) - (b shr it and 0xff)) <= 3 }
+
     protected fun lineNumberIn(tag: String, line: String) = compose.onNode(
         hasTestTag("lineBadge") and hasAnyDescendant(hasText(line)) and hasAnyAncestor(hasTestTag(tag)),
         useUnmergedTree = true
     )
+}
+
+/** The palette of the design the activity shows, light or dark, as the app picks it. */
+internal fun paletteOf(scenario: ActivityScenario<MainActivity>): Palette {
+    var dark = false
+    scenario.onActivity { dark = it.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES }
+    return paletteFor(dark)
 }

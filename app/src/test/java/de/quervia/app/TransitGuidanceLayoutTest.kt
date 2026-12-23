@@ -18,9 +18,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -28,10 +29,18 @@ import org.robolectric.annotation.GraphicsMode
  * The guidance's layout across and at larger fonts, in the app itself with an empty box in the map's place: what stands whole,
  * what gives way first and what never does.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(ParameterizedRobolectricTestRunner::class)
 @Config(sdk = [34], application = JvmApplication::class, qualifiers = PHONE_UPRIGHT)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-internal class TransitGuidanceLayoutTest : TransitGuidanceTestBase() {
+internal class TransitGuidanceLayoutTest(private val heldAcross: Boolean) : TransitGuidanceTestBase() {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "held across: {0}")
+        fun held() = HELD_BOTH_WAYS
+    }
+
+    @Before fun hold() = holdPhone(heldAcross)
+
     /**
      * Across, the message about a cancelled ride stands whole below the rows: its text and both buttons are in view together at the
      * usual font and at 1.3 times its size, with the band, arrival and "Beenden"; no row lies cut off under it.

@@ -58,7 +58,6 @@
     <ID>LoopWithTooManyJumpStatements:TransitGuide.kt$TransitGuide$for</ID>
     <ID>MatchingDeclarationName:PoiSymbols.kt$PoiKind</ID>
     <ID>NestedBlockDepth:OpeningHours.kt$OpeningHours$private fun schedule(date: LocalDate): Day</ID>
-    <ID>NestedBlockDepth:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun atLargerFontTheBandKeepsTheStopToGetOffAtWhole()</ID>
     <ID>NestedBlockDepth:TransitGuidanceHeadTest.kt$TransitGuidanceHeadTest$@Test fun theStopColumnFoldsStopsBeforeTheExitWhereTheyDoNotFit()</ID>
     <ID>NestedBlockDepth:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
     <ID>ReturnCount:Announcer.kt$Announcer$fun next(progress: NavigationProgress): Announcement?</ID>

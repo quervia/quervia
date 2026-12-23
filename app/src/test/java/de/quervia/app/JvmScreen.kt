@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -61,6 +62,9 @@ internal class JvmApplication :
     TestLifecycleApplication {
     private val barsBefore = SystemBars.behaviors()
 
+    /** How the phone is held when the app opens, as the device variants "hoch" and "quer" hold it. */
+    var heldAcross = false
+
     override fun startMaps() = Unit
 
     override fun keepMapAlong(route: BicycleRoute) = Unit
@@ -111,11 +115,16 @@ internal object FailureEvidence {
     fun save(@Suppress("UNUSED_PARAMETER") test: Description, @Suppress("UNUSED_PARAMETER") cause: Throwable) = Unit
 }
 
+/** Waits for the box that stands in for the map. */
+internal fun ComposeTestRule.awaitMap() {
+    waitUntil(15_000) { onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+}
+
 /** Turns the activity across or upright and waits for the recreated map. */
 internal fun ComposeTestRule.turnTo(scenario: ActivityScenario<MainActivity>, across: Boolean) {
     waitForIdle()
     turnDisplay(across)
-    waitUntil(15_000) { onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+    awaitMap()
     waitForIdle()
     assertDisplay(across)
     scenario.onActivity { it.assertWindow(across) }
@@ -134,11 +143,21 @@ internal fun systemFontScale(): String = RuntimeEnvironment.getFontScale().toStr
 
 internal fun awaitSettledConfiguration() = InstrumentationRegistry.getInstrumentation().waitForIdleSync()
 
+/** Closes the activity. The phone is then held as before the test turned the app, so the next launch starts that way, as on the device. */
 internal fun ActivityScenario<MainActivity>.closeUpright() {
     close()
-    turnDisplay(across = false)
-    assertDisplay(across = false)
+    holdPhone((RuntimeEnvironment.getApplication() as JvmApplication).heldAcross)
 }
+
+/** Holds the phone upright or across for every launch of the test. */
+internal fun holdPhone(across: Boolean) {
+    (RuntimeEnvironment.getApplication() as JvmApplication).heldAcross = across
+    turnDisplay(across)
+    assertDisplay(across)
+}
+
+/** The parameter of the tests that open the app both ways: whether the phone is held across at every launch. */
+internal val HELD_BOTH_WAYS = listOf(arrayOf<Any>(false), arrayOf<Any>(true))
 
 /** Types [query] into [field], sends it and picks the first hit. */
 internal fun ComposeTestRule.searchAndPick(field: String, query: String) {
@@ -147,4 +166,10 @@ internal fun ComposeTestRule.searchAndPick(field: String, query: String) {
     waitUntil(5_000) { onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
     onAllNodesWithTag("searchResult").onFirst().performScrollTo().performClick()
     waitUntil(5_000) { onAllNodesWithTag("searchList").fetchSemanticsNodes().isEmpty() }
+}
+
+/** The time chip above the connections, scrolled into view: first the list to its row, then the row, which scrolls sideways, to it. */
+internal fun ComposeTestRule.transitTimeInView(): SemanticsNodeInteraction {
+    onNodeWithTag("transitHeaderLine").performScrollTo()
+    return onNodeWithTag("transitTime").performScrollTo()
 }

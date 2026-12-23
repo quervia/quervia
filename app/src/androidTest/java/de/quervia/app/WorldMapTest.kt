@@ -2,7 +2,6 @@ package de.quervia.app
 
 import android.graphics.Bitmap
 import android.graphics.RectF
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -73,7 +72,7 @@ import org.maplibre.geojson.Feature
  */
 @RunWith(AndroidJUnit4::class)
 class WorldMapTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val compose = emptyComposeRule()
 
     @get:Rule val layout = LayoutGuard()
 

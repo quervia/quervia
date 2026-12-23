@@ -48,7 +48,7 @@ flow_classes() {
   esac
 }
 FLOWS="search bicycle transit navigation own-services position failures transit-guidance destinations accessibility route-link world-map regional"
-HELPERS="NoLocation LayoutGuard"   # androidTest files without tests
+HELPERS="NoLocation LayoutGuard FailureEvidence"   # androidTest files without tests
 
 usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
 
@@ -509,19 +509,21 @@ connected() {  # connected NAME EXTRA_GRADLE_ARGS...
 # If the hang guard had to end tests and they are the run's only failures, just those run once more: every such hang
 # so far lay in the emulator's graphics driver, not in the app. Green the second time is a WARN that names them; anything else,
 # or a second hang, is a FAIL.
+# A FAIL, and a WARN after a hang, leaves NAME-diagnostics: per failed test its logcat, and the screen, windows and input focus
+# from before it gave way (FailureEvidence.kt; hang-guard.sh for a test it ended). CI uploads it.
 device_run() {
   local name="$1" variant="$2" filter="$3"
   local results=app/build/outputs/androidTest-results/connected
-  local log="$OUT/$1.log" hung="$OUT/$1.hung" start end rc again failed_again passed failed hanging
+  local log="$OUT/$1.log" hung="$OUT/$1.hung" diagnostics="$OUT/$1-diagnostics" start end rc again failed_again passed failed hanging
   local cmd=("$ROOT/.claude/emulator-lock.sh")
   [ -n "$variant" ] && cmd+=("$ROOT/.claude/device-variant.sh" "$variant")
   cmd+=("$ROOT/.claude/clean-install.sh" "$ADB")
   cmd+=("$ROOT/.claude/hang-guard.sh" ./gradlew --console=plain connectedDebugAndroidTest "${GRADLE_ARGS[@]}")
   rm -f "$hung"
-  rm -rf "$results"
+  rm -rf "$results" "$diagnostics" "$ADDITIONAL_OUTPUT"
   echo "==> $name: ${cmd[*]}"
   start=$(date +%s)
-  VERIFY_HUNG_FILE="$hung" "${cmd[@]}" ${filter:+"-Pandroid.testInstrumentationRunnerArguments.class=$filter"} >"$log" 2>&1
+  VERIFY_HUNG_FILE="$hung" VERIFY_DIAGNOSTICS="$diagnostics" "${cmd[@]}" ${filter:+"-Pandroid.testInstrumentationRunnerArguments.class=$filter"} >"$log" 2>&1
   rc=$?
   end=$(date +%s)
   summarize_instrumented "$name"
@@ -539,8 +541,9 @@ device_run() {
     rc=2
   fi
   if [ "$rc" = 1 ] && [ -s "$hung" ] && ! only_tests_failed "$log" "$results" "$hung"; then rc=2; fi
-  if [ $rc = 0 ]; then rm -f "$hung"; record PASS "$name" "$((end - start)) s"; return; fi
+  if [ $rc = 0 ]; then rm -rf "$hung" "$diagnostics"; record PASS "$name" "$((end - start)) s"; return; fi
   tail -n 40 "$log" | sed 's/^/    /'
+  keep_diagnostics "$diagnostics" "$results" "$failed"
   hanging=$(sort -u "$hung" 2>/dev/null)
   if [ "$rc" != 1 ] || [ -z "$hanging" ] || [ "$failed" != "$hanging" ]; then
     record FAIL "$name" "$((end - start)) s, log: .claude/verify-out/$name.log"
@@ -549,18 +552,36 @@ device_run() {
   again=$(paste -sd, - <<< "$failed")
   echo "==> $name: hung in the emulator, once more alone: $again"
   rm -f "$hung"
-  rm -rf "$results"
-  if VERIFY_HUNG_FILE="$hung" "${cmd[@]}" "-Pandroid.testInstrumentationRunnerArguments.class=$again" \
+  rm -rf "$results" "$ADDITIONAL_OUTPUT"
+  if VERIFY_HUNG_FILE="$hung" VERIFY_DIAGNOSTICS="$diagnostics/again" "${cmd[@]}" "-Pandroid.testInstrumentationRunnerArguments.class=$again" \
       >"$OUT/$name-rerun.log" 2>&1 && [ ! -s "$hung" ] \
       && failed_again=$(failed_tests "$results") && [ -z "$failed_again" ] \
       && passed=$(passed_tests "$results") && [ "$passed" = "$failed" ]; then
     rm -f "$hung"
     record WARN "$name" "$((end - start)) s; hung for good (pattern emulator graphics driver, #162), ended by the guard, green when run again alone: $again"
   else
+    keep_diagnostics "$diagnostics/again" "$results" "$(failed_tests "$results")"
     record FAIL "$name" "$((end - start)) s; hung and was red alone, too$([ -s "$hung" ] && echo ' (hung again)'): $again, log: .claude/verify-out/$name-rerun.log"
     tail -n 40 "$OUT/$name-rerun.log" | sed 's/^/    /'
   fi
 }
+# keep_diagnostics DIR RESULTS TESTS: collects in DIR what the run left about TESTS, for at most 5 of them: when everything
+# fails, the first ones show why, and 18 such shards would fill CI's 500 MB of artifact storage.
+ADDITIONAL_OUTPUT=app/build/outputs/connected_android_test_additional_output
+keep_diagnostics() {
+  local dir="$1" test name number=0
+  while IFS= read -r test; do
+    [ -n "$test" ] || continue
+    number=$((number + 1))
+    name=${test%#*}; name="${name##*.}.${test#*#}"
+    if [ $number -gt 5 ]; then rm -f "$dir/$name."*; continue; fi
+    mkdir -p "$dir"
+    find "$2" -name "logcat-${test%#*}-${test#*#}.txt" -exec cp {} "$dir/$name.logcat.txt" \;
+    [ -d "$ADDITIONAL_OUTPUT" ] && find "$ADDITIONAL_OUTPUT" -name "$name.*" -exec cp {} "$dir/" \;
+  done <<< "$3"
+  [ $number -le 5 ] || echo "diagnostics only of the first 5 of $number tests" | tee "$dir/README.txt"
+}
+
 # Gradle reports a guard stop as a crash. Only accept that exact failure on the test the guard ended.
 only_tests_failed() {
   local hung="" lost

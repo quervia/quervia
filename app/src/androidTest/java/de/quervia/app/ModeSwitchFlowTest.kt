@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
@@ -59,7 +58,7 @@ import org.maplibre.android.maps.MapLibreMap
  */
 @RunWith(AndroidJUnit4::class)
 class ModeSwitchFlowTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val compose = emptyComposeRule()
 
     @get:Rule val layout = LayoutGuard()
 

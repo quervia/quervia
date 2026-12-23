@@ -6,7 +6,6 @@ import android.os.ParcelFileDescriptor
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -49,7 +48,7 @@ import org.maplibre.geojson.Point
 /** The own position as a dot with its accuracy while the app is in front, and the button that centers the map on it. */
 @RunWith(AndroidJUnit4::class)
 class OwnPositionFlowTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val compose = emptyComposeRule()
 
     @get:Rule val layout = LayoutGuard()
 

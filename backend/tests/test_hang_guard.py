@@ -24,7 +24,8 @@ REAL_SLEEP = shutil.which("sleep")
 # Stand-ins on PATH. The guard's "sleep 5" between two looks at the log is counted and kept short. adb's logcat writes
 # one process of the test run (from its "run started") per look, so the guard sees each test running, whatever the timing:
 # look N does not return before part N-1 is written (adb acknowledges it with a file), so a loaded machine cannot delay
-# a part past the look that is meant to read it.
+# a part past the look that is meant to read it. The device's settings are files in $DEVICE; ending the app's process notes
+# them, as the next test starts with them at that moment.
 FAKE_SLEEP = """#!/usr/bin/env bash
 if [ "$1" = 5 ]; then
   echo >> "$POLLS"
@@ -39,6 +40,7 @@ exec "$REAL_SLEEP" 0.2
 FAKE_ADB = """#!/usr/bin/env bash
 polls() { wc -l < "$POLLS"; }
 case "$*" in
+  *"logcat -d -b events"*) echo "input_focus: some window" ;;
   *logcat*)
     for part in "$PARTS"/*; do
       until [ "$(polls)" -gt "${part##*/}" ]; do "$REAL_SLEEP" 0.05; done
@@ -46,12 +48,24 @@ case "$*" in
       touch "$ACKS/${part##*/}"
     done
     exec "$REAL_SLEEP" 60 ;;
+  *"settings get system "*) cat "$DEVICE/${@: -1}" ;;
+  *"settings put system "*) [ ! -e "$DEVICE/reset_blocked" ] || exit 1; set -- "${@: -2}"; echo "$2" > "$DEVICE/$1" ;;
+  *"dumpsys window"*) echo "  mGlobalConfiguration={$(cat "$DEVICE/font_scale") ?mcc0mnc [de_DE] ldltr" ;;
+  *"dumpsys input"*) echo "FocusedWindows: some window" ;;
+  *"screencap -p"*) [ ! -e "$DEVICE/screen_hangs" ] || exec "$REAL_SLEEP" 60; echo "a picture" ;;
+  *"am force-stop "*) grep -H . "$DEVICE"/*_* > "$DEVICE/ended" ;;
 esac
 exit 0
 """
 # The command the guard watches: done two looks after the last part, so the guard has read all of it.
 COMMAND = """#!/usr/bin/env bash
 until [ "$(wc -l < "$POLLS")" -gt "$(( $(ls "$PARTS" | wc -l) + 2 ))" ]; do "$REAL_SLEEP" 0.05; done
+"""
+# A test that has set its own font and rotation and hangs until the guard ends the app's process.
+HANGING_COMMAND = """#!/usr/bin/env bash
+echo 2.0 > "$DEVICE/font_scale"
+echo 0 > "$DEVICE/accelerometer_rotation"
+until [ -e "$DEVICE/ended" ]; do "$REAL_SLEEP" 0.05; done
 """
 
 
@@ -61,7 +75,7 @@ def executable(path: Path, text: str) -> Path:
     return path
 
 
-def guard(log: list[str], cuts: list[str], folder: Path) -> tuple[str, str]:
+def guard(log: list[str], cuts: list[str], folder: Path, script: str = COMMAND, **settings: str) -> tuple[str, str]:
     """Runs the guard over a test run that logs LOG, its stand-ins in FOLDER; returns its stderr and VERIFY_HUNG_FILE.
 
     Each process of the run comes in one look of the guard. After each of CUTS (each found after the one before) the rest
@@ -81,7 +95,11 @@ def guard(log: list[str], cuts: list[str], folder: Path) -> tuple[str, str]:
         (parts / f"{number:03d}").write_text(text)
     executable(folder / "sleep", FAKE_SLEEP)
     executable(folder / "adb", FAKE_ADB)
-    command = executable(folder / "command", COMMAND)
+    command = executable(folder / "command", script)
+    device = folder / "device"
+    device.mkdir()
+    (device / "font_scale").write_text("1.3\n")
+    (device / "accelerometer_rotation").write_text("1\n")
     polls = folder / "polls"
     polls.touch()
     hung = folder / "hung"
@@ -93,8 +111,11 @@ def guard(log: list[str], cuts: list[str], folder: Path) -> tuple[str, str]:
         "PARTS": str(parts),
         "ACKS": str(acks),
         "VERIFY_HUNG_FILE": str(hung),
+        "DEVICE": str(device),
+        **settings,
     }
     run = subprocess.run([str(GUARD), str(command)], env=env, capture_output=True, text=True, timeout=60)
+    (folder / "exit-code").write_text(str(run.returncode))
     return run.stderr, hung.read_text() if hung.exists() else ""
 
 
@@ -106,6 +127,12 @@ def after(log: list[str], marker: str, insert: list[str]) -> list[str]:
     """LOG with INSERT after the last line that holds MARKER."""
     at = max(i for i, line in enumerate(log) if marker in line) + 1
     return log[:at] + insert + log[at:]
+
+
+def hanging() -> list[str]:
+    """The log of a run up to the start of the lost test's own run, which never ends."""
+    killed = fixture("process-killed.log")
+    return killed[: max(i for i, line in enumerate(killed) if "(31444): started:" in line) + 1]
 
 
 METHOD = "aCancelledRideIsOfferedAReplacementTakenWithNehmen"
@@ -182,6 +209,89 @@ class HangGuardTest(unittest.TestCase):
         # The whole run, although its first test was lost, and not the one test of each process.
         stderr, _ = guard(fixture("process-killed.log"), [], temporary.folder(self))
         self.assertEqual(stderr.splitlines()[-1], "hang-guard: 2 tests announced")
+
+    def test_a_test_that_hangs_leaves_its_state_and_the_next_one_the_variants_settings(self) -> None:
+        folder = temporary.folder(self)
+        diagnostics = folder / "diagnostics"
+        stderr, hung = guard(hanging(), [], folder, HANGING_COMMAND, VERIFY_TEST_HANG="1", VERIFY_DIAGNOSTICS=str(diagnostics))
+        self.assertEqual(hung, f"de.quervia.app.TransitGuidanceFlowTest#{METHOD}\n")
+        self.assertIn("ending the app process", stderr)
+        # What the device held at the moment the process was ended.
+        device = folder / "device"
+        ended = (device / "ended").read_text().splitlines()
+        self.assertEqual(ended, [f"{device}/accelerometer_rotation:1", f"{device}/font_scale:1.3"])
+        saved = {path.name: path.read_text() for path in diagnostics.iterdir()}
+        name = f"TransitGuidanceFlowTest.{METHOD}"
+        self.assertEqual(
+            set(saved),
+            {f"{name}.{file}" for file in ("screen-at-hang.png", "window-at-hang.txt", "input-at-hang.txt", "events-at-hang.txt")},
+        )
+        self.assertEqual(saved[f"{name}.screen-at-hang.png"], "a picture\n")
+        self.assertIn("input_focus", saved[f"{name}.events-at-hang.txt"])
+        # Taken while the test still hung: with its font, not yet the variant's.
+        self.assertIn("mGlobalConfiguration={2.0", saved[f"{name}.window-at-hang.txt"])
+
+    def test_a_crash_or_failure_during_diagnostics_is_never_retried_as_a_hang(self) -> None:
+        for event in (
+            "E/AndroidRuntime(31444): FATAL EXCEPTION: main",
+            "I/FailureEvidence(31444): test failed",
+            "I/FailureEvidence(31444): capture started",
+        ):
+            with self.subTest(event=event):
+                folder = temporary.folder(self)
+                _, hung = guard([*hanging(), event + "\n"], [], folder, HANGING_COMMAND, VERIFY_TEST_HANG="1")
+                self.assertEqual(hung, "")
+                self.assertNotEqual((folder / "exit-code").read_text(), "0")
+
+    def test_the_runners_own_time_limit_is_the_hang_itself_and_hides_nothing_from_before_it(self) -> None:
+        captured = ["I/FailureEvidence(31444): capture started\n", "I/FailureEvidence(31444): capture finished\n"]
+        stalled = captured[:1]
+        limit = ["I/FailureEvidence(31444): test timed out\n"]
+        failed = ["I/FailureEvidence(31444): test failed\n"]
+        crash = ["E/AndroidRuntime(31444): FATAL EXCEPTION: main\n"]
+        # Name: (what the test's process logged, whether the test counts as hung).
+        runs = {
+            "the limit alone": (captured + limit, True),
+            "cleanup after the limit, itself stuck": (limit + failed + stalled, True),
+            "a waitUntil had run out before": (failed + captured + limit, False),
+            "a capture had stalled before": (stalled + limit, False),
+            "a crash before": (crash + limit, False),
+            "a crash after": (limit + crash, False),
+        }
+        with ThreadPoolExecutor() as pool:
+            results = {
+                name: pool.submit(guard, [*hanging(), *log], [], temporary.folder(self), HANGING_COMMAND, VERIFY_TEST_HANG="1")
+                for name, (log, _) in runs.items()
+            }
+        for name, (_, counts) in runs.items():
+            with self.subTest(name):
+                _, hung = results[name].result()
+                self.assertEqual(hung, f"de.quervia.app.TransitGuidanceFlowTest#{METHOD}\n" if counts else "")
+
+    def test_a_completed_capture_and_an_unrelated_crash_do_not_mask_a_real_hang(self) -> None:
+        log = [
+            *hanging(),
+            "I/FailureEvidence(31444): capture started\n",
+            "I/FailureEvidence(31444): capture finished\n",
+            "E/AndroidRuntime(12345): FATAL EXCEPTION: main\n",
+        ]
+        _, hung = guard(log, [], temporary.folder(self), HANGING_COMMAND, VERIFY_TEST_HANG="1")
+        self.assertEqual(hung, f"de.quervia.app.TransitGuidanceFlowTest#{METHOD}\n")
+
+    def test_a_failed_reset_fails_the_run(self) -> None:
+        folder = temporary.folder(self)
+        script = HANGING_COMMAND.replace("until", 'touch "$DEVICE/reset_blocked"\nuntil', 1)
+        _, hung = guard(hanging(), [], folder, script, VERIFY_TEST_HANG="1")
+        self.assertEqual(hung, "")
+        self.assertNotEqual((folder / "exit-code").read_text(), "0")
+
+    def test_a_screenshot_that_hangs_too_does_not_hold_up_the_end(self) -> None:
+        folder = temporary.folder(self)
+        script = HANGING_COMMAND.replace("until", 'touch "$DEVICE/screen_hangs"\nuntil', 1)
+        stderr, hung = guard(hanging(), [], folder, script, VERIFY_TEST_HANG="1", VERIFY_DIAGNOSTICS=str(folder / "diagnostics"))
+        self.assertIn("incomplete", stderr)
+        self.assertEqual(hung, f"de.quervia.app.TransitGuidanceFlowTest#{METHOD}\n")
+        self.assertIn("FocusedWindows", (folder / "diagnostics" / f"TransitGuidanceFlowTest.{METHOD}.input-at-hang.txt").read_text())
 
 
 if __name__ == "__main__":

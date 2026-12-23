@@ -2,7 +2,6 @@ package de.quervia.app
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -44,7 +43,7 @@ import org.junit.runner.RunWith
 /** Failures come from the deterministic planning boundary, shaped like the own gateway's answers; the flow is the real app. */
 @RunWith(AndroidJUnit4::class)
 class FailureFlowTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val compose = emptyComposeRule()
 
     @get:Rule val layout = LayoutGuard()
 

@@ -23,7 +23,13 @@ echo "$*" > "$RUNS/command-$number"
 run="$RUNS/run-$number"
 mkdir -p app/build/outputs/androidTest-results/connected
 cp -R "$run/results/." app/build/outputs/androidTest-results/connected/
-if [ -s "$run/hung" ]; then cat "$run/hung" >> "$VERIFY_HUNG_FILE"; fi
+mkdir -p app/build/outputs/connected_android_test_additional_output
+cp -R "$run/additional/." app/build/outputs/connected_android_test_additional_output/
+if [ -s "$run/hung" ]; then
+  cat "$run/hung" >> "$VERIFY_HUNG_FILE"
+  mkdir -p "$VERIFY_DIAGNOSTICS"
+  for test in $(cut -d'#' -f2 "$run/hung"); do echo hung > "$VERIFY_DIAGNOSTICS/SomeFlowTest.$test.window-at-hang.txt"; done
+fi
 cat "$run/log"
 exit "$(cat "$run/rc")"
 """
@@ -54,7 +60,15 @@ class Run:
         self.announced = len(tests) if announced is None else announced
 
     def write(self, folder: Path) -> None:
-        (folder / "results" / "debug").mkdir(parents=True)
+        device = folder / "results" / "debug" / "test(AVD) - 15"
+        device.mkdir(parents=True)
+        # Gradle keeps a logcat of every test; a failed one wrote down its screen, too.
+        saved = folder / "additional" / "debugAndroidTest" / "connected" / "test(AVD) - 15"
+        saved.mkdir(parents=True)
+        for name, result in self.tests.items():
+            (device / f"logcat-{CLASS}-{name}.txt").write_text(f"log of {name}")
+            if result == "failed" and name not in self.hung:
+                (saved / f"SomeFlowTest.{name}.screen-at-pause.png").write_text(f"screen of {name}")
         inner = {"passed": "", "failed": "<failure>java.lang.AssertionError</failure>", "skipped": "<skipped />"}
         # What Gradle writes for a test whose process went away, by the guard's hand or in a crash.
         gone = "<failure>Test instrumentation process crashed. Check {0}#{1}.txt for details\n</failure>"
@@ -79,7 +93,7 @@ class Run:
 class DeviceVerdictTest(unittest.TestCase):
     def verify(self, *runs: Run) -> tuple[int, str, list[str]]:
         """Runs verify.sh over RUNS; returns its exit code, the line with its verdict and the commands."""
-        folder = temporary.folder(self)
+        folder = self.folder = temporary.folder(self)
         (folder / ".claude").mkdir()
         shutil.copy(ROOT / ".claude" / "verify.sh", folder / ".claude" / "verify.sh")
         executable(folder / ".claude" / "emulator-lock.sh", FAKE_LOCK)
@@ -170,6 +184,33 @@ class DeviceVerdictTest(unittest.TestCase):
         for second, expected in ((Run(h="passed", j="passed"), "WARN"), (Run(h="passed"), "FAIL")):
             code, verdict, commands = self.verify(first, second)
             self.assertEqual((code, verdict.split()[0], len(commands)), (int(expected == "FAIL"), expected, 2))
+
+    def diagnostics(self) -> set[str]:
+        """The files the last run left for CI to upload."""
+        root = self.folder / ".claude" / "verify-out" / "device-quer20-diagnostics"
+        return {str(path.relative_to(root)) for path in root.rglob("*") if path.is_file()}
+
+    def test_a_red_run_leaves_the_diagnostics_of_its_failed_tests(self) -> None:
+        self.verify(Run(ab="passed", b="failed", h="failed", hung=("h",)))
+        # Not of the test that passed.
+        expected = {"b.logcat.txt", "b.screen-at-pause.png", "h.logcat.txt", "h.window-at-hang.txt"}
+        self.assertEqual(self.diagnostics(), {f"SomeFlowTest.{file}" for file in expected})
+
+    def test_a_hang_keeps_its_diagnostics_whether_or_not_the_second_run_is_green(self) -> None:
+        first = {"SomeFlowTest.h.logcat.txt", "SomeFlowTest.h.window-at-hang.txt"}
+        self.verify(Run(h="failed", hung=("h",)), Run(h="passed"))
+        self.assertEqual(self.diagnostics(), first)
+        self.verify(Run(h="failed", hung=("h",)), Run(h="failed"))
+        self.assertEqual(self.diagnostics(), first | {"again/SomeFlowTest.h.logcat.txt", "again/SomeFlowTest.h.screen-at-pause.png"})
+
+    def test_a_green_run_leaves_no_diagnostics(self) -> None:
+        self.verify(Run(a="passed"))
+        self.assertEqual(self.diagnostics(), set())
+
+    def test_when_everything_fails_only_the_first_tests_leave_diagnostics(self) -> None:
+        self.verify(Run(**{f"t{number}": "failed" for number in range(9)}, hung=("t8",)))
+        expected = {f"SomeFlowTest.t{number}.{file}" for number in range(5) for file in ("logcat.txt", "screen-at-pause.png")}
+        self.assertEqual(self.diagnostics(), expected | {"README.txt"})
 
 
 if __name__ == "__main__":

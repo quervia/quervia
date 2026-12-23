@@ -51,18 +51,18 @@ body:
       description: Flow keys from docs/feature-map.md; the agent runs `.claude/verify.sh --device <flow>` for each and updates the feature map where the expected result changes.
       multiple: true
       options:
-        - suche
-        - fahrrad
-        - oepnv
-        - oepnv-begleiten
+        - search
+        - bicycle
+        - transit
+        - transit-guidance
         - navigation
-        - eigene-dienste
+        - own-services
         - position
-        - fehler
-        - ziele
-        - barrierefreiheit
-        - routenlink
-        - weltkarte
+        - failures
+        - destinations
+        - accessibility
+        - route-link
+        - world-map
         - regional
         - Website
         - Server / data release

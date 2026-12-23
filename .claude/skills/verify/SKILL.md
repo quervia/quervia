@@ -18,7 +18,7 @@ Goal: the maintainer reviews evidence instead of diffs.
 - `.claude/verify-fast.sh` while iterating and for commits; `.claude/verify.sh` without FAIL before the PR is opened, marked ready or merged.
 - Plan around the durations (measured December 2026): `verify.sh` about 6 min in a cloud session with the Android SDK; `--device` 25–45 min per variant; CI runs the checks as three parallel jobs (`verify (android|web|rest)`, `--stage`) and stops each after 30 min, each device job after 75 min. Set a reminder for the wait instead of polling.
 - Cloud sessions run Android unit tests, lint and build where the environment has the Android SDK; without it `android` is SKIP and has to run on a device-test machine, otherwise it is not verified. Never device tests in the cloud (no KVM).
-- WARN on `pruefungen-unveraendert`: the diff changes checks or weakens tests. Explain every message in the PR.
+- WARN on `checks-unchanged`: the diff changes checks or weakens tests. Explain every message in the PR.
 - One run per checkout (`.claude/verify-out/verify.lock`); a second one waits. Exit 75 means "nothing checked": repeat once the other run is done.
 
 ## 3. Emulator on a device-test machine
@@ -39,7 +39,7 @@ From the cloud: push the branch, start a Remote Control session on the device-te
 
 For changes to the gateway, search, routing, transit, map style or data releases, and before releases.
 
-- `.claude/verify.sh --server [<flow>…]` checks `/status` and runs the device tests against the real server and world tiles; with a selection of flows, `regional` and `eigene-dienste` always run too (most interaction tests answer from a fixed planning bound). Endpoint via `QUERVIA_ENDPOINT`.
+- `.claude/verify.sh --server [<flow>…]` checks `/status` and runs the device tests against the real server and world tiles; with a selection of flows, `regional` and `own-services` always run too (most interaction tests answer from a fixed planning bound). Endpoint via `QUERVIA_ENDPOINT`.
 - Never two runs against the server at once (rate limit); `--server` takes a lock of its own for that.
 - `labelledMapSearchAndRouteUseOnlyTheOwnEndpoint` is expected to be skipped here (local endpoint only).
 - What is allowed on the server without asking, and in which command form: `docs/agents/server.md`.

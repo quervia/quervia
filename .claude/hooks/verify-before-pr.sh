@@ -78,7 +78,7 @@ state=.claude/verify-pr-state
 output=$(VERIFY_IF_BUSY=skip .claude/verify.sh 2>&1); status=$?
 if [ $status = 75 ]; then
   echo "$(stamp) PR-BUSY" >> "$log"
-  echo "verify.sh läuft schon in diesem Checkout (z. B. vom Stop-Hook); nach dessen Ende den PR-Schritt wiederholen." >&2
+  echo "verify.sh already runs in this checkout (e.g. from the stop hook); repeat the PR step once it has ended." >&2
   exit 2
 fi
 echo "$(stamp) PR-$([ $status = 0 ] && echo PASS || echo FAIL)" >> "$log"
@@ -86,6 +86,6 @@ if [ $status = 0 ]; then
   echo "$fingerprint" > "$state"
   exit 0
 fi
-echo "verify.sh ist vor dem PR-Schritt fehlgeschlagen. Beheben (höchstens 3 Versuche, dann stoppen und berichten):" >&2
-echo "$output" | sed -n '/^=== verify.sh Ergebnis/,$p' | tail -n 40 >&2
+echo "verify.sh failed before the PR step. Fix it (at most 3 attempts, then stop and report):" >&2
+echo "$output" | sed -n '/^=== verify.sh result/,$p' | tail -n 40 >&2
 exit 2

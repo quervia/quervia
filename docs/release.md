@@ -43,7 +43,7 @@ keytool -list -v -keystore ~/.quervia-release/quervia-release.jks -alias quervia
    scripts/release-apk.sh
    ```
    The script stops if the tree is not committed, the tag `v<versionName>` already exists, the `versionCode` is not above the last version's, `https://api.quervia.de/status` does not answer, there is no key, or the APK is signed with a certificate other than the one in `app/release-cert.sha256`. Result: `dist/quervia-<versionName>.apk`, the file with its SHA-256 sum, `dist/latest.json` with version, date, size, sum and the „Neu“ text from tester.md, and `dist/quervia-<versionName>.aab` for Google Play ([play.md](play.md)). Without a line in tester.md it stops, as it does when the app bundle is not signed with the release key or `targetSdk` is below Google Play's minimum.
-3. Check in the emulator (never on a real phone): `adb install -r dist/quervia-<versionName>.apk`, start it, plan a bike and a public-transport route. Also `.claude/verify.sh --server fahrrad oepnv` with `QUERVIA_ENDPOINT=https://api.quervia.de`.
+3. Check in the emulator (never on a real phone): `adb install -r dist/quervia-<versionName>.apk`, start it, plan a bike and a public-transport route. Also `.claude/verify.sh --server bicycle transit` with `QUERVIA_ENDPOINT=https://api.quervia.de`.
 4. Publish on `quervia.de/app`:
    ```sh
    scripts/publish-apk.sh

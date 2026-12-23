@@ -1,20 +1,16 @@
 name: Android device tests
-# The instrumented tests on an emulator, upright, across, across at font scale 1.3 and at 2.0 both ways: most interface bugs that slipped
-# through showed only across or at a large font, and no check before a merge ran the device tests at all.
+# The instrumented tests on an emulator, upright (hoch), across (quer), and at larger fonts: across at font scale 1.3 (quer13),
+# upright and across at 2.0 (hoch20, quer20). Most interface bugs that slipped through showed only across or at a large font.
 # Each variant runs in shards; the job "device (VARIANT)" sums them up under the name the main ruleset requires.
-# A pull request runs only upright and across (PR_VARIANTS) in PR_SHARD_COUNT shards each: 18 jobs fit the 20 the
-# organisation may run at once, so the tests end in minutes. A push to main that changes the app, and a manual run, take
-# all variants (ALL_VARIANTS) in SHARD_COUNT shards each; 45 jobs there would hold every pull request in the queue. A red
-# run on main opens or updates an issue (job "alert"): main alone tests the larger fonts.
-# On a pull request "device (VARIANT)" of a variant that waits for main passes with a note, because the ruleset requires
-# device (quer13); once it no longer does, the summary job can run for the tested variants only.
-# Across at 2.0 (quer20) only informs: content there may be reached by scrolling instead of standing all at once (DESIGN.md,
-# The Grow-Along Rule), so its failures show as a warning and never turn the check red.
+# Which run tests which variants: .github/ci/device-plan.sh. A red run on main and a red nightly run each open or update an
+# issue of their own (job "alert").
 on:
   push:
     branches: [main]
     paths:
       - 'app/**'
+      # Unit tests run in the check build (android.yml), not on an emulator.
+      - '!app/src/test/**'
       - 'gradle/**'
       - '*.gradle.kts'
       - 'gradle.properties'
@@ -25,30 +21,36 @@ on:
       - '.claude/emulator-lock.sh'
       - '.github/workflows/android-device.yml'
       - '.github/ci/**'
-  # No path filter here: the main ruleset requires the three device checks on every pull request, and a workflow that
-  # does not start leaves them pending forever. The changes job below decides instead.
+  # No path filter here: the main ruleset requires device (hoch) and device (quer) on every pull request, and a workflow
+  # that does not start leaves them pending forever. The changes job below decides instead.
   pull_request:
+  # Nightly on main. GitHub starts scheduled runs hours late (cache-prune.yml's 03:17 between 09:20 and 10:50 UTC), so this
+  # evening time lands in the night. It runs from main alone; without a change there since the last one it tests nothing.
+  schedule:
+    - cron: '23 20 * * *'
   workflow_dispatch:
+    inputs:
+      variants:
+        description: 'Variants to test, separated by commas: hoch, quer, quer13, hoch20, quer20; or all'
+        required: true
+        type: string
+        default: quer13,hoch20
 
 # A newer push to a pull request cancels its older run. Runs on main each have a group of their own, so every merge is
-# tested: in a shared group a waiting run would be cancelled by the next one.
+# tested: in a shared group a waiting run would be cancelled by the next one. The event keeps the nightly run and a push of
+# the same commit apart.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 env:
-  ALL_VARIANTS: '["hoch", "quer", "quer13", "hoch20", "quer20"]'
-  PR_VARIANTS: '["hoch", "quer"]'
   # What the emulator snapshot keeps: the AVD with its snapshot, and the adb key the emulator trusts.
   SNAPSHOT_PATHS: |
     ~/.android/avd/*
     ~/.android/adb*
-  # Shards per variant: on main and on a manual run, and on a pull request.
-  SHARD_COUNT: 3
-  PR_SHARD_COUNT: 9
   # The AVD the snapshot is taken from; all of it goes into the snapshot's cache key. The shards add -no-snapshot-save.
   AVD_RAM: 4096M
   AVD_DISK: 6000M
@@ -58,34 +60,27 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read  # the nightly run looks up the earlier ones
     outputs:
-      all: ${{ env.ALL_VARIANTS }}
-      # The variants this run tests: [] when a pull request changed no app file.
-      variants: ${{ steps.diff.outputs.variants }}
-      shard-count: ${{ steps.diff.outputs.shard-count }}
-      shards: ${{ steps.diff.outputs.shards }}
+      # What each of them means: .github/ci/device-plan.sh.
+      checks: ${{ steps.plan.outputs.checks }}
+      shard-count: ${{ steps.plan.outputs.shard-count }}
+      shards: ${{ steps.plan.outputs.shards }}
+      note: ${{ steps.plan.outputs.note }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # Keep the pattern in step with the push paths above.
-      - id: diff
+      - id: plan
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          shards=$SHARD_COUNT
-          [ "$EVENT" != pull_request ] || shards=$PR_SHARD_COUNT
-          echo "shard-count=$shards" >> "$GITHUB_OUTPUT"
-          echo "shards=$(jq -nc "[range($shards)]")" >> "$GITHUB_OUTPUT"
-          if [ "$EVENT" != pull_request ]; then
-            echo "variants=$ALL_VARIANTS" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$BASE...$HEAD" | grep -Eq '^(app/|gradle/|[^/]*\.gradle\.kts$|gradle\.properties$|\.claude/(verify|device-variant|clean-install|emulator-lock|hang-guard)\.sh$|\.github/workflows/android-device\.yml$|\.github/ci/)'; then
-            echo "variants=$PR_VARIANTS" >> "$GITHUB_OUTPUT"
-          else
-            echo 'variants=[]' >> "$GITHUB_OUTPUT"
-          fi
+          VARIANTS: ${{ inputs.variants }}
+          GH_TOKEN: ${{ github.token }}
+        run: .github/ci/device-plan.sh
 
   # Each variant's tests are split into shards on runners of their own (the runner's numShards/shardIndex): a variant
   # alone runs 35 to 50 minutes on one emulator, almost all of it test time. Every test still runs in every variant, in
@@ -97,7 +92,7 @@ jobs:
   # saves it. Shards waiting for a separate snapshot job would starve it: GitHub hands them the runners first.
   device-shard:
     needs: changes
-    if: needs.changes.outputs.variants != '[]'
+    if: needs.changes.outputs.note == ''
     # Only GitHub-hosted runners (see android.yml). Their Linux runners have KVM, so the emulator runs accelerated.
     runs-on: ubuntu-latest
     # Room for a miss (build up to 20 minutes, settle and save about 6) before VERIFY_VARIANT_LIMIT's 30 minutes of tests,
@@ -113,7 +108,7 @@ jobs:
       # One variant or shard failing must not hide what the others find.
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(needs.changes.outputs.variants) }}
+        variant: ${{ fromJSON(needs.changes.outputs.checks) }}
         shard: ${{ fromJSON(needs.changes.outputs.shards) }}
     name: device (${{ matrix.variant }}, shard ${{ matrix.shard }})
     steps:
@@ -245,8 +240,6 @@ jobs:
           key: ${{ steps.key.outputs.key }}
       # Same device as the emulators of the device-test machines: API 35, 1080×2400 at 420 dpi.
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        id: tests
-        continue-on-error: ${{ matrix.variant == 'quer20' }}
         env:
           # Ends a hung run with the name of its test, before the job's own limit ends it without a trace.
           VERIFY_VARIANT_LIMIT: '1800'
@@ -285,19 +278,14 @@ jobs:
           path: .claude/verify-out/device-${{ matrix.variant }}-results/**/TEST-*.xml
           retention-days: 1
           if-no-files-found: ignore
-      - name: Report failures across at font 2.0 as information
-        if: matrix.variant == 'quer20' && steps.tests.outcome == 'failure'
-        run: |
-          echo '::warning title=device (quer20)::Device tests across at font scale 2.0 failed. This variant only informs and does not block a merge; see the log of the step above.'
-          echo '**device (quer20, shard ${{ matrix.shard }})**: tests failed; informational only, not a merge blocker.' >> "$GITHUB_STEP_SUMMARY"
 
-  # The required checks carry the variant's name only; each one is green when all shards of its variant passed, or when
-  # this run does not test the variant. It runs for every variant: a skipped matrix job would report the unexpanded
-  # name, which no ruleset matches, and the required checks would stay pending.
+  # The required checks carry the variant's name only; each one is green when all shards of its variant passed, or when the
+  # plan says why this run tests nothing. A failed or cancelled job changes turns them red: skipped, the matrix would report
+  # the unexpanded name, which no ruleset matches, and the required checks would stay pending without a reason.
   # A matrix job's result in needs covers all variants at once, so the shards' own results come from the run's job list.
   device:
     needs: [changes, device-shard]
-    if: ${{ !cancelled() && needs.changes.result == 'success' }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -305,53 +293,54 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(needs.changes.outputs.all) }}
+        # The required ones when changes ended before it named any.
+        variant: ${{ fromJSON(needs.changes.outputs.checks || '["hoch", "quer"]') }}
     name: device (${{ matrix.variant }})
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
           VARIANT: ${{ matrix.variant }}
-          VARIANTS: ${{ needs.changes.outputs.variants }}
+          CHANGES: ${{ needs.changes.result }}
+          NOTE: ${{ needs.changes.outputs.note }}
           SHARD_COUNT: ${{ needs.changes.outputs.shard-count }}
         run: |
-          # Fails closed: only a list of names that lacks this variant lets it pass untested.
-          tested=$(jq -r --arg v "$VARIANT" 'if type == "array" and all(.[]; type == "string") then index($v) != null else error("not a list of variants") end' <<< "$VARIANTS") || tested=
-          case "$tested" in
-            true) ;;
-            false)
-              if [ "$VARIANTS" = '[]' ]; then echo 'No app file changed, device tests not needed.'; exit 0; fi
-              echo "Pull requests test $VARIANTS only; $VARIANT runs on main after the merge."
-              echo "**device ($VARIANT)**: not tested on pull requests, runs on main after the merge." >> "$GITHUB_STEP_SUMMARY"
-              exit 0 ;;
-            *) echo "::error::the job changes gave no readable list of variants: '$VARIANTS'"; exit 1 ;;
-          esac
+          if [ "$CHANGES" != success ]; then echo "::error::the job changes did not decide what to test ($CHANGES); see its log"; exit 1; fi
+          # Only a reason from the plan lets a variant pass untested.
+          if [ -n "$NOTE" ]; then echo "$NOTE"; exit 0; fi
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
             --jq ".jobs[] | select(.name | startswith(\"device ($VARIANT, shard \")) | \"\(.conclusion) \(.name)\"" > shards
           cat shards
           [ "$(wc -l < shards)" = "$SHARD_COUNT" ] || { echo "::error::expected $SHARD_COUNT shards of $VARIANT, found $(wc -l < shards)"; exit 1; }
           if grep -v '^success ' shards; then echo "::error::a shard of $VARIANT did not pass; see its job above"; exit 1; fi
 
-  # Main alone tests the larger fonts (quer13, hoch20, quer20), so a red run there must not go unseen: it opens an issue,
-  # or comments on the one still open, with the failed checks and the run.
+  # Nobody waits for a run on main, so a red one must not go unseen: it opens an issue, or comments on the one still open, with
+  # the failed checks and the run. The nightly run has an issue of its own.
   alert:
+    concurrency: device-alert-${{ github.event_name }}
     needs: device
-    if: ${{ failure() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ failure() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
       issues: write
     steps:
-      - env:
+      - shell: bash  # with -o pipefail
+        env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TITLE: Device tests red on main
+          TITLE: ${{ github.event_name == 'schedule' && 'Device tests red at quer20 (nightly run)' || 'Device tests red on main' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          # shellcheck disable=SC2016 # the single-quoted strings are jq programs, not shell
+          # shellcheck disable=SC2016 # a jq program, not shell
           failed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
             --jq '.jobs[] | select(.name | startswith("device (")) | select(.name | contains(", shard ") | not) | select(.conclusion == "failure") | "- `\(.name)`"')
-          body=$(printf 'Run %s on %s failed:\n\n%s\n\nmain alone runs the larger-font variants; fix or file the failures before the next merge.' "$RUN" "${GITHUB_SHA:0:8}" "${failed:-"- (no summary job failed; see the run)"}")
+          case "$GITHUB_EVENT_NAME" in
+            schedule) why='Only the nightly run tests quer20 (across at font scale 2.0) by itself; fix or file the failures.' ;;
+            *) why='main alone runs the larger-font variants; fix or file the failures before the next merge.' ;;
+          esac
+          body=$(printf 'Run %s on %s failed:\n\n%s\n\n%s' "$RUN" "${GITHUB_SHA:0:8}" "${failed:-"- (no summary job failed; see the run)"}" "$why")
           # Listed, not searched: the search index lags behind a just-opened issue.
-          issue=$(gh issue list --state open --limit 200 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          issue=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
+            | jq -r '.[] | select(.pull_request == null and .title == env.TITLE) | .number' | sed -n '1p')
           if [ -n "$issue" ]; then gh issue comment "$issue" --body "$body"; else gh issue create --title "$TITLE" --label needs-triage --body "$body"; fi

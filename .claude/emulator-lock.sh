@@ -29,7 +29,7 @@ WAIT="${QUERVIA_LOCK_WAIT:-3600}"
 PIN="${ANDROID_SERIAL:-}"
 case "$PIN" in
   ''|emulator-*) ;;
-  *) echo "emulator-lock: ANDROID_SERIAL=$PIN ist kein Emulator; Gerätetests nie auf echten Geräten" >&2; exit 2 ;;
+  *) echo "emulator-lock: ANDROID_SERIAL=$PIN is not an emulator; device tests never run on real devices" >&2; exit 2 ;;
 esac
 
 ADB="adb"
@@ -66,7 +66,7 @@ try_lock() {
     # Only a lock taken by a script names a process; one taken by hand (mkdir) is respected until it is removed.
     expr "$pid" : '[0-9][0-9]*$' >/dev/null || return 1
     kill -0 "$pid" 2>/dev/null && return 1
-    echo "emulator-lock: Halter von $1 ($holder) läuft nicht mehr, Sperre wird übernommen" >&2
+    echo "emulator-lock: the holder of $1 ($holder) no longer runs, taking the lock over" >&2
     rm -f "$1/owner"; rmdir "$1" 2>/dev/null
     mkdir "$1" 2>/dev/null || return 1
   fi
@@ -89,7 +89,7 @@ legacy_holder() {
 holders() {
   local d
   for d in "$@"; do
-    if [ -d "$d" ]; then printf '  %s: %s\n' "$d" "$(cat "$d/owner" 2>/dev/null || echo 'von Hand gesetzt')"; else printf '  %s: frei\n' "$d"; fi
+    if [ -d "$d" ]; then printf '  %s: %s\n' "$d" "$(cat "$d/owner" 2>/dev/null || echo 'taken by hand')"; else printf '  %s: free\n' "$d"; fi
   done
 }
 
@@ -97,8 +97,8 @@ CMD="$*"
 waited=0
 if [ -n "${QUERVIA_GATEWAY_LOCK:-}" ]; then
   until try_lock "$GATEWAY_LOCK"; do
-    [ "$waited" -ge "$WAIT" ] && { echo "emulator-lock: nach $WAIT s Gateway-Sperre noch belegt:" >&2; holders "$GATEWAY_LOCK" >&2; exit 75; }
-    [ $((waited % 60)) = 0 ] && { echo "emulator-lock: Tests gegen den Server laufen schon, warte …" >&2; holders "$GATEWAY_LOCK" >&2; }
+    [ "$waited" -ge "$WAIT" ] && { echo "emulator-lock: gateway lock still held after $WAIT s:" >&2; holders "$GATEWAY_LOCK" >&2; exit 75; }
+    [ $((waited % 60)) = 0 ] && { echo "emulator-lock: tests against the server already run, waiting …" >&2; holders "$GATEWAY_LOCK" >&2; }
     sleep 5; waited=$((waited + 5))
   done
 fi
@@ -107,7 +107,7 @@ SERIAL=""
 while :; do
   if [ -n "$PIN" ]; then pool="$PIN"; else pool=$(emulators); [ -n "$pool" ] || pool=emulator-5554; fi
   if [ "$pool" != emulator-5554 ] && legacy_holder; then
-    pool_note="Sperre ohne Gerätevermerk (ältere Skriptkopie oder von Hand) sperrt den ganzen Pool"
+    pool_note="a lock that names no device (older script copy or taken by hand) blocks the whole pool"
   else
     pool_note=""
     for s in $pool; do
@@ -117,15 +117,15 @@ while :; do
   [ -n "$SERIAL" ] && break
   busy="$LOCK"; for s in $pool; do [ "$s" = emulator-5554 ] || busy="$busy $(lock_path "$s")"; done
   if [ "$waited" -ge "$WAIT" ]; then
-    echo "emulator-lock: nach $WAIT s alle Emulatoren noch belegt:" >&2; holders $busy >&2
+    echo "emulator-lock: all emulators still held after $WAIT s:" >&2; holders $busy >&2
     exit 75
   fi
-  [ $((waited % 60)) = 0 ] && { echo "emulator-lock: alle Emulatoren belegt ($(echo $pool))${pool_note:+; $pool_note}, warte …" >&2; holders $busy >&2; }
+  [ $((waited % 60)) = 0 ] && { echo "emulator-lock: all emulators held ($(echo $pool))${pool_note:+; $pool_note}, waiting …" >&2; holders $busy >&2; }
   sleep 5; waited=$((waited + 5))
 done
 
 export ANDROID_SERIAL="$SERIAL"
-echo "emulator-lock: Gerät $SERIAL (Sperre $(lock_path "$SERIAL"))" >&2
+echo "emulator-lock: device $SERIAL (lock $(lock_path "$SERIAL"))" >&2
 "$@"
 exit $?
 }

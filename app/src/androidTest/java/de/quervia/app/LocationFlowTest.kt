@@ -85,7 +85,7 @@ class LocationFlowTest {
         compose.onNodeWithTag("destinationField").performTextInput("Bonn Hauptbahnhof")
         compose.onNodeWithTag("destinationField").performImeAction()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Bahnhof · Zentrum, Bonn").performClick()
+        compose.tapHit(compose.onNodeWithText("Bahnhof · Zentrum, Bonn"))
     }
 
     private fun waitForMap() = compose.waitUntil(15_000) {
@@ -122,7 +122,7 @@ class LocationFlowTest {
             compose.onNodeWithTag("startField").performTextInput("Am Hof 1")
             compose.onNodeWithTag("startFieldSearch").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("Adresse · Altstadt-Nord, Köln").performClick()
+            compose.tapHit(compose.onNodeWithText("Adresse · Altstadt-Nord, Köln"))
             compose.waitUntil(5_000) { routes.size == 2 }
             assertEquals(amHof.point to bonnStation.point, routes.last())
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Am Hof 1")
@@ -142,7 +142,7 @@ class LocationFlowTest {
             compose.onNodeWithTag("destinationField").performTextInput("Bonn Hauptbahnhof")
             compose.onNodeWithTag("destinationField").performImeAction()
             compose.waitUntil(20_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodesWithTag("searchResult")[0].performClick()
+            compose.tapHit()
             compose.waitUntil(60_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Mein Standort · Radius 20\u00A0m")
             compose.onNodeWithTag("routeDistance").assertTextContains(" km", substring = true)

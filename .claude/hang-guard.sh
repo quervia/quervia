@@ -17,7 +17,7 @@
 set -uo pipefail
 
 [ $# -ge 1 ] || { echo "usage: $0 COMMAND..." >&2; exit 2; }
-[ -n "${ANDROID_SERIAL:-}" ] || { echo "hang-guard: ANDROID_SERIAL fehlt (nur unter .claude/emulator-lock.sh)" >&2; exit 2; }
+[ -n "${ANDROID_SERIAL:-}" ] || { echo "hang-guard: ANDROID_SERIAL is not set (only under .claude/emulator-lock.sh)" >&2; exit 2; }
 
 ADB="adb"
 if ! command -v adb >/dev/null 2>&1; then
@@ -28,7 +28,7 @@ if ! command -v adb >/dev/null 2>&1; then
   ADB="$sdk/platform-tools/adb"
 fi
 # Without adb the run would go on with no protection at all.
-[ -x "$ADB" ] || command -v "$ADB" >/dev/null 2>&1 || { echo "hang-guard: adb nicht gefunden ($ADB)" >&2; exit 2; }
+[ -x "$ADB" ] || command -v "$ADB" >/dev/null 2>&1 || { echo "hang-guard: adb not found ($ADB)" >&2; exit 2; }
 dev() { "$ADB" -s "$ANDROID_SERIAL" "$@"; }
 
 limit="${VERIFY_TEST_HANG:-210}"
@@ -86,10 +86,10 @@ hung() { [ -n "${VERIFY_HUNG_FILE:-}" ] && echo "$1" >> "$VERIFY_HUNG_FILE"; ret
 # system ended the process before the limit. That counts like a hang. Any other loss of the process (a crash) stays an
 # ordinary failure.
 lost() {
-  echo "hang-guard: $(as_filter "$1") endete ohne Ergebnis (Prozess weg)" >&2
+  echo "hang-guard: $(as_filter "$1") ended without a result (process gone)" >&2
   grep -E 'ActivityManager|AndroidRuntime' "$window" | tail -n 15 >&2
   if not_responding; then
-    echo "hang-guard: $(as_filter "$1") war blockiert (ANR), zählt als Hänger" >&2
+    echo "hang-guard: $(as_filter "$1") was blocked (ANR), counts as a hang" >&2
     hung "$(as_filter "$1")"
   fi
 }
@@ -108,7 +108,7 @@ while kill -0 "$command" 2>/dev/null; do
   fi
   [ -z "$test" ] || [ "$test" = "$ended" ] && continue
   if [ $(( $(date +%s) - since )) -ge "$limit" ]; then
-    echo "hang-guard: $(as_filter "$test") läuft seit $limit s ohne Ende, App-Prozess wird beendet" >&2
+    echo "hang-guard: $(as_filter "$test") has been running for $limit s without an end, ending the app process" >&2
     dev shell am force-stop "$app" >/dev/null 2>&1
     hung "$(as_filter "$test")"
     ended=$test
@@ -120,4 +120,6 @@ command=""
 # The last test of the run may have lost its process too.
 sleep 2
 check_lost
+# How many tests the run was to have, for verify.sh: the orchestrator lists them all in one run before it starts each in its own.
+echo "hang-guard: $(sed -n 's/.*TestRunner.*: run started: \([0-9]*\) tests.*/\1/p' "$events" | sort -n | tail -n 1) tests announced" >&2
 exit $rc

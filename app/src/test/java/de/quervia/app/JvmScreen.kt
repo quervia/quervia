@@ -34,7 +34,7 @@ import org.robolectric.TestLifecycleApplication
  * dp, or from the last size with "+land" alone, Robolectric rounds the pixels down, a few more with each turn.
  */
 internal const val PHONE_UPRIGHT = "port-420dpi-1080x2400"
-private const val PHONE_ACROSS = "land-420dpi-2400x1080"
+internal const val PHONE_ACROSS = "land-420dpi-2400x1080"
 
 private fun turnDisplay(across: Boolean) = RuntimeEnvironment.setQualifiers("+" + if (across) PHONE_ACROSS else PHONE_UPRIGHT)
 

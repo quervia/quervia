@@ -109,4 +109,4 @@ Not available, so do not invent: user numbers, ratings, user quotes, press, awar
 
 ## Accessibility & Inclusion
 
-The device check `barrierefreiheit` records what holds today: every tappable element has a readable label, selection and expanded states are announced, the result panel works without a drag gesture, and at double system font size every step stays reachable. Light and dark are equal. New interfaces keep to this.
+The device check `accessibility` records what holds today: every tappable element has a readable label, selection and expanded states are announced, the result panel works without a drag gesture, and at double system font size every step stays reachable. Light and dark are equal. New interfaces keep to this.

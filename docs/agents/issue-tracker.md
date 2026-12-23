@@ -27,10 +27,10 @@ The maintainers follow the work on https://github.com/orgs/quervia/projects/1 (T
 | Moment | Command | Column |
 |---|---|---|
 | Issue created | nothing, the board adds it | Todo |
-| Work starts, or resumes after a human answered | `.claude/board.sh set <n> arbeit` | In Progress |
-| Waits on a human (decision, content, account step, hands-on work) | `.claude/board.sh set <n> mensch` | Needs human |
+| Work starts, or resumes after a human answered | `.claude/board.sh set <n> doing` | In Progress |
+| Waits on a human (decision, content, account step, hands-on work) | `.claude/board.sh set <n> human` | Needs human |
 | PR open, waits for a human to review or accept it | `.claude/board.sh set <n> review` | Review |
-| Put back without work | `.claude/board.sh set <n> offen` | Todo |
+| Put back without work | `.claude/board.sh set <n> todo` | Todo |
 | Work finished | close the issue; the board moves it | Done |
 
 Never move an item to Done yourself: the board's workflow then closes the issue without a comment. `board.sh sync` adds missing open issues and moves closed ones (run it when triaging); `board.sh show` lists the board.

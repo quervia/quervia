@@ -18,9 +18,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import de.quervia.app.data.BicycleRoute
+import java.lang.reflect.Method
 import org.junit.runner.Description
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.TestLifecycleApplication
 
 /** The screen of the emulator CI runs the device tests on. */
 internal const val PHONE_UPRIGHT = "w411dp-h914dp-port-420dpi"
@@ -29,7 +31,11 @@ internal const val PHONE_UPRIGHT = "w411dp-h914dp-port-420dpi"
  * The app for JVM tests of whole screens: an empty box says "Karte bereit" in the place of every map, location and
  * notifications are granted, and the status and navigation bars take the room they take on the emulator.
  */
-internal class JvmApplication : QuerviaApplication() {
+internal class JvmApplication :
+    QuerviaApplication(),
+    TestLifecycleApplication {
+    private val barsBefore = SystemBars.behaviors()
+
     override fun startMaps() = Unit
 
     override fun keepMapAlong(route: BicycleRoute) = Unit
@@ -42,17 +48,33 @@ internal class JvmApplication : QuerviaApplication() {
             Manifest.permission.ACCESS_COARSE_LOCATION,
             Manifest.permission.POST_NOTIFICATIONS
         )
-        showSystemBars()
+        SystemBars.show("STANDARD_STATUS_BAR", "GESTURAL_NAVIGATION")
     }
 
-    /** Robolectric has the bars but does not show them unless told, by a class it keeps to itself. */
-    private fun showSystemBars() {
-        val systemUi = Class.forName("org.robolectric.shadows.SystemUi")
-        fun behavior(name: String) = systemUi.getDeclaredField(name).apply { isAccessible = true }.get(null)
-        val shown = systemUi.getDeclaredMethod("systemUiForDefaultDisplay").apply { isAccessible = true }.invoke(null)
-        systemUi.declaredMethods.single { it.name == "setBehavior" }.apply { isAccessible = true }
-            .invoke(shown, behavior("STANDARD_STATUS_BAR"), behavior("GESTURAL_NAVIGATION"))
+    override fun beforeTest(method: Method?) = Unit
+
+    override fun prepareTest(test: Any?) = Unit
+
+    // Robolectric resets the display between tests but not its bars, which would take height from every later test class.
+    override fun afterTest(method: Method?) = SystemBars.set(barsBefore)
+}
+
+/** Robolectric's status and navigation bar, which it does not show unless told, by a class it keeps to itself. */
+private object SystemBars {
+    private val type = Class.forName("org.robolectric.shadows.SystemUi")
+    private val ofDisplay = type.getDeclaredMethod("systemUiForDefaultDisplay").apply { isAccessible = true }
+
+    private fun call(name: String, vararg arguments: Any): Any? =
+        type.declaredMethods.single { it.name == name }.apply { isAccessible = true }.invoke(ofDisplay.invoke(null), *arguments)
+
+    /** How the two bars stand now. */
+    fun behaviors() = listOf("getStatusBarBehavior", "getNavigationBarBehavior").map { checkNotNull(call(it)) }
+
+    fun set(behaviors: List<Any>) {
+        call("setBehavior", *behaviors.toTypedArray())
     }
+
+    fun show(vararg names: String) = set(names.map { type.getDeclaredField(it).apply { isAccessible = true }.get(null) })
 }
 
 internal fun emptyComposeRule(): ComposeTestRule = createEmptyComposeRule()

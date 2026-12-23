@@ -1,5 +1,6 @@
 package de.quervia.app.planner
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -9,6 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -127,7 +130,18 @@ private fun DateAndTime(today: LocalDate, date: LocalDate, choose: (LocalDate) -
     }
     TextButton(onClick = pick, modifier = Modifier.testTag("pickDate")) { Text("${dayLabel(date, year = true)} · anderes Datum wählen") }
     Text("Uhrzeit (Berliner Zeit)", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
-    TimeInput(time, Modifier.testTag("timeInput"))
+    // Material requests focus for the selected field on composition and again when switching fields.
+    // Cancel only the initial request, leaving taps, keyboard traversal and the move to minutes intact.
+    val focus = remember {
+        var initial = true
+        Modifier.focusProperties {
+            onEnter = {
+                if (initial && requestedFocusDirection == FocusDirection.Enter) cancelFocusChange()
+                initial = false
+            }
+        }.focusGroup()
+    }
+    TimeInput(time, focus.testTag("timeInput"))
     Text(
         "Wähle eine Zeit innerhalb des Fahrplans.",
         style = Quervia.type.label.inControl(),

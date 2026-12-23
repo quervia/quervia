@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -1658,6 +1659,50 @@ class TransitFlowTest {
         }
     }
 
+    @Test fun plannedTimeLeavesTheDialogReachableUntilTheTimeIsTapped() {
+        answer(listOf(viaHbf, direct), arriving = listOf(early))
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            chooseEndpointsAndSwitchToTransit()
+            compose.transitTimeInView().performClick()
+            compose.chooseInTimeDialog("timeDepart")
+            assertTimeChoicesReachable()
+            compose.chooseInTimeDialog("timeArrive")
+            compose.chooseInTimeDialog("dayTomorrow")
+            compose.confirmTime()
+            awaitTime("Ankunft bis Do 19.11. 07:55")
+
+            compose.transitTimeInView().performClick()
+            compose.onNodeWithTag("timeArrive").assertIsSelected()
+            assertTimeChoicesReachable()
+            val fields = compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(hasTestTag("timeInput")))
+            val hour = fields[0].performScrollTo().assertIsDisplayed()
+            compose.tapWhereItStands(hour, "hour") {
+                fields.fetchSemanticsNodes().any { it.config[SemanticsProperties.Focused] }
+            }
+        } finally {
+            scenario.close()
+        }
+    }
+
+    // A touch sent to the dialog's root can reach a button even behind the keyboard.
+    private fun assertTimeChoicesReachable() {
+        compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(hasTestTag("timeInput"))).assertAll(!isFocused())
+        for (tag in listOf("timeNow", "timeDepart", "timeArrive", "dayTomorrow", "confirmTime")) {
+            val choice = compose.onNodeWithTag(tag)
+            if (tag != "confirmTime") choice.performScrollTo()
+            val node = choice.assertIsDisplayed().fetchSemanticsNode()
+            val view = (node.root as ViewRootForTest).view
+            compose.runOnIdle {
+                val frame = android.graphics.Rect().also(view::getWindowVisibleDisplayFrame)
+                val origin = IntArray(2).also(view::getLocationOnScreen)
+                val bounds = node.boundsInRoot.translate(origin[0].toFloat(), origin[1].toFloat())
+                assertTrue("$tag at $bounds outside $frame", bounds.top >= frame.top && bounds.bottom <= frame.bottom)
+                assertEquals(false, ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()))
+            }
+        }
+    }
+
     @Test fun plannedLatestArrivalAndDepartureReachTheServiceAndTheResults() {
         answer(listOf(viaHbf, direct), arriving = listOf(early))
         val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -1713,7 +1758,7 @@ class TransitFlowTest {
             compose.chooseInTimeDialog("timeArrive")
             compose.chooseInTimeDialog("dayTomorrow")
             val hour = compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(hasTestTag("timeInput")))[0]
-            hour.performTextReplacement("09")
+            hour.performScrollTo().assertIsDisplayed().performClick().performTextReplacement("09")
 
             scenario.recreate()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("timeDialog").fetchSemanticsNodes().isNotEmpty() }

@@ -2413,7 +2413,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             val map = compose.loadedMap(scenario)
             compose.waitForStillCamera(scenario, map)
             compose.waitForIdle()
-            // The card is placed only once the main map has come to rest on the trip, which can be after the wait above.
+            // The card needs a free corner of the map, often there only once the trip is framed, which can be after the wait above.
             val shown = runCatching {
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
             }.isSuccess

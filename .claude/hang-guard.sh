@@ -13,8 +13,8 @@
 # A test's own cleanup dies with its process, so before ending it the guard puts back the font scale and auto-rotation it
 # found at its start, those of the variant (device-variant.sh); the next test would inherit what the ended one had set.
 #
-# VERIFY_DIAGNOSTICS=DIR  the guard saves there the screen, the windows, the input focus and the event log of a test it ends,
-#                         while the test still hangs, in files that begin with Class.method.
+# VERIFY_DIAGNOSTICS=DIR  the guard saves there the screen, the windows, the input focus, the event log and the stacks of all
+#                         threads of a test it ends, while the test still hangs, in files that begin with Class.method.
 # VERIFY_HUNG_FILE=PATH   the guard appends each test it ended there, one per line as Class#method (for verify.sh).
 # Only time between a test's start and end counts: a hang before "started" (process start, @BeforeClass) is left to
 # the outer limits (VERIFY_VARIANT_LIMIT, the CI job).
@@ -75,11 +75,13 @@ own_run() {
     on { run = run $0 "\n" }
     END { printf "%s", run }' > "$window"
 }
+# The test's own process, from the runner's "started" line in $window.
+own_pid() { sed -n '1s/^.\/TestRunner( *\([0-9]*\)).*/\1/p' "$window"; }
 # Whether the system reported the test's own process as not responding: "ANR in <app>" (alone or with its activity, not
 # another package that only starts the same) and on the next line the PID from the runner's own "started" line.
 not_responding() {
   local pid
-  pid=$(sed -n '1s/^.\/TestRunner( *\([0-9]*\)).*/\1/p' "$window")
+  pid=$(own_pid)
   [ -n "$pid" ] && APP="): ANR in $app" PID="): PID: $pid" awk '
     function ends(line, tail) { return length(line) >= length(tail) && substr(line, length(line) - length(tail) + 1) == tail }
     anr && ends($0, ENVIRON["PID"]) { found = 1 }
@@ -105,17 +107,22 @@ lost() {
   fi
 }
 # save_state TEST: at most 20 s, as a hung graphics driver may hold up any of the commands. A subshell, so that its jobs
-# are these four alone.
+# are these five alone. The stacks (native and Java frames, so also the driver call a render thread waits in) need root: su,
+# which the emulator's google_apis image has. Not "adb root", which restarts adbd and so cuts the test run off. Their limit
+# runs on the device, as killing adb here would leave debuggerd attached to the app.
 save_state() (
   [ -n "${VERIFY_DIAGNOSTICS:-}" ] || exit 0
   filter=$(as_filter "$1"); class=${filter%#*}
   name="$VERIFY_DIAGNOSTICS/${class##*.}.${filter#*#}"
   mkdir -p "$VERIFY_DIAGNOSTICS"
+  own_run "$1"   # own_pid reads it
   adb=("$ADB" -s "$ANDROID_SERIAL")   # not dev: the kill below has to reach adb itself
   "${adb[@]}" exec-out screencap -p > "$name.screen-at-hang.png" 2>/dev/null &
   "${adb[@]}" shell dumpsys window > "$name.window-at-hang.txt" 2>&1 &
   "${adb[@]}" shell dumpsys input > "$name.input-at-hang.txt" 2>&1 &
   "${adb[@]}" logcat -d -b events -v threadtime -t 3000 > "$name.events-at-hang.txt" 2>&1 &
+  "${adb[@]}" shell "su 0 timeout -k 2 10 debuggerd -b $(own_pid) || echo 'stacks incomplete: exit code '\$?" \
+    > "$name.stacks-at-hang.txt" 2>&1 &
   for _ in $(seq 20); do
     [ -n "$(jobs -pr)" ] || exit 0
     sleep 1

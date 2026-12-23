@@ -52,6 +52,7 @@ case "$*" in
   *"settings put system "*) [ ! -e "$DEVICE/reset_blocked" ] || exit 1; set -- "${@: -2}"; echo "$2" > "$DEVICE/$1" ;;
   *"dumpsys window"*) echo "  mGlobalConfiguration={$(cat "$DEVICE/font_scale") ?mcc0mnc [de_DE] ldltr" ;;
   *"dumpsys input"*) echo "FocusedWindows: some window" ;;
+  *"su 0 timeout -k 2 10 debuggerd -b 31444 "*) [ ! -e "$DEVICE/stacks_hang" ] || exec "$REAL_SLEEP" 60; cat "$DEVICE/font_scale"; echo "a stack" ;;
   *"screencap -p"*) [ ! -e "$DEVICE/screen_hangs" ] || exec "$REAL_SLEEP" 60; echo "a picture" ;;
   *"am force-stop "*) grep -H . "$DEVICE"/*_* > "$DEVICE/ended" ;;
 esac
@@ -224,12 +225,17 @@ class HangGuardTest(unittest.TestCase):
         name = f"TransitGuidanceFlowTest.{METHOD}"
         self.assertEqual(
             set(saved),
-            {f"{name}.{file}" for file in ("screen-at-hang.png", "window-at-hang.txt", "input-at-hang.txt", "events-at-hang.txt")},
+            {
+                f"{name}.{file}"
+                for file in ("screen-at-hang.png", "window-at-hang.txt", "input-at-hang.txt", "events-at-hang.txt", "stacks-at-hang.txt")
+            },
         )
         self.assertEqual(saved[f"{name}.screen-at-hang.png"], "a picture\n")
         self.assertIn("input_focus", saved[f"{name}.events-at-hang.txt"])
         # Taken while the test still hung: with its font, not yet the variant's.
         self.assertIn("mGlobalConfiguration={2.0", saved[f"{name}.window-at-hang.txt"])
+        # Of the test's own process (31444 in the log), also with the test's font.
+        self.assertEqual(saved[f"{name}.stacks-at-hang.txt"], "2.0\na stack\n")
 
     def test_a_crash_or_failure_during_diagnostics_is_never_retried_as_a_hang(self) -> None:
         for event in (
@@ -285,13 +291,23 @@ class HangGuardTest(unittest.TestCase):
         self.assertEqual(hung, "")
         self.assertNotEqual((folder / "exit-code").read_text(), "0")
 
-    def test_a_screenshot_that_hangs_too_does_not_hold_up_the_end(self) -> None:
-        folder = temporary.folder(self)
-        script = HANGING_COMMAND.replace("until", 'touch "$DEVICE/screen_hangs"\nuntil', 1)
-        stderr, hung = guard(hanging(), [], folder, script, VERIFY_TEST_HANG="1", VERIFY_DIAGNOSTICS=str(folder / "diagnostics"))
-        self.assertIn("incomplete", stderr)
-        self.assertEqual(hung, f"de.quervia.app.TransitGuidanceFlowTest#{METHOD}\n")
-        self.assertIn("FocusedWindows", (folder / "diagnostics" / f"TransitGuidanceFlowTest.{METHOD}.input-at-hang.txt").read_text())
+    def test_a_screenshot_or_stack_dump_that_hangs_too_does_not_hold_up_the_end(self) -> None:
+        def stuck_run(stuck: str) -> tuple[Path, str, str]:
+            folder = temporary.folder(self)
+            script = HANGING_COMMAND.replace("until", f'touch "$DEVICE/{stuck}"\nuntil', 1)
+            return folder, *guard(hanging(), [], folder, script, VERIFY_TEST_HANG="1", VERIFY_DIAGNOSTICS=str(folder / "diagnostics"))
+
+        stucks = ("screen_hangs", "stacks_hang")
+        with ThreadPoolExecutor() as pool:
+            results = pool.map(stuck_run, stucks)
+            for stuck, (folder, stderr, hung) in zip(stucks, results):
+                with self.subTest(stuck):
+                    self.assertIn("incomplete", stderr)
+                    self.assertEqual(hung, f"de.quervia.app.TransitGuidanceFlowTest#{METHOD}\n")
+                    # The settings are back all the same before the process ends.
+                    self.assertIn("font_scale:1.3", (folder / "device" / "ended").read_text())
+                    saved = folder / "diagnostics" / f"TransitGuidanceFlowTest.{METHOD}.input-at-hang.txt"
+                    self.assertIn("FocusedWindows", saved.read_text())
 
 
 if __name__ == "__main__":

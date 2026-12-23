@@ -75,7 +75,7 @@ The native UI checks set two points through real MapLibre touch events or pick a
 
 On a branch, `gh workflow run android-device.yml --ref <branch>` runs `quer13` and `hoch20`. These variants leave out the 29 tests that set their own font and orientation. CI runs each of those tests only in the `hoch` or `quer` variant named by its `@OnlyIn` annotation. Without a pull request, add `-f variants=hoch,quer` to run both required variants or `-f variants=all` for all five. The event rules are in `.github/ci/device-plan.sh`.
 
-Each shard keeps its JUnit results for 7 days as `device-results-<variant>-<shard>`. Later attempts append `-attempt-<number>`. The coverage check uses the highest attempt for each shard. A failed shard or one with a hang warning also keeps `device-diagnostics-<variant>-<shard>` with logcat, screen, windows and input focus for up to five failed tests. Download these with `gh run download <run> -p "device-diagnostics-*"`. Locally `verify.sh` leaves the same in `.claude/verify-out/device-<variant>-diagnostics`.
+Each shard keeps its JUnit results for 7 days as `device-results-<variant>-<shard>`. Later attempts append `-attempt-<number>`. The coverage check uses the highest attempt for each shard. A failed shard or one with a hang warning also keeps `device-diagnostics-<variant>-<shard>` with logcat, screen, windows and input focus for up to five failed tests, and the stacks of all threads of a test the hang guard ended. Download these with `gh run download <run> -p "device-diagnostics-*"`. Locally `verify.sh` leaves the same in `.claude/verify-out/device-<variant>-diagnostics`.
 
 ## Data flow and scope
 

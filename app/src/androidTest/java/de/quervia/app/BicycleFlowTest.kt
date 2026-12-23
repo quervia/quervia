@@ -252,7 +252,7 @@ internal fun ComposeTestRule.assertControlWholeOrAbsent(scenario: ActivityScenar
     assertEquals("$tag $control reicht in die Ausblendung über ${area.bottom - fade} und ist dabei zu sehen", 0, inked)
 }
 
-// Shared by the map flows (fahrrad, oepnv, position): how start and destination are really drawn.
+// Shared by the map flows (bicycle, transit, position): how start and destination are really drawn.
 /** A start or destination as the map really draws it: its kind, its place and the colour in its middle. */
 internal data class DrawnEndpoint(val kind: String?, val point: MapPoint, val middle: Int, val where: String = "")
 
@@ -664,7 +664,7 @@ internal fun ComposeTestRule.assertEndpointsLikeTheFields(
  */
 internal fun touchModeAgain() = InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
 
-// Shared by the map flows (fahrrad, oepnv, oepnv-begleiten, navigation): what the base map draws beside the route.
+// Shared by the map flows (bicycle, transit, transit-guidance, navigation): what the base map draws beside the route.
 
 /** A feature of the base map for [baseMapStyle]: its geometry and properties as GeoJSON. */
 internal fun baseFeature(geometry: org.json.JSONObject, vararg properties: Pair<String, Any>): org.json.JSONObject =

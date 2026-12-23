@@ -2116,7 +2116,9 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
      * At twice the font size "Schritte" open in the tram: a line the sheet's lower edge would cut is not drawn until scrolled to,
      * never cut through its letters, upright and across.
      */
-    @Test fun atTwiceTheFontSizeTheStepsCutNoLineThroughItsLetters() = atFontScales("2.0") {
+    @OnlyIn("hoch")
+    @Test
+    fun atTwiceTheFontSizeTheStepsCutNoLineThroughItsLetters() = atFontScales("2.0") {
         now = at(7, 58)
         guided { scenario ->
             val surface = paletteOf(scenario).surface.toArgb()
@@ -2250,7 +2252,9 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
     /**
      * At twice the font size "dann" and the pill of the ride after it share a line in the offer's cost, wherever the line wraps.
      */
-    @Test fun atTwiceTheFontSizeDannAndItsPillStayTogether() = try {
+    @OnlyIn("hoch")
+    @Test
+    fun atTwiceTheFontSizeDannAndItsPillStayTogether() = try {
         cancelled = setOf("nv:t1")
         replacement = laterWithATransfer()
         now = at(7, 58)

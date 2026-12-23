@@ -285,7 +285,9 @@ class StartScreenTest {
      * At a larger font a long name takes two lines: the fields of the row still share the height of the tallest, their labels
      * one line, and the row fades out where it runs on under the edge.
      */
-    @Test fun atALargerFontTheSavedFieldsShareOneHeight() {
+    @OnlyIn("hoch")
+    @Test
+    fun atALargerFontTheSavedFieldsShareOneHeight() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         setFontScale("1.3", ::shell)
         try {

@@ -37,7 +37,13 @@ internal class TimeDialogLayoutTest {
         val confirm = compose.onNodeWithTag("confirmTime")
         val before = confirm.fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag("timeDepart").performScrollTo().performClick()
-        if (together) assertEquals(before, confirm.fetchSemanticsNode().boundsInRoot)
+        val more = compose.onNodeWithTag("moreTimeChoices")
+        if (together) {
+            assertEquals(before, confirm.fetchSemanticsNode().boundsInRoot)
+            more.assertDoesNotExist()
+        } else {
+            more.assertIsDisplayed()
+        }
         for (tag in listOf("timeNow", "timeDepart", "timeArrive", "dayToday", "dayTomorrow", "pickDate", "timeInput", "confirmTime")) {
             val target = compose.onNodeWithTag(tag)
             if (!together && tag != "confirmTime") target.performScrollTo()

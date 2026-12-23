@@ -34,6 +34,7 @@ import de.quervia.app.transit.TransitTime
 import de.quervia.app.transit.dayLabel
 import de.quervia.app.transit.kind
 import de.quervia.app.transit.planned
+import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
 import de.quervia.app.ui.moreBelow
@@ -99,8 +100,7 @@ internal fun TimeDialog(current: TransitTime, now: ZonedDateTime, onDismiss: () 
         properties = DialogProperties(usePlatformDefaultWidth = !wide),
         title = { Text("Reisezeit für ÖPNV") },
         text = {
-            val scroll = rememberScrollState()
-            Column(Modifier.moreBelow(scroll, AlertDialogDefaults.containerColor).verticalScroll(scroll).testTag("timeDialog")) {
+            TimeDialogContent {
                 TimeLayout(wide, if (kind == TimeKind.NOW) null else time) {
                     TimeChoices(kind, spacious = wide && kind == TimeKind.NOW) {
                         kind = it
@@ -125,6 +125,26 @@ internal fun TimeDialog(current: TransitTime, now: ZonedDateTime, onDismiss: () 
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
     )
     if (pickDate) PickDateDialog(date, choose, close = { pickDate = false })
+}
+
+@Composable
+private fun TimeDialogContent(content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Box {
+        Column(
+            Modifier.moreBelow(scroll, AlertDialogDefaults.containerColor).verticalScroll(scroll).testTag("timeDialog"),
+            content = content
+        )
+        // The fade alone disappears when the viewport ends in the gap between controls.
+        if (scroll.canScrollForward) {
+            Icon(
+                Glyphs.ChevronDown,
+                contentDescription = null,
+                tint = Quervia.colors.muted,
+                modifier = Modifier.align(Alignment.BottomCenter).offset(y = 16.dp).size(20.dp).testTag("moreTimeChoices")
+            )
+        }
+    }
 }
 
 /** The three mode rows and both date controls set the minimum height even when only the modes are shown. */

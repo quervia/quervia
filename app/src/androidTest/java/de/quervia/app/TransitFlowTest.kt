@@ -35,7 +35,6 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
 import de.quervia.app.transit.cssHex
-import de.quervia.app.ui.MORE_BELOW
 import de.quervia.app.ui.Palette
 import java.time.Instant
 import java.time.LocalDateTime
@@ -294,7 +293,7 @@ class TransitFlowTest {
             assertTrue(
                 "Radabschnitt in Tinte",
                 sameColour(
-                    middlePixel(inView(compose.onAllNodesWithTag("streetRail", useUnmergedTree = true)[0])),
+                    middlePixel(compose.inView(compose.onAllNodesWithTag("streetRail", useUnmergedTree = true)[0])),
                     paletteOf(scenario).text.toArgb()
                 )
             )
@@ -1569,37 +1568,14 @@ class TransitFlowTest {
         useUnmergedTree = true
     )
 
-    private fun cornerPixel(node: SemanticsNodeInteraction): Int = inView(node).captureToImage().asAndroidBitmap().getPixel(3, 3)
+    private fun cornerPixel(node: SemanticsNodeInteraction): Int = compose.inView(node).captureToImage().asAndroidBitmap().getPixel(3, 3)
 
     /**
      * Scrolled to the top of its list, as far as the list goes: with large type only a row or two of the course stand whole
      * between the trip's head and "Begleiten", and below the last whole row the list shows only the surface.
      */
     private fun atTopOfItsList(node: SemanticsNodeInteraction): SemanticsNodeInteraction =
-        scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.top - scroller.boundsInRoot.top }
-
-    private fun inView(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
-        // Scrolled only until its lower edge shows, the node lies under the fade that says more is below: scroll it clear.
-        val fade = MORE_BELOW.value * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
-        return scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade) }
-    }
-
-    /**
-     * Scrolls [node] into view in the list that holds it, then on by [distance] from that list where it is positive; a node in
-     * no list stays as it is.
-     */
-    private fun scrolledBy(node: SemanticsNodeInteraction, distance: (SemanticsNode) -> Float): SemanticsNodeInteraction {
-        var parent = node.fetchSemanticsNode().parent
-        while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
-        val scroller = parent ?: return node
-        node.performScrollTo()
-        val by = distance(scroller)
-        if (by > 0) {
-            compose.runOnUiThread { scroller.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action?.invoke(0f, by) }
-            compose.waitForIdle()
-        }
-        return node
-    }
+        compose.scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.top - scroller.boundsInRoot.top }
 
     /** Waits until the map draws [rings] stops where rides are boarded or left and [transfers] transfer capsules or rings. */
     private fun ComposeTestRule.assertTransferAndStopsDrawn(scenario: ActivityScenario<MainActivity>, rings: Int, transfers: Int) {
@@ -1646,7 +1622,7 @@ class TransitFlowTest {
     private fun assertBadge(line: String, background: Int, content: Int, edged: Boolean, palette: Palette) {
         val badge = compose.onAllNodes(hasTestTag("lineBadge") and hasAnyDescendant(hasText(line)), useUnmergedTree = true)[0]
         // Scrolled into view first: across the column is low, and a badge below its edge has no picture.
-        val image = inView(badge).captureToImage().asAndroidBitmap()
+        val image = compose.inView(badge).captureToImage().asAndroidBitmap()
         val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
         val inside = (3 * density).toInt()
         val fill = image.getPixel(inside, image.height / 2)

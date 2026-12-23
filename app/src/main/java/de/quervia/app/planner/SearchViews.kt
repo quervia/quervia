@@ -219,7 +219,8 @@ private fun SavedLists(
             }
         }
         HorizontalDivider(Modifier.padding(top = 12.dp), color = colors.line)
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The weight breaks the row only where the note's longest word no longer fits beside the button.
+        FlowRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Nur auf diesem Gerät gespeichert.",
                 style = Quervia.type.label,

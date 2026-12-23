@@ -20,6 +20,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
@@ -68,6 +70,7 @@ import de.quervia.app.map.ROUTE_LINE
 import de.quervia.app.map.TURN_MARK_DP
 import de.quervia.app.planner.RouteLook
 import de.quervia.app.transit.PlanningZone
+import de.quervia.app.ui.MORE_BELOW
 import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.LocalDateTime
@@ -124,6 +127,7 @@ class NavigationFlowTest {
     private val said = java.util.Collections.synchronizedList(mutableListOf<Pair<Announcement, Boolean>>())
 
     @Before fun setUp() {
+        application.clearSavedDestinations()
         // The location foreground service and its notification need the grants a user gives on "Begleiten".
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         automation.grantRuntimePermission(application.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -227,24 +231,7 @@ class NavigationFlowTest {
     }
 
     @Test fun byCarTheFieldShowsItsDurationAndGuidanceNamesTheSigns() {
-        val drive = BicycleRoute(
-            listOf(start.point, corner, jog, end.point),
-            800.0,
-            7_500.0,
-            listOf(
-                RouteStep(Turn.DEPART, null, start.point, 500.0, ref = "A 59"),
-                RouteStep(
-                    Turn.KEEP_RIGHT,
-                    null,
-                    corner,
-                    60.0,
-                    towards = "Köln, Frankfurt am Main, Siegburg",
-                    towardsRef = "A 3",
-                    junction = "Kreuz Bonn/Siegburg"
-                ),
-                b55Exit(jog)
-            )
-        )
+        val drive = motorwayDrive(start.point, corner, jog, end.point)
         val cars = java.util.concurrent.atomic.AtomicInteger()
         val bicycles = application.testService!!
         application.testService = object : PlanningService by bicycles {
@@ -283,7 +270,7 @@ class NavigationFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
-            compose.assertMotorwayLines()
+            compose.assertMotorwayLines(scenario.lowColumn())
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch 1\u00A0Std. 48\u00A0Min.", substring = true)
             compose.waitUntil(5_000) { said.isNotEmpty() }
             assertEquals(
@@ -1213,6 +1200,29 @@ private fun ComposeTestRule.assertStartStays(scenario: ActivityScenario<MainActi
 /** Scrolls to the node only where its column [scrolls] it out of view; elsewhere it has to stand in view as it is. */
 internal fun SemanticsNodeInteraction.scrolledToWhere(scrolls: Boolean): SemanticsNodeInteraction = if (scrolls) performScrollTo() else this
 
+/** Scrolls [node] into view and clear of the fade that says more is below: performScrollTo alone ends under it. */
+internal fun ComposeTestRule.inView(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
+    val fade = with(density) { MORE_BELOW.toPx() }
+    return scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade) }
+}
+
+/**
+ * Scrolls [node] into view in the list that holds it, then on by [distance] from that list where it is positive; a node in
+ * no list stays as it is.
+ */
+internal fun ComposeTestRule.scrolledBy(node: SemanticsNodeInteraction, distance: (SemanticsNode) -> Float): SemanticsNodeInteraction {
+    var parent = node.fetchSemanticsNode().parent
+    while (parent != null && SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
+    val scroller = parent ?: return node
+    node.performScrollTo()
+    val by = distance(scroller)
+    if (by > 0) {
+        runOnUiThread { scroller.config[SemanticsActions.ScrollBy].action?.invoke(0f, by) }
+        waitForIdle()
+    }
+    return node
+}
+
 /**
  * The emulator's lock screen for a test: locks it with a PIN, reads what System UI shows on it, and takes the PIN away
  * again. Every step waits for the device's own state instead of a fixed time: on a slow emulator the screen takes seconds
@@ -1336,12 +1346,31 @@ private fun b55Exit(at: MapPoint) = RouteStep(
 private const val JETZT_A3_DANN_B55 = "Jetzt rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg, " +
     "dann rechts halten auf die B 55 Richtung Bergisch Gladbach - Refrath, Ausfahrt Bergisch Gladbach-Refrath."
 
+private fun motorwayDrive(start: MapPoint, corner: MapPoint, jog: MapPoint, end: MapPoint) = BicycleRoute(
+    listOf(start, corner, jog, end),
+    800.0,
+    7_500.0,
+    listOf(
+        RouteStep(Turn.DEPART, null, start, 500.0, ref = "A 59"),
+        RouteStep(
+            Turn.KEEP_RIGHT,
+            null,
+            corner,
+            60.0,
+            towards = "Köln, Frankfurt am Main, Siegburg",
+            towardsRef = "A 3",
+            junction = "Kreuz Bonn/Siegburg"
+        ),
+        b55Exit(jog)
+    )
+)
+
 /**
  * On the A 3 before [b55Exit]: the manoeuvre with the first place and the junction whole on a row below; the row after it
  * without the junction. At the normal text size the head is two lines and the row after it at most two; larger text wraps them
  * further, so there they only have to be drawn whole.
  */
-private fun ComposeTestRule.assertMotorwayLines() {
+private fun ComposeTestRule.assertMotorwayLines(lowColumn: Boolean) {
     waitUntil(5_000) {
         onAllNodes(hasTestTag("maneuverText") and hasText("Rechts halten auf die A 3 Richtung Köln")).fetchSemanticsNodes().isNotEmpty()
     }
@@ -1364,7 +1393,31 @@ private fun ComposeTestRule.assertMotorwayLines() {
     if (onRoot().fetchSemanticsNode().layoutInfo.density.fontScale <= 1f) {
         assertTrue("„Dann“ über zwei Zeilen", linesOf("thenText") <= 2)
     }
-    assertWholeText("thenText")
+    if (lowColumn) assertScrollableLines(then) else assertWholeText("thenText")
+}
+
+/** The next turn can exceed the viewport. Bring each line to the top, or as far as the end of the rows allows, clear of the fade. */
+private fun ComposeTestRule.assertScrollableLines(text: SemanticsNodeInteraction) {
+    val layout = text.fetchSemanticsNode().textLayout()
+    assertNull("thenText", cutShort(layout))
+    val rows = onNodeWithTag("guidanceRows")
+    val top = rows.fetchSemanticsNode().boundsInWindow.top
+    val fade = with(density) { MORE_BELOW.toPx() }
+    for (line in 0 until layout.lineCount) {
+        val by = text.fetchSemanticsNode().positionInWindow.y + layout.getLineTop(line) - top
+        rows.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by) }
+        val node = text.fetchSemanticsNode()
+        val visible = node.boundsInWindow
+        val list = rows.fetchSemanticsNode()
+        val scroll = list.config[SemanticsProperties.VerticalScrollAxisRange]
+        val end = list.boundsInWindow.bottom - if (scroll.value() < scroll.maxValue()) fade else 0f
+        assertEquals("thenText width", node.size.width.toFloat(), visible.width, .5f)
+        assertTrue("line $line starts above $visible", node.positionInWindow.y + layout.getLineTop(line) >= visible.top - 1)
+        assertTrue(
+            "line $line ends below $visible or $end",
+            node.positionInWindow.y + layout.getLineBottom(line) <= minOf(visible.bottom, end) + 1
+        )
+    }
 }
 
 /** Waits until the camera has stood still for a while, so what is projected onto the screen is where it is drawn. */
@@ -1448,21 +1501,19 @@ private fun inkAcross(shot: android.graphics.Bitmap, at: Offset, density: Float,
 /** The text tagged [tag] is drawn whole: laid out without cut-off lines and not clipped by a parent. */
 private fun ComposeTestRule.assertWholeText(tag: String) {
     val node = onAllNodesWithTag(tag, useUnmergedTree = true)[0].assertIsDisplayed().fetchSemanticsNode()
-    val results = mutableListOf<TextLayoutResult>()
-    node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
-    assertNull(tag, cutShort(results.single()))
+    assertNull(tag, cutShort(node.textLayout()))
     assertEquals("$tag Breite", node.size.width.toFloat(), node.boundsInWindow.width, 0.5f)
     assertEquals("$tag Höhe", node.size.height.toFloat(), node.boundsInWindow.height, 0.5f)
 }
 
 /** How many lines the first text tagged [tag] is laid out in. */
-private fun ComposeTestRule.linesOf(tag: String): Int {
+private fun ComposeTestRule.linesOf(tag: String): Int =
+    onAllNodesWithTag(tag, useUnmergedTree = true)[0].fetchSemanticsNode().textLayout().lineCount
+
+private fun SemanticsNode.textLayout(): TextLayoutResult {
     val results = mutableListOf<TextLayoutResult>()
-    onAllNodesWithTag(
-        tag,
-        useUnmergedTree = true
-    )[0].fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
-    return results.first().lineCount
+    config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+    return results.first()
 }
 
 /** How the route is drawn at [point]: the looks of its stretches there. */

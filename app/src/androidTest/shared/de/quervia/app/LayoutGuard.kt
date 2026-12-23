@@ -111,7 +111,9 @@ internal fun assertNoDotAtBreak(activity: Activity) {
 internal fun layoutFaults(activity: Activity): List<String> {
     val decor = activity.window.decorView
     if (decor.width == 0 || decor.height == 0) return emptyList()
-    val bars = ViewCompat.getRootWindowInsets(decor)?.getInsets(WindowInsetsCompat.Type.tappableElement())
+    // The status bar is one of the bars one can tap on every device; Robolectric's says so only as a status bar.
+    val bars = ViewCompat.getRootWindowInsets(decor)
+        ?.getInsets(WindowInsetsCompat.Type.tappableElement() or WindowInsetsCompat.Type.statusBars())
     val free = Rect(
         bars?.left?.toFloat() ?: 0f,
         bars?.top?.toFloat() ?: 0f,

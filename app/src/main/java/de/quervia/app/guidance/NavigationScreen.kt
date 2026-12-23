@@ -34,6 +34,7 @@ import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.LocalMapStates
 import de.quervia.app.map.LocalShownNames
 import de.quervia.app.map.MapCover
+import de.quervia.app.map.MapPlace
 import de.quervia.app.map.NeedleInCorner
 import de.quervia.app.map.RouteMap
 import de.quervia.app.map.RouteMapState
@@ -161,16 +162,18 @@ private fun GuidanceMap(guidance: GuidanceScreen, state: PlannerState, style: St
     // The chip at the map's edge keeps clear of the stop names the map sets.
     val names = remember { ShownNames() }
     CompositionLocalProvider(LocalMapReady provides { map = it }, LocalShownNames provides names) {
-        RouteMap(
-            style,
-            state,
-            {},
-            Modifier.fillMaxSize().testTag("map"),
-            saveKey = "navigation",
-            follow = layout.following,
-            onGesture = { layout.following = false },
-            cover = cover
-        )
+        MapPlace(Modifier.fillMaxSize().testTag("map")) { modifier ->
+            RouteMap(
+                style,
+                state,
+                {},
+                modifier,
+                saveKey = "navigation",
+                follow = layout.following,
+                onGesture = { layout.following = false },
+                cover = cover
+            )
+        }
     }
     // Where an offered ride leaves out of view, a chip at the edge of the map points there.
     val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer

@@ -86,9 +86,19 @@ class DeviceTests(unittest.TestCase):
                 self.assertNotEqual(0, self.invoke("hoch").returncode)
 
     def test_unrestricted_ordinary_test_must_run(self) -> None:
+        conditions = {
+            "no condition": "",
+            "system version": "assumeTrue(Build.VERSION.SDK_INT >= 33)",
+            "unknown argument": 'assumeTrue(InstrumentationRegistry.getArguments().getString("slowTests") == "true")',
+        }
         self.report(0, "everywhere", "<skipped/>")
         self.report(1, "once")
-        self.assertNotEqual(0, self.invoke("hoch", "results").returncode)
+        for name, condition in conditions.items():
+            with self.subTest(name):
+                self.source.write_text(SOURCE.replace("everywhere() {}", f"everywhere() {{ {condition} }}"))
+                run = self.invoke("hoch", "results")
+                self.assertNotEqual(0, run.returncode)
+                self.assertIn(f"Unexpected skip: {CLASS}#everywhere", run.stderr)
 
     def test_unrecognised_test_fails_even_alongside_recognised_methods(self) -> None:
         self.source.write_text(SOURCE + "\n@Test fun `other spelling`() {}")

@@ -88,6 +88,12 @@ android {
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     // app/lint.xml switches off, with the reason, what the app does on purpose.
     lint { warningsAsErrors = true }
+    // What layout tests share on the JVM and on the device. Each side brings the functions that differ, such as turnTo and
+    // setFontScale, under the same names, so a test moves from one to the other as it is.
+    sourceSets {
+        named("test") { kotlin.srcDir("src/androidTest/shared") }
+        named("androidTest") { kotlin.srcDir("src/androidTest/shared") }
+    }
     // Robolectric reads the app's resources for the car screen's icons.
     testOptions {
         unitTests.isIncludeAndroidResources = true
@@ -144,5 +150,5 @@ detekt {
     buildUponDefaultConfig = true
     config.setFrom(rootProject.file("config/detekt.yml"))
     baseline = rootProject.file("config/detekt-baseline.xml")
-    source.setFrom("src/main/java", "src/test/java", "src/androidTest/java")
+    source.setFrom("src/main/java", "src/test/java", "src/androidTest/java", "src/androidTest/shared")
 }

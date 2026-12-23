@@ -4,16 +4,19 @@ import android.graphics.Color
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
-import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
+import de.quervia.app.planner.LARGE_TYPE
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import org.junit.Assert.fail
@@ -29,20 +32,20 @@ internal fun searchAndCycle(hits: List<Place>, meters: Double = 1_000.0, seconds
  * Whether the route's header keeps the "i", the star and "Nur Nahverkehr" in "⋮": in the column beside the map (a window of
  * 600 dp and wider) at large type. Read from the window and the font, so a menu shown or left out at the wrong time fails.
  */
-internal fun androidx.compose.ui.test.junit4.ComposeTestRule.headerHasMenu(): Boolean {
+internal fun ComposeTestRule.headerHasMenu(): Boolean {
     waitForIdle()
-    val menu = java.util.concurrent.atomic.AtomicBoolean()
+    val menu = AtomicBoolean()
     InstrumentationRegistry.getInstrumentation().runOnMainSync {
-        val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
-            .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).single()
+        val activity = ActivityLifecycleMonitorRegistry.getInstance()
+            .getActivitiesInStage(Stage.RESUMED).single()
         val configuration = activity.resources.configuration
-        menu.set(configuration.screenWidthDp >= 600 && configuration.fontScale > de.quervia.app.planner.LARGE_TYPE)
+        menu.set(configuration.screenWidthDp >= 600 && configuration.fontScale > LARGE_TYPE)
     }
     return menu.get()
 }
 
 /** [tag] in the route's header: beside the destination, or as an entry of "⋮", which this then opens. */
-internal fun androidx.compose.ui.test.junit4.ComposeTestRule.headerEntry(tag: String): SemanticsNodeInteraction {
+internal fun ComposeTestRule.headerEntry(tag: String): SemanticsNodeInteraction {
     if (headerHasMenu() &&
         onAllNodesWithTag(
             tag
@@ -58,8 +61,8 @@ internal fun androidx.compose.ui.test.junit4.ComposeTestRule.headerEntry(tag: St
  * example from the time dialog's input) is closed first so Back dismisses the popup rather than the keyboard.
  */
 internal fun ComposeTestRule.closeHeaderMenu() {
-    androidx.test.espresso.Espresso.closeSoftKeyboard()
-    androidx.test.espresso.Espresso.pressBack()
+    Espresso.closeSoftKeyboard()
+    Espresso.pressBack()
     waitUntil(5_000) { onAllNodesWithTag("toggleFavorite").fetchSemanticsNodes().isEmpty() }
 }
 
@@ -85,7 +88,7 @@ internal fun ComposeTestRule.assertColumnBesideTheMap(scenario: ActivityScenario
     val problems = listOfNotNull(
         "Spalte beginnt bei ${column.left}".takeIf { column.left > 1f },
         "Spalte ${column.width} px breit statt 360 dp (${360 * density.get() + start.get()} px)"
-            .takeIf { kotlin.math.abs(column.width - (360 * density.get() + start.get())) > 2f },
+            .takeIf { abs(column.width - (360 * density.get() + start.get())) > 2f },
         "Karte beginnt bei ${map.left}, Spalte endet bei ${column.right}".takeIf { map.left < column.right - 1f },
         "Karte reicht von ${map.top} bis ${map.bottom}, Fenster ${window.get()[1]} px hoch".takeIf {
             map.top > 1f || map.bottom < window.get()[1] - 1f

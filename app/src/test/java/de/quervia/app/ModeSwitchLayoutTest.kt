@@ -1,8 +1,11 @@
 package de.quervia.app
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import de.quervia.app.data.LocationAccess
@@ -254,15 +257,15 @@ internal class ModeSwitchLayoutTest(private val heldAcross: Boolean) : ModeSwitc
         }
     }
 
-    private fun layout(tag: String): androidx.compose.ui.text.TextLayoutResult {
-        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+    private fun layout(tag: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
-            .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
         return results.single()
     }
 
     private fun textOf(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
-        .config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString()
+        .config[SemanticsProperties.Text].joinToString()
 
     private fun assertWithinVertically(outer: String, inner: String) {
         val o = bounds(outer)
@@ -275,7 +278,7 @@ internal class ModeSwitchLayoutTest(private val heldAcross: Boolean) : ModeSwitc
 }
 
 /** Top and bottom of a node in the window, not cut by the scrolling list it stands in. */
-private fun span(node: androidx.compose.ui.semantics.SemanticsNode) = node.positionInWindow.y to node.positionInWindow.y + node.size.height
+private fun span(node: SemanticsNode) = node.positionInWindow.y to node.positionInWindow.y + node.size.height
 
 private fun ComposeTestRule.assertInitialConnections(density: Float, scale: String) {
     // The connections between the header and the switch.
@@ -315,7 +318,7 @@ private fun ComposeTestRule.assertTimeLine(scale: String, large: Boolean) {
         val (top, bottom) = span(part)
         assertTrue(
             "${part.config.getOrElseNullable(
-                androidx.compose.ui.semantics.SemanticsProperties.TestTag
+                SemanticsProperties.TestTag
             ) { null }} nicht in der einen Zeile $line (Schrift $scale)",
             top >= line.top - 1f && bottom <= line.bottom + 1f
         )

@@ -85,6 +85,7 @@ class DeviceTests(unittest.TestCase):
             "zero": "".join(f"ExampleTest#{name} 0\n" for name in tests),
             "broken": "\n#\nExampleTest#test00\nExampleTest#test01 fast\nExampleTest#test02 -5\nExampleTest#test03 1e9\n"
             "ExampleTest#test04 99999999999\nExampleTest#test05 nan\nExampleTest#test06 ²\n<<<<<<< HEAD\n12\n\0",
+            "all shorter than a skipped test": "".join(f"ExampleTest#{name} 1\n" for name in tests),
             "twice": complete + complete.replace(" ", " 1"),
             "one test longer than all others": complete + "ExampleTest#test05 9999\n",
         }
@@ -121,6 +122,11 @@ class DeviceTests(unittest.TestCase):
         self.table("ExampleTest#test00 60\nExampleTest#test01 30\nExampleTest#test02 20\nExampleTest#test03 10\n")
         # test04 counts 30, the mean of the others.
         self.assertEqual([{"test00", "test02"}, {"test01", "test03", "test04"}], self.shards(tests, 2))
+
+    def test_skipped_server_tests_do_not_pile_up_in_one_shard(self) -> None:
+        tests = self.write_tests(3, server=6)
+        self.table("ExampleTest#test00 10\nExampleTest#test01 10\nExampleTest#test02 10\n")
+        self.assertEqual([3, 3, 3], [len(shard) for shard in self.shards(tests, 3)])
 
     def test_shards_and_attempts_agree_on_the_cut(self) -> None:
         self.write_tests(12, server=3)

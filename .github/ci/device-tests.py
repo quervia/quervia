@@ -20,6 +20,8 @@ TIMES = Path(".github/ci/device-times.txt")
 # Times are rounded to this many seconds: finer ones change with every renewal and cut no better.
 STEP = 5
 RECENT_RUNS = 30
+# What a skipped test costs, in seconds.
+SKIPPED = 2
 
 # The device suite has one class per file. Reject unrecognised declarations instead of losing tests.
 TEST = re.compile(r'^\s*(?:@OnlyIn\("([\w]+)"\)\s+)?@Test\s+fun\s+(\w+)\(\)', re.MULTILINE)
@@ -67,11 +69,12 @@ def cut(tests: set[str], server: set[str], count: int) -> list[set[str]]:
     known = [times[name] for name in tests - server if name in times]
     average = round(statistics.mean(known)) if known else 1
     print(f"{len(known)} of {len(tests - server)} tests have a time, the others count {average} s", file=sys.stderr)
-    # CI has no server, so the server tests are skipped.
-    seconds = {name: 0 if name in server else times.get(name, average) for name in tests}
+    # CI has no server, so the server tests are skipped; each still costs its process. They come last, so that no shard gets
+    # them alone while it could have a test that runs.
+    seconds = {name: SKIPPED if name in server else times.get(name, average) for name in tests}
     shards: list[set[str]] = [set() for _ in range(count)]
     load = [0] * count
-    for name in sorted(tests, key=lambda name: (-seconds[name], name)):
+    for name in sorted(tests, key=lambda name: (name in server, -seconds[name], name)):
         shard = load.index(min(load))
         shards[shard].add(name)
         load[shard] += seconds[name]

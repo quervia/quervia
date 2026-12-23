@@ -673,11 +673,11 @@ class TransitFlowTest {
     private fun chooseTime(kind: String, day: String?) {
         compose.transitTimeInView().performClick()
         compose.onNodeWithTag("timeDialog").assertExists()
-        compose.onNodeWithTag(kind).performScrollTo().performClick()
-        day?.let { compose.onNodeWithTag(it).performScrollTo().performClick() }
+        compose.chooseInTimeDialog(kind)
+        day?.let { compose.chooseInTimeDialog(it) }
         compose.onNodeWithTag(kind).assertIsSelected()
         day?.let { compose.onNodeWithTag(it).assertIsSelected() }
-        compose.onNodeWithTag("confirmTime").performClick()
+        compose.confirmTime()
     }
 
     /**
@@ -1710,8 +1710,8 @@ class TransitFlowTest {
             chooseEndpointsAndSwitchToTransit()
             val before = requests.size
             compose.transitTimeInView().performClick()
-            compose.onNodeWithTag("timeArrive").performScrollTo().performClick()
-            compose.onNodeWithTag("dayTomorrow").performScrollTo().performClick()
+            compose.chooseInTimeDialog("timeArrive")
+            compose.chooseInTimeDialog("dayTomorrow")
             val hour = compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(hasTestTag("timeInput")))[0]
             hour.performTextReplacement("09")
 
@@ -1722,7 +1722,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("pickDate").assertTextContains("19.11.2026", substring = true)
             assertEquals(before, requests.size)
 
-            compose.onNodeWithTag("confirmTime").performClick()
+            compose.confirmTime()
             compose.onNodeWithTag("timeDialog").assertDoesNotExist()
             compose.waitUntil(5_000) { requests.size == before + 1 }
             assertEquals(LocalDateTime.of(2026, 11, 19, 9, 55).atZone(PlanningZone), requests.last())
@@ -1745,9 +1745,9 @@ class TransitFlowTest {
             compose.onNodeWithTag("timeError").assertTextContains("Sommerzeit nicht", substring = true)
             compose.onNodeWithTag("timeDialog").assertExists()
             assertEquals(before, requests.size)
-            compose.onNodeWithTag("dayToday").performScrollTo().performClick()
+            compose.chooseInTimeDialog("dayToday")
             compose.onNodeWithTag("timeError").assertDoesNotExist()
-            compose.onNodeWithTag("confirmTime").performClick()
+            compose.confirmTime()
             compose.onNodeWithTag("timeDialog").assertDoesNotExist()
             compose.waitUntil(5_000) { requests.size == before + 1 }
             assertEquals(LocalDateTime.of(2027, 3, 27, 2, 30).atZone(PlanningZone), requests.last())

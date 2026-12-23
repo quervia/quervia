@@ -315,9 +315,10 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("guideConnection").assertIsDisplayed()
             compose.onNodeWithTag("closeConnection").assertIsDisplayed().performClick()
             compose.transitTimeInView().assertIsDisplayed().performClick()
-            compose.onNodeWithTag("timeDepart").performScrollTo().performClick()
-            compose.onNodeWithTag("dayTomorrow").performScrollTo().performClick()
-            compose.onNodeWithTag("confirmTime").assertIsDisplayed().performClick()
+            compose.chooseInTimeDialog("timeDepart")
+            compose.chooseInTimeDialog("dayTomorrow")
+            compose.onNodeWithTag("confirmTime").assertIsDisplayed()
+            compose.confirmTime()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("transitTime").performScrollTo().assert(hasContentDescription("Abfahrt Do 19.11.", substring = true))
             compose.assertFavoriteSays("Ziel merken")

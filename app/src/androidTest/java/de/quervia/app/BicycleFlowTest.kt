@@ -308,35 +308,47 @@ internal fun ComposeTestRule.searchAndPick(field: String, query: String, timeout
     tapHit()
 }
 
+/** Taps the search hit [hit] with [tapWhereItStands]. A choice closes the search in the same turn, whatever the planning then does. */
+internal fun ComposeTestRule.tapHit(hit: SemanticsNodeInteraction = onAllNodesWithTag("searchResult").onFirst()) =
+    tapWhereItStands(hit.performScrollTo(), "The search hit") { onAllNodesWithTag("searchList").fetchSemanticsNodes().isEmpty() }
+
+/** Taps the time dialog's choice tagged [tag] with [tapWhereItStands] and requires it to be selected. */
+internal fun ComposeTestRule.chooseInTimeDialog(tag: String) = tapWhereItStands(onNodeWithTag(tag).performScrollTo(), tag) {
+    onAllNodes(hasTestTag(tag) and isSelected()).fetchSemanticsNodes().isNotEmpty()
+}
+
+/** Confirms the time dialog with [tapWhereItStands]: it closes, or stays open and says why the time cannot be planned. */
+internal fun ComposeTestRule.confirmTime() = tapWhereItStands(onNodeWithTag("confirmTime"), "confirmTime") {
+    onAllNodesWithTag("timeDialog").fetchSemanticsNodes().isEmpty() || onAllNodesWithTag("timeError").fetchSemanticsNodes().isNotEmpty()
+}
+
 /**
- * Taps the search hit [hit], once, where it stands on the screen at that moment, and fails with where it tapped when the app does not
- * take the hit. The keyboard may still slide in or out after a search was sent, a cold one seconds later, and across it moves the list.
- * `performClick` reads the hit's place on the test's thread and touches it on the main thread afterwards; when the list moves in
- * between, the touch lands beside the hit and nothing is chosen. Here both happen in one turn of the main thread, after any pending
- * layout, so nothing can move in between. While the keyboard leaves the list no room, it waits for the hit to show.
+ * Taps [target], once, where it stands on the screen at that moment, and fails with [name] and where it tapped when the app does not
+ * take the tap, that is when [taken] does not come true. The keyboard may still slide in or out, a cold one seconds later, and across it
+ * moves the search's list. `performClick` reads the place on the test's thread and touches it on the main thread afterwards; when the
+ * target moves in between, the touch lands beside it. Here both happen in one turn of the main thread, after any pending layout, so
+ * nothing can move in between. While the keyboard leaves the target no room, it waits for it to show.
  */
-internal fun ComposeTestRule.tapHit(hit: SemanticsNodeInteraction = onAllNodesWithTag("searchResult").onFirst()) {
-    hit.performScrollTo()
+internal fun ComposeTestRule.tapWhereItStands(target: SemanticsNodeInteraction, name: String, taken: () -> Boolean) {
     var tapped: String? = null
     waitUntil(5_000) {
-        val node = hit.fetchSemanticsNode()
+        val node = target.fetchSemanticsNode()
         val root = node.root as? ViewRootForTest ?: return@waitUntil false
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             root.measureAndLayoutForTest()
             val shown = node.boundsInRoot
             if (node.layoutInfo.isAttached && !shown.isEmpty) {
-                tapped = "${shown.center} in the hit's $shown, ${root.view.surroundings()}"
+                tapped = "${shown.center} in its $shown, ${root.view.surroundings()}"
                 root.view.tap(shown.center)
             }
         }
         tapped != null
     }
-    // A choice closes the search in the same turn, whatever the planning then does.
     try {
-        waitUntil(5_000) { onAllNodesWithTag("searchList").fetchSemanticsNodes().isEmpty() }
+        waitUntil(5_000, taken)
     } catch (timeout: ComposeTimeoutException) {
-        val now = runCatching { hit.fetchSemanticsNode().run { "$boundsInRoot, ${(root as? ViewRootForTest)?.view?.surroundings()}" } }
-        throw AssertionError("The search did not take the tap at $tapped. The hit now: ${now.getOrElse { "gone: $it" }}", timeout)
+        val now = runCatching { target.fetchSemanticsNode().run { "$boundsInRoot, ${(root as? ViewRootForTest)?.view?.surroundings()}" } }
+        throw AssertionError("$name did not take the tap at $tapped. Now: ${now.getOrElse { "gone: $it" }}", timeout)
     }
 }
 

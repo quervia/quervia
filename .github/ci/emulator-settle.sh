@@ -29,17 +29,25 @@ package_of() {
   return 1
 }
 
-anrs() { adb logcat -d -b events -s am_anr 2>/dev/null | grep -c am_anr; }
+# The newest ANR in the event log, nothing when it holds none. Fails when the log cannot be read: that must not pass for "none".
+# Not their number: the log is a ring buffer, where a new one can push out an old one.
+newest_anr() {
+  local events
+  events=$(adb logcat -d -b events -s am_anr 2>/dev/null) || return 1
+  grep am_anr <<<"$events" | tail -n 1
+  return 0
+}
 
 # At rest: the launcher holds the focus for 60 s in a row, and no app stopped responding meanwhile. A dialog from before the
 # setting above keeps the focus, and Back does not always close it: the app it names is ended. The Home key then brings the
 # launcher back and makes it answer; one that does not respond counts as a new ANR. A dialog of our own app is a finding, not a
-# leftover, and ends the run.
+# leftover, and ends the run. Each look follows its pause, so the last one is at the end.
 quiet=0
 dialogs=0
 last=""
-seen=$(anrs)
+seen=$(newest_anr)
 while [ "$quiet" -lt 60 ]; do
+  sleep 5
   focus=$(adb shell dumpsys window 2>/dev/null | grep -m 1 'mCurrentFocus' | tr -d '\r')
   case "$focus" in
     *NexusLauncherActivity*) quiet=$((quiet + 5)) ;;
@@ -55,7 +63,7 @@ while [ "$quiet" -lt 60 ]; do
       last=$focus
       if package=$(package_of "$process"); then
         echo "settle: ending $package"
-        adb shell am force-stop "$package"
+        adb shell am force-stop "$package" || echo "settle: could not end $package"
         adb shell input keyevent KEYCODE_HOME
       else
         echo "settle: no installed package for the process $process"
@@ -63,15 +71,20 @@ while [ "$quiet" -lt 60 ]; do
       ;;
     *) echo "settle: $focus"; quiet=0 ;;
   esac
-  now=$(anrs)
-  [ "$now" = "$seen" ] || { echo "settle: an app stopped responding, $now since boot"; seen=$now; quiet=0; }
+  if ! now=$(newest_anr); then
+    echo "settle: cannot read the event log"
+    quiet=0
+  elif [ "$now" != "$seen" ]; then
+    echo "settle: newest ANR: ${now:-none}"
+    seen=$now
+    quiet=0
+  fi
   if [ "$(elapsed)" -gt "$limit" ]; then
     echo "settle: the emulator did not come to rest within $limit s; dialogs of apps that did not respond: $dialogs" >&2
     exit 1
   fi
-  sleep 5
 done
-[ "$dialogs" = 0 ] || echo "::warning::settle: dialogs of apps that did not respond, ended: $dialogs"
+[ "$dialogs" = 0 ] || echo "::warning::settle: dialogs of apps that did not respond: $dialogs"
 echo "settle: at rest after $(elapsed) s; ANRs since boot:"
 adb logcat -d -b events -v time -s am_anr
 

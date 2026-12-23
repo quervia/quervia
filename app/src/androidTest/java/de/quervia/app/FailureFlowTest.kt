@@ -200,9 +200,9 @@ class FailureFlowTest {
 
             compose.onNodeWithTag("changeTime").scrolledToWhere(scenario.lowColumn()).assertIsDisplayed().performClick()
             compose.onNodeWithTag("timeDialog").assertExists()
-            compose.onNodeWithTag("timeDepart").performScrollTo().performClick()
-            compose.onNodeWithTag("dayTomorrow").performScrollTo().performClick()
-            compose.onNodeWithTag("confirmTime").performClick()
+            compose.chooseInTimeDialog("timeDepart")
+            compose.chooseInTimeDialog("dayTomorrow")
+            compose.confirmTime()
             waitFor("connection")
             compose.onNodeWithTag("routeError").assertDoesNotExist()
             compose.onNodeWithTag("transitTime").assert(hasContentDescription("Abfahrt Mi 02.09. 08:00", substring = true))

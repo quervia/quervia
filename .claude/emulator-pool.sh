@@ -10,7 +10,8 @@
 # image and device, own data; created on first start), without a window and without saving snapshots. Tests install
 # the app themselves. stop takes each emulator's lock before it kills it, so it never ends another thread's test run.
 # Graphics: QUERVIA_EMULATOR_GPU (default host). On Linux the emulators run at nice QUERVIA_EMULATOR_NICE (default 10),
-# so builds on the same machine keep the CPU first. Written for macOS bash 3.2 and Linux.
+# so builds on the same machine keep the CPU first. The feature VulkanQueueSubmitWithCommands is off as in CI: with it two map
+# renderers in one app can deadlock in the emulator's Vulkan driver. Written for macOS bash 3.2 and Linux.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
@@ -87,7 +88,7 @@ start() {
     log="/tmp/quervia-$serial.log"
     echo "starting $serial ($avd, without a window), log: $log"
     nohup $NICE "$EMULATOR" -avd "$avd" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot-save \
-      -gpu "${QUERVIA_EMULATOR_GPU:-host}" -cores 2 >"$log" 2>&1 &
+      -gpu "${QUERVIA_EMULATOR_GPU:-host}" -cores 2 -feature -VulkanQueueSubmitWithCommands >"$log" 2>&1 &
     started="$started $serial:$!"
   done
   for i in $started; do

@@ -55,7 +55,7 @@ env:
   AVD_RAM: 4096M
   AVD_DISK: 6000M
   # VulkanQueueSubmitWithCommands off: with it the emulator's Vulkan driver numbers its commands, and two map renderers in one
-  # app (the trip's inset beside the main map) can deadlock in it, #162. Also in .claude/emulator-pool.sh.
+  # app (the trip's inset beside the main map) can deadlock in it. Also in .claude/emulator-pool.sh.
   EMULATOR_OPTIONS: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -feature -VulkanQueueSubmitWithCommands
 
 jobs:

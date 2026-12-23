@@ -962,44 +962,6 @@ private fun awaitConfiguration(what: String, arrived: (String) -> Boolean) {
     }
 }
 
-/**
- * Whether the route's header keeps the "i", the star and "Nur Nahverkehr" in "⋮": in the column beside the map (a window of
- * 600 dp and wider) at large type. Read from the window and the font, so a menu shown or left out at the wrong time fails.
- */
-internal fun androidx.compose.ui.test.junit4.ComposeTestRule.headerHasMenu(): Boolean {
-    waitForIdle()
-    val menu = java.util.concurrent.atomic.AtomicBoolean()
-    InstrumentationRegistry.getInstrumentation().runOnMainSync {
-        val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
-            .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).single()
-        val configuration = activity.resources.configuration
-        menu.set(configuration.screenWidthDp >= 600 && configuration.fontScale > de.quervia.app.planner.LARGE_TYPE)
-    }
-    return menu.get()
-}
-
-/** [tag] in the route's header: beside the destination, or as an entry of "⋮", which this then opens. */
-internal fun androidx.compose.ui.test.junit4.ComposeTestRule.headerEntry(tag: String): SemanticsNodeInteraction {
-    if (headerHasMenu() &&
-        onAllNodesWithTag(
-            tag
-        ).fetchSemanticsNodes().isEmpty()
-    ) {
-        onNodeWithTag("headerMore").assertIsDisplayed().performClick()
-    }
-    return onNodeWithTag(tag)
-}
-
-/**
- * Closes the open header menu ("⋮") with Back and waits until its popup has left the tree. Any lingering soft keyboard (for
- * example from the time dialog's input) is closed first so Back dismisses the popup rather than the keyboard.
- */
-internal fun ComposeTestRule.closeHeaderMenu() {
-    androidx.test.espresso.Espresso.closeSoftKeyboard()
-    androidx.test.espresso.Espresso.pressBack()
-    waitUntil(5_000) { onAllNodesWithTag("toggleFavorite").fetchSemanticsNodes().isEmpty() }
-}
-
 /** Checks that the route's header offers no [tag], neither beside the destination nor in "⋮", which is closed again after. */
 internal fun androidx.compose.ui.test.junit4.ComposeTestRule.assertNoHeaderEntry(tag: String) {
     headerEntry(tag).assertDoesNotExist()

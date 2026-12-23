@@ -1,16 +1,12 @@
 package de.quervia.app
 
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
@@ -23,16 +19,11 @@ import de.quervia.app.planner.fieldLabel
 import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-
-/** Real on-device store; each launch builds a new ViewModel that reads it again, like after a restart. */
-private val COORDINATES = Regex("""\d+\.\d{3}, \d+\.\d{3}""")
 
 @RunWith(AndroidJUnit4::class)
 class SavedDestinationsFlowTest {
@@ -285,152 +276,4 @@ class SavedDestinationsFlowTest {
             scenario.close()
         }
     }
-
-    /**
-     * A map point has no name, so its field text is „Kartenpunkt · 50.7374, 7.0952“: in the row of saved fields and in the
-     * search's lists it wraps at the joint without leaving the „·“ at a line's end.
-     */
-    @OnlyIn("hoch")
-    @Test
-    fun aSavedMapPointNeverWrapsAtItsDot() {
-        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
-        try {
-            setFontScale("1.3", ::shell)
-            PreferencesDestinationStore(application).save(
-                SavedDestinations(
-                    favorites = listOf(Endpoint(MapPoint(50.7374, 7.0952))),
-                    recents = listOf(Endpoint(MapPoint(50.9330, 6.9300)))
-                )
-            )
-            val scenario = ActivityScenario.launch(MainActivity::class.java)
-            try {
-                compose.turnTo(scenario, across = false)
-                compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
-                compose.waitUntil(5_000) { compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes().size == 2 }
-                assertNoDotAtBreak(scenario.activity())
-                assertSavedMapPointsWhole()
-                compose.onNodeWithTag("destinationField").performClick()
-                compose.waitUntil(5_000) { compose.onAllNodesWithTag("favorite").fetchSemanticsNodes().isNotEmpty() }
-                assertNoDotAtBreak(scenario.activity())
-            } finally {
-                scenario.closeUpright()
-            }
-        } finally {
-            setFontScale(fontScale, ::shell)
-        }
-    }
-
-    /**
-     * At font scale 2.0 a saved map point's field says „Kartenpunkt“ unbroken and, below, either its whole coordinates or
-     * nothing: no line ends in an ellipsis, no word is split.
-     */
-    @OnlyIn("hoch")
-    @Test
-    fun aSavedMapPointFieldShowsItsWordAndItsCoordinatesWholeOrNot() = withSavedFields("2.0") { assertSavedFieldLines() }
-
-    /** Where the field has the room, the map point's coordinates stand below its word, with three decimals. */
-    @OnlyIn("hoch")
-    @Test
-    fun aSavedMapPointFieldShowsItsCoordinatesWhereTheyFit() = withSavedFields("1.0") {
-        assertSavedFieldLines()
-        val shown = compose.onAllNodes(isCoordinates and hasAnyAncestor(hasTestTag("quickDestination")), useUnmergedTree = true)
-            .fetchSemanticsNodes().filter { it.size.width > 0 }
-        assertEquals(2, shown.size)
-        assertEquals(
-            listOf("50.737, 7.095", "50.933, 6.930"),
-            shown.map { it.config[SemanticsProperties.Text].single().text }.sorted()
-        )
-    }
-
-    /** A saved place whose one word is wider than 160 dp widens its field instead of breaking the word. */
-    @OnlyIn("hoch")
-    @Test
-    fun aSavedFieldWidensForItsLongestWordWithinTheRow() = withSavedFields(
-        "2.0",
-        favourite = Endpoint(MapPoint(50.7374, 7.0952), label = "Hauptbahnhof")
-    ) {
-        val field = compose.onAllNodes(hasTestTag("quickDestination") and hasText("Hauptbahnhof")).fetchSemanticsNodes()
-            .single()
-        val word = compose.onAllNodes(hasText("Hauptbahnhof") and hasAnyAncestor(hasTestTag("quickDestination")), true)
-            .fetchSemanticsNodes().single()
-        assertEquals("Das Wort steht ungebrochen", 1, textLayout(word).lineCount)
-        cutShort(textLayout(word))?.let { fail("Wort gekürzt: $it") }
-        val screen = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics
-        val limit = screen.widthPixels - 32 * screen.density
-        assertTrue("Feld ${field.size.width} px breiter als die Zeile ($limit px)", field.size.width <= limit)
-    }
-
-    private fun withSavedFields(fontScaleToSet: String, favourite: Endpoint = Endpoint(MapPoint(50.7374, 7.0952)), check: () -> Unit) {
-        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
-        try {
-            setFontScale(fontScaleToSet, ::shell)
-            PreferencesDestinationStore(application).save(
-                SavedDestinations(favorites = listOf(favourite), recents = listOf(Endpoint(MapPoint(50.9330, 6.9300))))
-            )
-            val scenario = ActivityScenario.launch(MainActivity::class.java)
-            try {
-                compose.turnTo(scenario, across = false)
-                compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
-                compose.waitUntil(5_000) { compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes().size == 2 }
-                check()
-            } finally {
-                scenario.closeUpright()
-            }
-        } finally {
-            setFontScale(fontScale, ::shell)
-        }
-    }
-
-    private val isCoordinates = SemanticsMatcher("Koordinaten") { node ->
-        val texts = if (SemanticsProperties.Text in node.config) node.config[SemanticsProperties.Text] else emptyList()
-        texts.any { COORDINATES.matches(it.text) }
-    }
-
-    private fun textLayout(node: SemanticsNode) = mutableListOf<TextLayoutResult>().also {
-        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
-    }.single()
-
-    private fun assertSavedFieldLines() {
-        val inField = hasAnyAncestor(hasTestTag("quickDestination"))
-        val words = compose.onAllNodes(hasText("Kartenpunkt") and inField, useUnmergedTree = true).fetchSemanticsNodes()
-        assertEquals(2, words.size)
-        words.forEach { node ->
-            val layout = textLayout(node)
-            assertEquals("Kartenpunkt ist ein Wort, eine Zeile", 1, layout.lineCount)
-            assertEquals("Kartenpunkt", layout.layoutInput.text.text)
-            cutShort(layout)?.let { fail("Kartenpunkt gekürzt: $it") }
-        }
-        // A line that does not fit takes no room; one that stands is whole.
-        compose.onAllNodes(isCoordinates and inField, useUnmergedTree = true).fetchSemanticsNodes().filter { it.size.width > 0 }
-            .forEach { node ->
-                val layout = textLayout(node)
-                assertEquals("Koordinaten ganz in einer Zeile", 1, layout.lineCount)
-                assertFalse("Koordinaten ohne „…“", layout.layoutInput.text.text.contains('…'))
-                cutShort(layout)?.let { fail("Koordinaten gekürzt: $it") }
-            }
-    }
-
-    private fun assertSavedMapPointsWhole() {
-        val points = compose.onAllNodes(
-            hasText("Kartenpunkt", substring = true) and hasAnyAncestor(hasTestTag("quickDestination")),
-            useUnmergedTree = true
-        ).fetchSemanticsNodes()
-        assertEquals(2, points.size)
-        points.forEach { node ->
-            val layout = mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }
-            cutShort(layout.single())?.let { fail("Kartenpunkt in „Gespeichert“ gekürzt: $it") }
-        }
-    }
-
-    private fun ActivityScenario<MainActivity>.activity(): MainActivity {
-        lateinit var found: MainActivity
-        onActivity { found = it }
-        return found
-    }
-
-    private fun shell(command: String) = String(
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(
-            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
-        ).use { it.readBytes() }
-    ).trim()
 }

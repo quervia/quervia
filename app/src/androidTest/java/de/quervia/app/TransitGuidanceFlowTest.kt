@@ -2192,26 +2192,26 @@ class TransitGuidanceFlowTest {
      * Across, the message about a cancelled ride stands whole below the rows: its text and both buttons are in view together at the
      * usual font and at 1.3 times its size, with the band, arrival and "Beenden"; no row lies cut off under it.
      */
-    @Test fun acrossTheMessageStandsFixedBelowTheHeadWithItsButtons() {
+    @OnlyIn("quer")
+    @Test
+    fun acrossTheMessageStandsFixedBelowTheHeadWithItsButtons() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
-            for (scale in listOf("1.0", "1.3")) {
-                for (offered in listOf(false, true)) {
-                    setFontScale(scale, ::shell)
-                    cancelled = setOf("nv:t1")
-                    replacement = if (offered) later() else null
-                    searches.clear()
-                    val scenario = startGuidance()
-                    try {
-                        assertBreakMessageWholeAcross(scenario, scale, offered)
-                    } finally {
-                        application.navigation.stop()
-                        scenario.closeUpright()
-                    }
-                }
-            }
+            checkMessageAtBothSizes()
         } finally {
             setFontScale(fontScale, ::shell)
+        }
+    }
+
+    private fun checkMessageAtBothSizes() {
+        for (scale in listOf("1.0", "1.3")) {
+            for (offered in listOf(false, true)) {
+                setFontScale(scale, ::shell)
+                cancelled = setOf("nv:t1")
+                replacement = if (offered) later() else null
+                searches.clear()
+                guided { scenario -> assertBreakMessageWholeAcross(scenario, scale, offered) }
+            }
         }
     }
 
@@ -2219,7 +2219,9 @@ class TransitGuidanceFlowTest {
      * Across at twice the font size the offered ride's time stands whole; the offer itself is taller than its room there and
      * scrolls within itself.
      */
-    @Test fun acrossAtTwiceTheFontSizeTheOfferedTimeStandsWhole() {
+    @OnlyIn("quer")
+    @Test
+    fun acrossAtTwiceTheFontSizeTheOfferedTimeStandsWhole() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         setFontScale("2.0", ::shell)
         try {
@@ -2429,7 +2431,9 @@ class TransitGuidanceFlowTest {
      * the top of the column, where the head scrolls with the course) and foot, also where the title and "Andere Verbindungen"
      * alone would fill the room between head and foot.
      */
-    @Test fun acrossTheOpenStepsShowWhereTheRiderIsAndTheNextStop() {
+    @OnlyIn("hoch")
+    @Test
+    fun acrossTheOpenStepsShowWhereTheRiderIsAndTheNextStop() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
             for (scale in listOf("1.0", "1.3")) {
@@ -2478,7 +2482,9 @@ class TransitGuidanceFlowTest {
      * rows as fit: at least one, each whole between head and foot, and where a step is left out less room below the last one than
      * a row takes. Before, the rows stood all or none, and the room stayed empty.
      */
-    @Test fun acrossTheRowsAfterTheStageFillTheRoomRowByRow() {
+    @OnlyIn("quer")
+    @Test
+    fun acrossTheRowsAfterTheStageFillTheRoomRowByRow() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
             setFontScale("1.0", ::shell)
@@ -2530,7 +2536,9 @@ class TransitGuidanceFlowTest {
      * short band; the head is a size larger than upright, and turning the phone keeps the stage. At the usual font and at 1.3
      * times its size the next stop and the exit are whole in view; where only two rows fit, the stop between gives way.
      */
-    @Test fun acrossTheStopsInTheVehicleStandOneBelowTheOther() {
+    @OnlyIn("hoch")
+    @Test
+    fun acrossTheStopsInTheVehicleStandOneBelowTheOther() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
             for (scale in listOf("1.0", "1.3")) {
@@ -2555,47 +2563,51 @@ class TransitGuidanceFlowTest {
      * below it) and the foot, or not at all: with and without a message, a few stops before the exit and just before getting off.
      * Measured at the fixed parts, not at the scrolling rows. Before, a row was cut through under the head.
      */
-    @Test fun acrossAtLargeFontsEachStopRowStandsWholeOrNotAtAll() {
+    @OnlyIn("hoch")
+    @Test
+    fun acrossAtLargeFontsEachStopRowStandsWholeOrNotAtAll() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
-            for (scale in listOf("1.3", "2.0")) {
-                for (late in listOf(false, true)) {
-                    setFontScale(scale, ::shell)
-                    now = at(7, 58)
-                    asked.clear()
-                    // The tram arrives twelve minutes late: "Andere Verbindungen" stands as a message below the head.
-                    arrivalDelays = if (late) mapOf("nv:t1" to 720L) else emptyMap()
-                    val scenario = startGuidance()
-                    try {
-                        compose.waitUntil(5_000) { asked.isNotEmpty() }
-                        now = at(8, 5)
-                        fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
-                        waitForText("maneuverDistance", "Noch 3 Halte")
-                        compose.turnTo(scenario, across = true)
-                        waitForText("maneuverDistance", "Noch 3 Halte")
-                        if (late) {
-                            compose.waitUntil(
-                                5_000
-                            ) { compose.onAllNodesWithTag("guidanceMessage").fetchSemanticsNodes().isNotEmpty() }
-                        }
-                        compose.waitForIdle()
-                        assertStopRowsWhole("$scale${if (late) ", verspätet" else ""}, unterwegs")
-                        // „Gleich aussteigen“ from three minutes before the live arrival, twelve minutes later when late.
-                        now = if (late) at(8, 32) else at(8, 21)
-                        fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
-                        waitForText("maneuverDistance", "Gleich aussteigen")
-                        compose.waitForIdle()
-                        assertStopRowsWhole("$scale${if (late) ", verspätet" else ""}, gleich aussteigen")
-                    } finally {
-                        application.navigation.stop()
-                        scenario.closeUpright()
-                    }
-                }
-            }
+            checkStopRowsAtLargeSizes()
         } finally {
             arrivalDelays = emptyMap()
             setFontScale(fontScale, ::shell)
         }
+    }
+
+    private fun checkStopRowsAtLargeSizes() {
+        for (scale in listOf("1.3", "2.0")) {
+            for (late in listOf(false, true)) {
+                setFontScale(scale, ::shell)
+                now = at(7, 58)
+                asked.clear()
+                // The tram arrives twelve minutes late: "Andere Verbindungen" stands as a message below the head.
+                arrivalDelays = if (late) mapOf("nv:t1" to 720L) else emptyMap()
+                guided { scenario -> checkStopRowsAcross(scenario, scale, late) }
+            }
+        }
+    }
+
+    private fun checkStopRowsAcross(scenario: ActivityScenario<MainActivity>, scale: String, late: Boolean) {
+        compose.waitUntil(5_000) { asked.isNotEmpty() }
+        now = at(8, 5)
+        fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+        waitForText("maneuverDistance", "Noch 3 Halte")
+        compose.turnTo(scenario, across = true)
+        waitForText("maneuverDistance", "Noch 3 Halte")
+        if (late) {
+            compose.waitUntil(
+                5_000
+            ) { compose.onAllNodesWithTag("guidanceMessage").fetchSemanticsNodes().isNotEmpty() }
+        }
+        compose.waitForIdle()
+        assertStopRowsWhole("$scale${if (late) ", verspätet" else ""}, unterwegs")
+        // „Gleich aussteigen“ from three minutes before the live arrival, twelve minutes later when late.
+        now = if (late) at(8, 32) else at(8, 21)
+        fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
+        waitForText("maneuverDistance", "Gleich aussteigen")
+        compose.waitForIdle()
+        assertStopRowsWhole("$scale${if (late) ", verspätet" else ""}, gleich aussteigen")
     }
 
     /**
@@ -2956,7 +2968,9 @@ class TransitGuidanceFlowTest {
     }
 
     /** At twice the font size in the tram the foot keeps its three words and what remains whole, upright and across. */
-    @Test fun atTwiceTheFontSizeInTheVehicleTheFootKeepsItsWords() = atFontScales("2.0") {
+    @OnlyIn("hoch")
+    @Test
+    fun atTwiceTheFontSizeInTheVehicleTheFootKeepsItsWords() = atFontScales("2.0") {
         guided { scenario ->
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             waitForText("maneuverText", "Richtung Merkenich ·\u00A0Gleis\u00A01")
@@ -3013,7 +3027,9 @@ class TransitGuidanceFlowTest {
      * At twice the font size "Schritte" open in the tram: a line the sheet's lower edge would cut is not drawn until scrolled to,
      * never cut through its letters, upright and across.
      */
-    @Test fun atTwiceTheFontSizeTheStepsCutNoLineThroughItsLetters() = atFontScales("2.0") {
+    @OnlyIn("hoch")
+    @Test
+    fun atTwiceTheFontSizeTheStepsCutNoLineThroughItsLetters() = atFontScales("2.0") {
         now = at(7, 58)
         guided { scenario ->
             val surface = paletteOf(scenario).surface.toArgb()
@@ -3147,7 +3163,9 @@ class TransitGuidanceFlowTest {
     /**
      * At twice the font size "dann" and the pill of the ride after it share a line in the offer's cost, wherever the line wraps.
      */
-    @Test fun atTwiceTheFontSizeDannAndItsPillStayTogether() = try {
+    @OnlyIn("hoch")
+    @Test
+    fun atTwiceTheFontSizeDannAndItsPillStayTogether() = try {
         cancelled = setOf("nv:t1")
         replacement = laterWithATransfer()
         now = at(7, 58)
@@ -3175,7 +3193,9 @@ class TransitGuidanceFlowTest {
      * Across at 1.0 and 1.3, the transfer lost while the rider sits in the 12: the second line of the break's head says why in
      * both, never "Bleib in …", which the offer drops where it has no room.
      */
-    @Test fun acrossTheBreaksHeadKeepsItsReasonAtEveryFontSize() {
+    @OnlyIn("quer")
+    @Test
+    fun acrossTheBreaksHeadKeepsItsReasonAtEveryFontSize() {
         val said = mutableMapOf<String, String>()
         atFontScales("1.0", "1.3") { scale ->
             now = at(7, 58)
@@ -3205,7 +3225,9 @@ class TransitGuidanceFlowTest {
      * At twice the font size a cancelled tram's offer keeps the verb on its button ("16 nehmen" where "Linie 16 nehmen" does not
      * fit, or the buttons stacked) and where the new ride leaves whole, upright and across.
      */
-    @Test fun atTwiceTheFontSizeTheOfferIsTakenWithNehmenAndSaysWhereItLeaves() = try {
+    @OnlyIn("hoch")
+    @Test
+    fun atTwiceTheFontSizeTheOfferIsTakenWithNehmenAndSaysWhereItLeaves() = try {
         cancelled = setOf("nv:t1")
         replacement = later()
         atFontScales("2.0") {
@@ -3241,7 +3263,9 @@ class TransitGuidanceFlowTest {
      * band above arrival and controls. The band stands in every state; an offer stands whole, never scrolled or in a fade; at the
      * usual font and at 1.3 times its size.
      */
-    @Test fun acrossABreakKeepsTheBandAndTheOrderOfUpright() {
+    @OnlyIn("hoch")
+    @Test
+    fun acrossABreakKeepsTheBandAndTheOrderOfUpright() {
         try {
             restoringFontScale { Break.entries.forEach { breakAcrossAsUpright(it) } }
         } finally {
@@ -3255,7 +3279,9 @@ class TransitGuidanceFlowTest {
      * the offer never scrolls, and what never gives way stands whole in view: the head's first line, the offer's first line and
      * its departure, both buttons with their verb, the arrival and the three controls with their words. The band may give way.
      */
-    @Test fun acrossAtTwiceTheFontSizeABreakKeepsWhatNeverGivesWay() {
+    @OnlyIn("quer")
+    @Test
+    fun acrossAtTwiceTheFontSizeABreakKeepsWhatNeverGivesWay() {
         try {
             atFontScales("2.0") { scale -> listOf(Break.CANCELLED, Break.LOST).forEach { keepsWhatNeverGivesWay(scale, it) } }
         } finally {
@@ -3482,7 +3508,9 @@ class TransitGuidanceFlowTest {
      * and the close button stay, at every font size, and "Andere Verbindungen" is the first row that scrolls in the course, which
      * takes the whole column. Nothing of the sheet lies under the status bar.
      */
-    @Test fun theStepsKeepTheirTopAndOpenOnAWholeRow() = atFontScales("1.0", "1.3", "2.0") { scale ->
+    @OnlyIn("hoch")
+    @Test
+    fun theStepsKeepTheirTopAndOpenOnAWholeRow() = atFontScales("1.0", "1.3", "2.0") { scale ->
         now = at(7, 58)
         asked.clear()
         guided { scenario ->

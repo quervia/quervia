@@ -846,7 +846,9 @@ class TransitFlowTest {
      * At every font size, upright and across, the chosen trip frames the names of where its rides begin and end whole in the map
      * beside its inset, the inset's title keeps off the start's position and its halo, and across the status bar has a ground.
      */
-    @Test fun theChosenTripKeepsTheNamesOfItsEndsBesideItsInsetAndItsTitleOffTheStart() {
+    @OnlyIn("hoch")
+    @Test
+    fun theChosenTripKeepsTheNamesOfItsEndsBesideItsInsetAndItsTitleOffTheStart() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         answer(listOf(viaHbf, direct, unnamed))
         try {
@@ -1463,7 +1465,9 @@ class TransitFlowTest {
      * at the end of the times' line, which has room for it, and no longer takes a line of its own. Before, only the walk's row
      * stood whole.
      */
-    @Test fun acrossTheChosenTripShowsTwoWholeRowsOfItsCourse() {
+    @OnlyIn("quer")
+    @Test
+    fun acrossTheChosenTripShowsTwoWholeRowsOfItsCourse() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         setFontScale("1.0", ::shell)
         answer(listOf(viaHbf, direct))

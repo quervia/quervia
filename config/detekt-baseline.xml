@@ -37,7 +37,6 @@
     <ID>LongMethod:BicycleFlowTest.kt$internal fun ComposeTestRule.assertEndpointsClearOfTheControls( scenario: ActivityScenario&lt;MainActivity&gt;, map: MapLibreMap, points: List&lt;MapPoint&gt;, own: LocationOutcome.Fix? = null )</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
     <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheMapStandsBesideTheColumnInFullHeightAndFramesTheRouteInItsOwnArea()</ID>
-    <ID>LongMethod:NavigationFlowTest.kt$NavigationFlowTest$@Test fun byCarTheFieldShowsItsDurationAndGuidanceNamesTheSigns()</ID>
     <ID>LongMethod:NavigationSession.kt$NavigationSession$fun start( route: BicycleRoute, destination: String?, source: LocationSource, pace: Pace = Pace.BICYCLE, replan: (suspend (MapPoint) -&gt; BicycleRoute)? = null )</ID>
     <ID>LongMethod:NavigationSession.kt$NavigationSession$private fun find(problem: TransitProblem?, manual: Boolean)</ID>
     <ID>LongMethod:RouteMap.kt$@Composable internal fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>

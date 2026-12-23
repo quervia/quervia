@@ -694,6 +694,42 @@ class TransitFlowTest {
         }
     }
 
+    /**
+     * Runs [step], which opens or closes a trip, and waits until the main map has settled on what it then shows, whether or not the
+     * camera has to move for it. Compose is idle only once the app has framed that or found it well in view already, so a move it
+     * needs has begun by then.
+     */
+    private fun settleMap(scenario: ActivityScenario<MainActivity>, step: () -> Unit) {
+        val map = compose.loadedMap(scenario)
+        val moving = AtomicBoolean(false)
+        val started = MapLibreMap.OnCameraMoveStartedListener { moving.set(true) }
+        val rested = MapLibreMap.OnCameraIdleListener { moving.set(false) }
+        compose.waitForIdle()
+        scenario.onActivity {
+            // MapLibre reports a move's start only from rest: a move still running for what was shown before would hide the next.
+            map.cancelTransitions()
+            map.addOnCameraMoveStartedListener(started)
+            map.addOnCameraIdleListener(rested)
+        }
+        try {
+            step()
+            compose.waitForIdle()
+            compose.waitUntil(5_000) {
+                // Read on the main thread, behind the start that MapLibre posts there.
+                val still = AtomicBoolean(false)
+                scenario.onActivity { still.set(!moving.get()) }
+                still.get()
+            }
+        } finally {
+            scenario.onActivity {
+                map.removeOnCameraMoveStartedListener(started)
+                map.removeOnCameraIdleListener(rested)
+            }
+        }
+        // What the app places where the map has come to rest.
+        compose.waitForIdle()
+    }
+
     @Test fun compareThreeConnectionsAndOpenOneInlineWithItsMapCourse() {
         answer(listOf(viaHbf, direct, unnamed))
         val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -739,11 +775,13 @@ class TransitFlowTest {
             compose.onNodeWithTag("connection").assertDoesNotExist()
             compose.onNodeWithTag("modeTransit").assertDoesNotExist()
             compose.onNodeWithTag("tripTitle", useUnmergedTree = true).assertTextContains("Köln Zoo/Flora")
-            compose.onNodeWithTag("closeConnection").performClick()
+            settleMap(scenario) { compose.onNodeWithTag("closeConnection").performClick() }
             compose.onAllNodesWithTag("connection").assertCountEquals(3)
             assertEquals(listed, cards[2].fetchSemanticsNode().boundsInRoot)
-            cards[1].performScrollTo().performClick()
-            compose.onNodeWithTag("tripTimes", useUnmergedTree = true).assertTextEquals("08:20 – 09:21")
+            settleMap(scenario) {
+                cards[1].performScrollTo().performClick()
+                compose.onNodeWithTag("tripTimes", useUnmergedTree = true).assertTextEquals("08:20 – 09:21")
+            }
             // One ride from end to end: nothing too small to read, no inset.
             compose.onNodeWithTag("tripInset").assertDoesNotExist()
             androidx.test.espresso.Espresso.pressBack()

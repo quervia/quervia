@@ -510,7 +510,7 @@ connected() {  # connected NAME EXTRA_GRADLE_ARGS...
 # so far lay in the emulator's graphics driver, not in the app. Green the second time is a WARN that names them; anything else,
 # or a second hang, is a FAIL.
 # A FAIL, and a WARN after a hang, leaves NAME-diagnostics: per failed test its logcat, and the screen, windows and input focus
-# from before it gave way (FailureEvidence.kt; hang-guard.sh for a test it ended). CI uploads it.
+# from before it gave way (FailureEvidence.kt; hang-guard.sh for a test it ended, with the stacks of all its threads). CI uploads it.
 device_run() {
   local name="$1" variant="$2" filter="$3"
   local results=app/build/outputs/androidTest-results/connected

@@ -1,5 +1,6 @@
 package de.quervia.app.planner
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -16,10 +17,14 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import de.quervia.app.BuildConfig
 import de.quervia.app.data.endpointHint
 import de.quervia.app.data.validateEndpoint
@@ -31,6 +36,9 @@ import de.quervia.app.transit.kind
 import de.quervia.app.transit.planned
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
+import de.quervia.app.ui.moreBelow
+import de.quervia.app.ui.wideWindow
+import de.quervia.app.ui.windowSize
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -79,45 +87,87 @@ internal fun TimeDialog(current: TransitTime, now: ZonedDateTime, onDismiss: () 
         date = day
         error = null
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Reisezeit für ÖPNV") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()).testTag("timeDialog")) {
-            for (option in TimeKind.entries) {
-                Row(
-                    Modifier.fillMaxWidth().selectable(selected = kind == option, role = Role.RadioButton) {
-                        kind = option
+    val window = windowSize()
+    val wide = wideWindow() &&
+        window.width > window.height &&
+        window.height >= 400.dp &&
+        LocalDensity.current.fontScale <= 1f &&
+        LocalActivity.current?.isInMultiWindowMode != true
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = if (wide) Modifier.width(560.dp) else Modifier,
+        properties = DialogProperties(usePlatformDefaultWidth = !wide),
+        title = { Text("Reisezeit für ÖPNV") },
+        text = {
+            val scroll = rememberScrollState()
+            Column(Modifier.moreBelow(scroll, AlertDialogDefaults.containerColor).verticalScroll(scroll).testTag("timeDialog")) {
+                TimeLayout(wide, if (kind == TimeKind.NOW) null else time) {
+                    TimeChoices(kind, spacious = wide && kind == TimeKind.NOW) {
+                        kind = it
                         error = null
                     }
-                        .padding(vertical = 2.dp).testTag(option.tag),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(selected = kind == option, onClick = null)
-                    Text(option.label)
+                    if (kind != TimeKind.NOW) DayChoice(today, date, choose, wide, pick = { pickDate = true })
+                }
+                error?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp).testTag("timeError")
+                    )
                 }
             }
-            if (kind == TimeKind.NOW) {
-                Text(
-                    "Plant ab der aktuellen Uhrzeit (Berliner Zeit).",
-                    style = Quervia.type.note.inControl(),
-                    color = Quervia.colors.muted
-                )
-            } else {
-                DateAndTime(today, date, choose, pick = { pickDate = true }, time)
-            }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp).testTag("timeError")) }
-        }
-    }, confirmButton = {
-        TextButton(onClick = {
-            error = onChoose(kind, date.atTime(time.hour, time.minute))
-        }, modifier = Modifier.testTag("confirmTime")) { Text("Übernehmen") }
-    }, dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                error = onChoose(kind, date.atTime(time.hour, time.minute))
+            }, modifier = Modifier.testTag("confirmTime")) { Text("Übernehmen") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
+    )
     if (pickDate) PickDateDialog(date, choose, close = { pickDate = false })
 }
 
-/** The day, today, tomorrow or one picked from the calendar, and the time of a planned departure or arrival. */
+/** The three mode rows and both date controls set the minimum height even when only the modes are shown. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateAndTime(today: LocalDate, date: LocalDate, choose: (LocalDate) -> Unit, pick: () -> Unit, time: TimePickerState) {
-    Text("Datum", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+private fun TimeLayout(wide: Boolean, time: TimePickerState?, choices: @Composable () -> Unit) {
+    if (wide) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 180.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f).semantics { isTraversalGroup = true }) { choices() }
+            if (time != null) {
+                Column(Modifier.width(220.dp).semantics { isTraversalGroup = true }) { ClockInput(time) }
+            }
+        }
+    } else {
+        choices()
+        if (time != null) ClockInput(time)
+    }
+}
+
+@Composable
+private fun TimeChoices(kind: TimeKind, spacious: Boolean, select: (TimeKind) -> Unit) {
+    for (option in TimeKind.entries) {
+        Row(
+            Modifier.fillMaxWidth().selectable(selected = kind == option, role = Role.RadioButton) { select(option) }
+                .padding(vertical = if (spacious) 14.dp else 2.dp).testTag(option.tag),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadioButton(selected = kind == option, onClick = null)
+            Text(option.label)
+        }
+    }
+    if (kind == TimeKind.NOW) {
+        Text(
+            "Plant ab der aktuellen Uhrzeit (Berliner Zeit).",
+            style = Quervia.type.note.inControl(),
+            color = Quervia.colors.muted
+        )
+    }
+}
+
+@Composable
+private fun DayChoice(today: LocalDate, date: LocalDate, choose: (LocalDate) -> Unit, wide: Boolean, pick: () -> Unit) {
+    if (!wide) Text("Datum", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(
             selected = date == today,
@@ -133,6 +183,11 @@ private fun DateAndTime(today: LocalDate, date: LocalDate, choose: (LocalDate) -
         )
     }
     TextButton(onClick = pick, modifier = Modifier.testTag("pickDate")) { Text("${dayLabel(date, year = true)} · anderes Datum wählen") }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClockInput(time: TimePickerState) {
     Text("Uhrzeit (Berliner Zeit)", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
     // Material requests focus for the selected field on composition and again when switching fields.
     // Cancel only the initial request, leaving taps, keyboard traversal and the move to minutes intact.

@@ -84,10 +84,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: .github/ci/device-plan.sh
 
-  # Each variant's tests are split into shards on runners of their own (the runner's numShards/shardIndex): the measured
-  # sum of test times per variant is 27 to 36 minutes before build and emulator setup. Each planned test runs in
-  # exactly one shard. @OnlyIn selects a single required variant. The split hashes the test name, so a slow test
-  # (TransitGuidanceFlowTest, up to 2 minutes) makes its shard the slowest.
+  # Each variant's tests are split into shards on runners of their own: the measured sum of test times per variant is 27 to
+  # 36 minutes before build and emulator setup. Each planned test runs in exactly one shard. @OnlyIn selects a single
+  # required variant. .github/ci/device-tests.py cuts the shards to equal times, by the table device-times.txt beside it.
   # Every shard starts from one emulator snapshot, taken once the system has come to rest (.github/ci/emulator-settle.sh): a
   # cold boot per shard left the first minutes of every shard to launcher and Play services ANRs that took the app's window
   # focus. The shards restore it from the cache; when it is missing, each takes it itself after its build, and one of them
@@ -138,14 +137,9 @@ jobs:
             echo 'systemProp.org.gradle.internal.repository.initial.backoff=2000'
           } >> ~/.gradle/gradle.properties
       # Gradle hands these to the instrumentation runner on connectedDebugAndroidTest, also on verify.sh's single rerun of
-      # a hung test, which the same split keeps in this shard.
+      # a hung test: this shard's exclusions never name its own tests.
       - name: Select this shard
-        run: |
-          {
-            echo 'android.testInstrumentationRunnerArguments.numShards=${{ needs.changes.outputs.shard-count }}'
-            echo 'android.testInstrumentationRunnerArguments.shardIndex=${{ matrix.shard }}'
-            python3 .github/ci/device-tests.py '${{ matrix.variant }}'
-          } >> ~/.gradle/gradle.properties
+        run: python3 .github/ci/device-tests.py '${{ matrix.variant }}' '${{ matrix.shard }}' '${{ needs.changes.outputs.shard-count }}' >> ~/.gradle/gradle.properties
       # Build while the system image and the snapshot download; the emulator still starts only after the build, so the two
       # do not compete for the runner's memory. All output goes to the log: the runner would hold the step open on it.
       - name: Start the build

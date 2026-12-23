@@ -11,7 +11,9 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 from pathlib import Path
 
 PACKAGE = "de.quervia.app."
@@ -66,9 +68,10 @@ def cut(tests: set[str], server: set[str], count: int) -> list[set[str]]:
     """Longest test first, each into the shard with the least time so far. Every shard's job repeats this cut for itself, so
     nothing in it may depend on the order of a set."""
     times = read_times()
-    known = [times[name] for name in tests - server if name in times]
+    running = tests - server
+    known = [times[name] for name in running if name in times]
     average = round(statistics.mean(known)) if known else 1
-    print(f"{len(known)} of {len(tests - server)} tests have a time, the others count {average} s", file=sys.stderr)
+    print(f"{len(known)} of {len(running)} tests have a time, the others count {average} s", file=sys.stderr)
     # CI has no server, so the server tests are skipped; each still costs its process. They come last, so that no shard gets
     # them alone while it could have a test that runs.
     seconds = {name: SKIPPED if name in server else times.get(name, average) for name in tests}
@@ -96,16 +99,20 @@ def latest_reports(results: Path, variant: str) -> list[Path]:
     return [report for _, folder in latest.values() for report in folder.rglob("TEST-*.xml")]
 
 
-def check(reports: list[Path], expected: set[str], server: set[str]) -> None:
-    seen = set()
+def cases(reports: Iterable[Path]) -> Iterator[tuple[str, ET.Element]]:
     for report in reports:
         for case in ET.parse(report).iter("testcase"):
-            name = f"{case.attrib['classname']}#{case.attrib['name']}"
-            if name in seen or name not in expected:
-                sys.exit(f"Duplicate or unexpected test: {name}")
-            if case.find("skipped") is not None and name not in server:
-                sys.exit(f"Unexpected skip: {name}")
-            seen.add(name)
+            yield f"{case.attrib['classname']}#{case.attrib['name']}", case
+
+
+def check(reports: list[Path], expected: set[str], server: set[str]) -> None:
+    seen = set()
+    for name, case in cases(reports):
+        if name in seen or name not in expected:
+            sys.exit(f"Duplicate or unexpected test: {name}")
+        if case.find("skipped") is not None and name not in server:
+            sys.exit(f"Unexpected skip: {name}")
+        seen.add(name)
     if seen != expected:
         sys.exit(f"Missing tests: {sorted(expected - seen)}")
     print(f"Found all {len(seen)} planned tests including {len(server)} server tests")
@@ -120,8 +127,7 @@ def download_times(run: str, folder: Path) -> list[tuple[str, float]]:
         if re.search("no artifact matches|no valid artifacts", download.stderr):
             return []
         sys.exit(f"Run {run}: {download.stderr}")
-    cases = (case for report in (folder / run).rglob("TEST-*.xml") for case in ET.parse(report).iter("testcase"))
-    return [(f"{case.attrib['classname']}#{case.attrib['name']}", float(case.attrib["time"])) for case in cases if len(case) == 0]
+    return [(name, float(case.attrib["time"])) for name, case in cases((folder / run).rglob("TEST-*.xml")) if len(case) == 0]
 
 
 def renew_times() -> None:
@@ -130,8 +136,8 @@ def renew_times() -> None:
     runs = subprocess.run([*command, "--json", "databaseId", "--jq", ".[].databaseId"], stdout=subprocess.PIPE, text=True, check=True)
     measured: dict[str, list[float]] = {}
     with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(8) as pool:
-        results = [result for result in pool.map(lambda run: download_times(run, Path(folder)), runs.stdout.split()) if result]
-    for name, seconds in (case for result in results for case in result):
+        results = list(filter(None, pool.map(lambda run: download_times(run, Path(folder)), runs.stdout.split())))
+    for name, seconds in chain.from_iterable(results):
         if name in planned:
             measured.setdefault(name, []).append(seconds)
     if not measured:

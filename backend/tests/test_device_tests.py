@@ -32,6 +32,8 @@ class DeviceTests(unittest.TestCase):
         self.folder = temporary.folder(self)
         self.source = self.folder / "app/src/androidTest/ExampleTest.kt"
         self.source.parent.mkdir(parents=True)
+        self.times = self.folder / ".github/ci/device-times.txt"
+        self.times.parent.mkdir(parents=True)
         self.source.write_text(SOURCE)
 
     def invoke(self, *args: str, cwd: Path | None = None, **env: str) -> subprocess.CompletedProcess[str]:
@@ -44,11 +46,6 @@ class DeviceTests(unittest.TestCase):
         bodies = {f"test{n:02}": "" for n in range(count)} | {f"online{n}": condition for n in range(server)}
         self.source.write_text("\n".join(f"@Test fun {name}() {{ {body} }}" for name, body in bodies.items()))
         return list(bodies)
-
-    def table(self, text: str) -> None:
-        path = self.folder / ".github/ci/device-times.txt"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
 
     def excluded(self, variant: str, shard: int, count: int, cwd: Path | None = None) -> set[str]:
         run = self.invoke(variant, str(shard), str(count), cwd=cwd)
@@ -92,7 +89,7 @@ class DeviceTests(unittest.TestCase):
         for name, text in tables.items():
             for count in (1, 3, 9, 12):
                 with self.subTest(name, count=count):
-                    self.table(text)
+                    self.times.write_text(text)
                     for shard in self.shards(tests, count):
                         self.assertTrue(any(test.startswith("test") for test in shard), "a shard with server tests only runs nothing")
 
@@ -100,8 +97,7 @@ class DeviceTests(unittest.TestCase):
         self.shards(self.write_tests(12, server=3), 9)
 
     def test_a_table_that_is_no_text_loses_no_test(self) -> None:
-        self.table("")
-        (self.folder / ".github/ci/device-times.txt").write_bytes(b"\xff\xfe\x00ExampleTest#test01 5\n")
+        self.times.write_bytes(b"\xff\xfe\x00ExampleTest#test01 5\n")
         self.shards(self.write_tests(12), 9)
 
     def test_more_shards_than_tests_run_each_test_once_and_name_the_idle_shard(self) -> None:
@@ -119,18 +115,18 @@ class DeviceTests(unittest.TestCase):
 
     def test_the_cut_balances_the_times_and_counts_an_unknown_test_as_average(self) -> None:
         tests = self.write_tests(5)
-        self.table("ExampleTest#test00 60\nExampleTest#test01 30\nExampleTest#test02 20\nExampleTest#test03 10\n")
+        self.times.write_text("ExampleTest#test00 60\nExampleTest#test01 30\nExampleTest#test02 20\nExampleTest#test03 10\n")
         # test04 counts 30, the mean of the others.
         self.assertEqual([{"test00", "test02"}, {"test01", "test03", "test04"}], self.shards(tests, 2))
 
     def test_skipped_server_tests_do_not_pile_up_in_one_shard(self) -> None:
         tests = self.write_tests(3, server=6)
-        self.table("ExampleTest#test00 10\nExampleTest#test01 10\nExampleTest#test02 10\n")
+        self.times.write_text("ExampleTest#test00 10\nExampleTest#test01 10\nExampleTest#test02 10\n")
         self.assertEqual([3, 3, 3], [len(shard) for shard in self.shards(tests, 3)])
 
     def test_shards_and_attempts_agree_on_the_cut(self) -> None:
         self.write_tests(12, server=3)
-        self.table("ExampleTest#test03 40\nExampleTest#test07 25\n")
+        self.times.write_text("ExampleTest#test03 40\nExampleTest#test07 25\n")
         # Python orders a set of strings anew in every process, by this seed.
         for shard in ("0", "8"):
             self.assertEqual(1, len({self.invoke("hoch", shard, "9", PYTHONHASHSEED=str(seed)).stdout for seed in range(8)}))
@@ -225,7 +221,7 @@ class DeviceTests(unittest.TestCase):
         return self.invoke("renew-times", PATH=f"{gh.parent}{os.pathsep}{os.environ['PATH']}")
 
     def test_renewing_takes_the_median_of_the_tests_that_passed_and_still_exist(self) -> None:
-        self.table("GoneTest#old 50\n")
+        self.times.write_text("GoneTest#old 50\n")
         case = f'<testcase classname="{CLASS}" name="%s" time="%s">%s</testcase>'
         run = self.renew(f"""
 [ "$run" != 3 ] || {{ echo "no valid artifacts found to download" >&2; exit 1; }}
@@ -236,12 +232,12 @@ mkdir -p "$dir/device-results-quer13-0/debug"
 """)
         self.assertEqual(0, run.returncode, run.stderr)
         # 16 and 26 s have the median 21, and no time falls below one step.
-        table = (self.folder / ".github/ci/device-times.txt").read_text()
+        table = self.times.read_text()
         self.assertEqual("ExampleTest#everywhere 20\nExampleTest#once 5\n", table)
 
     def test_a_failed_download_or_no_result_leaves_the_table_alone(self) -> None:
         for answer in ("HTTP 401: Bad credentials", "no valid artifacts found to download"):
             with self.subTest(answer):
-                self.table("ExampleTest#once 50\n")
+                self.times.write_text("ExampleTest#once 50\n")
                 self.assertNotEqual(0, self.renew(f'echo "{answer}" >&2; exit 1').returncode)
-                self.assertEqual("ExampleTest#once 50\n", (self.folder / ".github/ci/device-times.txt").read_text())
+                self.assertEqual("ExampleTest#once 50\n", self.times.read_text())

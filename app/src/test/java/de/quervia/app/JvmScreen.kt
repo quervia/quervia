@@ -1,0 +1,97 @@
+package de.quervia.app
+
+import android.Manifest
+import android.app.Activity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import de.quervia.app.data.BicycleRoute
+import org.junit.runner.Description
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+
+/** The screen of the emulator CI runs the device tests on. */
+internal const val PHONE_UPRIGHT = "w411dp-h914dp-port-420dpi"
+
+/**
+ * The app for JVM tests of whole screens: an empty box says "Karte bereit" in the place of every map, location and
+ * notifications are granted, and the status and navigation bars take the room they take on the emulator.
+ */
+internal class JvmApplication : QuerviaApplication() {
+    override fun startMaps() = Unit
+
+    override fun keepMapAlong(route: BicycleRoute) = Unit
+
+    override fun onCreate() {
+        super.onCreate()
+        testMap = { modifier -> Box(modifier.semantics { contentDescription = "Karte bereit" }) }
+        shadowOf(this).grantPermissions(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.POST_NOTIFICATIONS
+        )
+        showSystemBars()
+    }
+
+    /** Robolectric has the bars but does not show them unless told, by a class it keeps to itself. */
+    private fun showSystemBars() {
+        val systemUi = Class.forName("org.robolectric.shadows.SystemUi")
+        fun behavior(name: String) = systemUi.getDeclaredField(name).apply { isAccessible = true }.get(null)
+        val shown = systemUi.getDeclaredMethod("systemUiForDefaultDisplay").apply { isAccessible = true }.invoke(null)
+        systemUi.declaredMethods.single { it.name == "setBehavior" }.apply { isAccessible = true }
+            .invoke(shown, behavior("STANDARD_STATUS_BAR"), behavior("GESTURAL_NAVIGATION"))
+    }
+}
+
+internal fun emptyComposeRule(): ComposeTestRule = createEmptyComposeRule()
+
+/** On the device this keeps the screen of a failed test; on the JVM the failure itself says what stood where. */
+internal object FailureEvidence {
+    fun clear() = Unit
+    fun atPause(@Suppress("UNUSED_PARAMETER") activity: Activity) = Unit
+    fun save(@Suppress("UNUSED_PARAMETER") test: Description, @Suppress("UNUSED_PARAMETER") cause: Throwable) = Unit
+}
+
+/** Turns the activity across or upright and waits for the recreated map. */
+internal fun ComposeTestRule.turnTo(scenario: ActivityScenario<MainActivity>, across: Boolean) {
+    waitForIdle()
+    RuntimeEnvironment.setQualifiers(if (across) "+land" else "+port")
+    waitUntil(15_000) { onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+    waitForIdle()
+    scenario.onActivity { check(it.window.decorView.run { width > height } == across) { "Not turned" } }
+}
+
+internal fun setFontScale(scale: String) {
+    awaitSettledConfiguration()
+    RuntimeEnvironment.setFontScale(scale.toFloat())
+}
+
+internal fun systemFontScale(): String = RuntimeEnvironment.getFontScale().toString()
+
+internal fun awaitSettledConfiguration() = InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+
+internal fun ActivityScenario<MainActivity>.closeUpright() {
+    close()
+    RuntimeEnvironment.setQualifiers("+port")
+}
+
+/** Types [query] into [field], sends it and picks the first hit. */
+internal fun ComposeTestRule.searchAndPick(field: String, query: String) {
+    onNodeWithTag(field).performTextInput(query)
+    onNodeWithTag(field).performImeAction()
+    waitUntil(5_000) { onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
+    onAllNodesWithTag("searchResult").onFirst().performScrollTo().performClick()
+    waitUntil(5_000) { onAllNodesWithTag("searchList").fetchSemanticsNodes().isEmpty() }
+}

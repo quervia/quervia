@@ -905,6 +905,11 @@ internal fun setFontScale(scale: String, shell: (String) -> String) {
     awaitConfiguration("Schriftgröße $scale") { kotlin.math.abs((it.substringBefore(' ').toFloatOrNull() ?: 0f) - scale.toFloat()) < .01f }
 }
 
+internal fun setFontScale(scale: String) = setFontScale(scale, ::shell)
+
+/** The system's font scale; 1.0 where none was ever set. */
+internal fun systemFontScale(): String = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+
 /** Turns the activity upright and closes it once the system has turned, so the next launch starts without a turn pending. */
 internal fun ActivityScenario<MainActivity>.closeUpright() {
     try {

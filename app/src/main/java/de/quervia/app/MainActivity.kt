@@ -32,6 +32,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.quervia.app.data.AndroidLocationSource
+import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.HttpPlanningService
 import de.quervia.app.data.LocationSource
 import de.quervia.app.data.PlanningService
@@ -99,7 +100,15 @@ open class QuerviaApplication : Application() {
     internal var testPermissionDialog: ((Set<Grant>) -> Unit)? = null
     internal fun locationSource(): LocationSource = testLocation ?: AndroidLocationSource(this)
 
+    // JVM tests draw this in the place of every map (MapPlace).
+    internal var testMap: (@Composable (Modifier) -> Unit)? = null
+
     private val offlineRoute by lazy { OfflineRoute(this) }
+
+    // Downloads through MapLibre's native library, so JVM tests go without it like without startMaps.
+    internal open fun keepMapAlong(route: BicycleRoute) =
+        currentEndpoint().let { offlineRoute.prepare(route, planningService(it).mapStyle, it) }
+
     internal fun currentEndpoint(): String = getSharedPreferences("configuration", MODE_PRIVATE)
         .getString("endpoint", BuildConfig.DEFAULT_ENDPOINT)!!
 
@@ -117,7 +126,7 @@ open class QuerviaApplication : Application() {
             muted = settings.getBoolean("muted", false),
             clock = { clock()().toInstant().toEpochMilli() },
             saveMuted = { settings.edit { putBoolean("muted", it) } },
-            onRoute = { route -> currentEndpoint().let { offlineRoute.prepare(route, planningService(it).mapStyle, it) } },
+            onRoute = { route -> keepMapAlong(route) },
             onEnd = { offlineRoute.clear() }
         )
     }

@@ -20,10 +20,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import de.quervia.app.data.MapPoint
-import de.quervia.app.map.LabelSide
 import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.LocalNameCover
 import de.quervia.app.map.LocalStopTap
+import de.quervia.app.map.MapPlace
 import de.quervia.app.map.NameCover
 import de.quervia.app.map.NeedleInCorner
 import de.quervia.app.map.RouteMap
@@ -359,31 +359,29 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     Box(Modifier.fillMaxSize()) {
         // The route's stop names keep to the free map beside the inset's card and its line, not to the band the route is framed beside.
         // The card's line runs to its area from the card's side: the names there try that side last.
-        val facing = when (place?.side) {
-            InsetSide.LEFT -> LabelSide.WEST
-            InsetSide.TOP -> LabelSide.ABOVE
-            null -> null
-        }
+        val facing = place?.side?.facing
         val names = card.takeIf { inset != null }.let { NameCover(free, it?.card, listOfNotNull(it?.pointer), facing, it?.area) }
         CompositionLocalProvider(LocalMapReady provides { main = it }, LocalStopTap provides stopTap, LocalNameCover provides names) {
-            RouteMap(
-                style,
-                state,
-                planner.released(model::place),
-                Modifier.fillMaxSize().testTag("map"),
-                onCenter = model::mapMoved,
-                cover = cover,
-                onRecentered = model::recentered,
-                onPlace = { name, point ->
-                    planner.releaseFocus()
-                    model.showMapPlace(name, point)
-                },
-                placeCover = state.placeView?.let { frame.placeCover(cover, beside = beside != null) },
-                onTouched = model::mapTouched,
-                strip = strip,
-                trip = state.trip != null,
-                frameKey = 31 * (beside?.let { 31 * it.statusBar.toInt() + it.end.toInt() } ?: 0) + (place?.side?.ordinal?.plus(1) ?: 0)
-            )
+            MapPlace(Modifier.fillMaxSize().testTag("map")) { modifier ->
+                RouteMap(
+                    style,
+                    state,
+                    planner.released(model::place),
+                    modifier,
+                    onCenter = model::mapMoved,
+                    cover = cover,
+                    onRecentered = model::recentered,
+                    onPlace = { name, point ->
+                        planner.releaseFocus()
+                        model.showMapPlace(name, point)
+                    },
+                    placeCover = state.placeView?.let { frame.placeCover(cover, beside = beside != null) },
+                    onTouched = model::mapTouched,
+                    strip = strip,
+                    trip = state.trip != null,
+                    frameKey = 31 * (beside?.let { 31 * it.statusBar.toInt() + it.end.toInt() } ?: 0) + (place?.side?.ordinal?.plus(1) ?: 0)
+                )
+            }
         }
         // The chosen trip's first or last legs, enlarged where they are too small to read.
         if (inset != null && growth.shows(place)) {

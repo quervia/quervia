@@ -47,11 +47,13 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.data.MapPoint
 import de.quervia.app.map.FIXED_VIEW_PADDING_DP
 import de.quervia.app.map.FixedView
+import de.quervia.app.map.LabelSide
 import de.quervia.app.map.LocalFixedView
 import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.LocalNameCover
 import de.quervia.app.map.LocalShownNames
 import de.quervia.app.map.MapCover
+import de.quervia.app.map.MapPlace
 import de.quervia.app.map.NameCover
 import de.quervia.app.map.RouteMap
 import de.quervia.app.map.Segment
@@ -84,8 +86,8 @@ internal fun BoxScope.TripInsetOverlay(
     if (main != null) InsetOnMap(state, style, inset, main, cover, place, onCard, onUnnamed)
 }
 
-/** The side of the free map the inset takes: its left edge or its top. */
-internal enum class InsetSide { LEFT, TOP }
+/** The side of the free map the inset takes, its left edge or its top, and on which side of a stop a name would stand towards it. */
+internal enum class InsetSide(val facing: LabelSide) { LEFT(LabelSide.WEST), TOP(LabelSide.ABOVE) }
 
 /**
  * Where the inset stands: on [side] of the free map, with the [cover] the overview is framed under, which keeps its room; its
@@ -340,7 +342,7 @@ private fun InsetCard(
             LocalNameCover provides cover,
             LocalShownNames provides names
         ) {
-            RouteMap(style, shown, {}, Modifier.fillMaxSize(), saveKey = "inset")
+            MapPlace(Modifier.fillMaxSize()) { modifier -> RouteMap(style, shown, {}, modifier, saveKey = "inset") }
         }
         Text(
             inset.label,

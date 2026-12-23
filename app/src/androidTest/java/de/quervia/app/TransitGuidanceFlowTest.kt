@@ -2219,7 +2219,7 @@ class TransitGuidanceFlowTest {
      * Across at twice the font size the offered ride's time stands whole; the offer itself is taller than its room there and
      * scrolls within itself.
      */
-    @OnlyIn("hoch")
+    @OnlyIn("quer")
     @Test
     fun acrossAtTwiceTheFontSizeTheOfferedTimeStandsWhole() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
@@ -2482,7 +2482,7 @@ class TransitGuidanceFlowTest {
      * rows as fit: at least one, each whole between head and foot, and where a step is left out less room below the last one than
      * a row takes. Before, the rows stood all or none, and the room stayed empty.
      */
-    @OnlyIn("hoch")
+    @OnlyIn("quer")
     @Test
     fun acrossTheRowsAfterTheStageFillTheRoomRowByRow() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
@@ -3508,7 +3508,7 @@ class TransitGuidanceFlowTest {
      * and the close button stay, at every font size, and "Andere Verbindungen" is the first row that scrolls in the course, which
      * takes the whole column. Nothing of the sheet lies under the status bar.
      */
-    @OnlyIn("quer")
+    @OnlyIn("hoch")
     @Test
     fun theStepsKeepTheirTopAndOpenOnAWholeRow() = atFontScales("1.0", "1.3", "2.0") { scale ->
         now = at(7, 58)

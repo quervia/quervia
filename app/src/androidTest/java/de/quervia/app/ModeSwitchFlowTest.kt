@@ -499,7 +499,7 @@ class ModeSwitchFlowTest {
      * stays one line, also at 1.3 times the font size, "Früher" at its right end. Below it stand two whole connections and the start
      * of a third. At 1.3 the list opens with two whole connections and the time row scrolled out above them.
      */
-    @OnlyIn("hoch")
+    @OnlyIn("quer")
     @Test
     fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections() {
         acrossFixture()

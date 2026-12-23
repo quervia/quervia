@@ -82,8 +82,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: .github/ci/device-plan.sh
 
-  # Each variant's tests are split into shards on runners of their own (the runner's numShards/shardIndex): a variant
-  # alone runs 35 to 50 minutes on one emulator, almost all of it test time. Each planned test runs in
+  # Each variant's tests are split into shards on runners of their own (the runner's numShards/shardIndex): the measured
+  # sum of test times per variant is 27 to 36 minutes before build and emulator setup. Each planned test runs in
   # exactly one shard. @OnlyIn selects a single required variant. The split hashes the test name, so a slow test
   # (TransitGuidanceFlowTest, up to 2 minutes) makes its shard the slowest.
   # Every shard starts from one emulator snapshot, taken once the system has come to rest (.github/ci/emulator-settle.sh): a
@@ -275,10 +275,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: device-results-${{ matrix.variant }}-${{ matrix.shard }}
+          # Keep the original name on the first attempt. gh run download takes only one artifact per name.
+          name: device-results-${{ matrix.variant }}-${{ matrix.shard }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: .claude/verify-out/device-${{ matrix.variant }}-results/**/TEST-*.xml
           retention-days: 7
-          if-no-files-found: ignore
+          if-no-files-found: error
       # A red shard, and one with a warning after a hang, leaves for each failed test its logcat, and the screen, windows and
       # input focus from before it gave way (verify.sh, at most 5 tests). A green shard leaves nothing to upload.
       - uses: actions/upload-artifact@v4

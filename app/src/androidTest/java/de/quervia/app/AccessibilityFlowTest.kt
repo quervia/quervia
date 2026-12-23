@@ -227,7 +227,7 @@ class AccessibilityFlowTest {
      * Across at 1.3 times the font size the panel below the fields is hardly higher than "Hinweise". A tap on it brings the
      * notes into view, the first of them whole, instead of folding them out below the panel's edge with only the arrow turning.
      */
-    @OnlyIn("hoch")
+    @OnlyIn("quer")
     @Test
     fun acrossWithALargeFontTheOpenedNotesComeIntoView() {
         setFontScale("1.3", ::shell)
@@ -336,7 +336,7 @@ class AccessibilityFlowTest {
         }
     }
 
-    @OnlyIn("hoch")
+    @OnlyIn("quer")
     @Test
     fun acrossAtLargeTypeTwoConnectionsStandWholeAboveTheSwitch() {
         setFontScale("1.3", ::shell)
@@ -379,7 +379,7 @@ class AccessibilityFlowTest {
      * Across at twice the font size the column still shows one whole connection between its head and the switch, and no field
      * of the switch breaks its duration: the fields stay at 1.3 there.
      */
-    @OnlyIn("hoch")
+    @OnlyIn("quer")
     @Test
     fun acrossAtTwiceTheFontSizeTheListKeepsAWholeConnectionAndTheDurationsWhole() {
         setFontScale("2.0", ::shell)

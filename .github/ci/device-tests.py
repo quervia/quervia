@@ -34,9 +34,23 @@ def plan(variant: str) -> tuple[set[str], set[str], set[str]]:
     return included, excluded, server
 
 
-def check(results: Path, expected: set[str], server: set[str]) -> None:
+def latest_reports(results: Path, variant: str) -> list[Path]:
+    # Only failed shards may have run again. A successful shard can still be on its first attempt.
+    latest: dict[str, tuple[int, Path]] = {}
+    for folder in results.iterdir():
+        match = re.fullmatch(rf"device-results-{re.escape(variant)}-(\d+)(?:-attempt-(\d+))?", folder.name)
+        if not match:
+            sys.exit(f"Unexpected result folder: {folder}")
+        shard, number = match.groups()
+        attempt = int(number or 1)
+        if shard not in latest or attempt > latest[shard][0]:
+            latest[shard] = (attempt, folder)
+    return [report for _, folder in latest.values() for report in folder.rglob("TEST-*.xml")]
+
+
+def check(reports: list[Path], expected: set[str], server: set[str]) -> None:
     seen = set()
-    for report in results.rglob("TEST-*.xml"):
+    for report in reports:
         for case in ET.parse(report).iter("testcase"):
             name = f"{case.attrib['classname']}#{case.attrib['name']}"
             if name in seen or name not in expected:
@@ -52,6 +66,6 @@ def check(results: Path, expected: set[str], server: set[str]) -> None:
 if __name__ == "__main__":
     included, excluded, server = plan(sys.argv[1])
     if len(sys.argv) == 3:
-        check(Path(sys.argv[2]), included, server)
+        check(latest_reports(Path(sys.argv[2]), sys.argv[1]), included, server)
     elif excluded:
         print("android.testInstrumentationRunnerArguments.notClass=" + ",".join(sorted(excluded)))

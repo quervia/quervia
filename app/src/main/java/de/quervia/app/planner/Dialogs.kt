@@ -1,6 +1,8 @@
 package de.quervia.app.planner
 
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -12,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -141,12 +145,31 @@ private fun DateAndTime(today: LocalDate, date: LocalDate, choose: (LocalDate) -
             }
         }.focusGroup()
     }
-    TimeInput(time, focus.testTag("timeInput"))
+    TimeInput(time, focus.keepHourOnTouch(time).testTag("timeInput"))
     Text(
         "Wähle eine Zeit innerhalb des Fahrplans.",
         style = Quervia.type.label.inControl(),
         color = Quervia.colors.muted
     )
+}
+
+/**
+ * Material moves on to the minutes on any edit that leaves two digits in the hour field, and the cursor that a first touch
+ * sets counts as one: the user who taps the hour to type it would type the minutes. A touch that starts on the hour field
+ * therefore keeps the hour selected; typing and the keyboard's "next" still move on.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+private fun Modifier.keepHourOnTouch(time: TimePickerState) = pointerInput(time) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        // Material lays out hour, separator and minutes from left to right, both fields equally wide.
+        if (down.position.x < size.width / 2 && time.selection == TimePickerSelectionMode.Hour) {
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Final)
+                time.selection = TimePickerSelectionMode.Hour
+            } while (event.changes.any { it.pressed })
+        }
+    }
 }
 
 /** The calendar for another day. It works on UTC midnight millis; only the calendar date is taken from it. */

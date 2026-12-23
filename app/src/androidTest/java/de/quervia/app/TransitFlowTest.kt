@@ -1676,9 +1676,17 @@ class TransitFlowTest {
             compose.onNodeWithTag("timeArrive").assertIsSelected()
             assertTimeChoicesReachable()
             val fields = compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(hasTestTag("timeInput")))
+            val anyFocused = { fields.fetchSemanticsNodes().any { it.config[SemanticsProperties.Focused] } }
             val hour = fields[0].performScrollTo().assertIsDisplayed()
-            compose.tapWhereItStands(hour, "hour") {
-                fields.fetchSemanticsNodes().any { it.config[SemanticsProperties.Focused] }
+            compose.tapWhereItStands(hour, "hour", anyFocused)
+            compose.waitForIdle()
+            hour.assertIsFocused()
+            // The other way round the taps still switch: to the minutes and back.
+            compose.tapWhereItStands(compose.onNodeWithContentDescription("Select minutes"), "minutes") {
+                fields[1].fetchSemanticsNode().config[SemanticsProperties.Focused]
+            }
+            compose.tapWhereItStands(compose.onNodeWithContentDescription("Select hour"), "hour chip") {
+                fields[0].fetchSemanticsNode().config[SemanticsProperties.Focused]
             }
         } finally {
             scenario.close()

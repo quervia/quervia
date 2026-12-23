@@ -2,6 +2,8 @@ package de.quervia.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -17,6 +19,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import de.quervia.app.data.BicycleRoute
 import java.lang.reflect.Method
 import org.junit.runner.Description
@@ -24,8 +28,29 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.TestLifecycleApplication
 
-/** The screen of the emulator CI runs the device tests on. */
-internal const val PHONE_UPRIGHT = "w411dp-h914dp-port-420dpi"
+/**
+ * The screen of the emulator CI runs the device tests on, upright and across. In pixels, and in full at every turn: from whole
+ * dp, or from the last size with "+land" alone, Robolectric rounds the pixels down, a few more with each turn.
+ */
+internal const val PHONE_UPRIGHT = "port-420dpi-1080x2400"
+private const val PHONE_ACROSS = "land-420dpi-2400x1080"
+
+private fun turnDisplay(across: Boolean) = RuntimeEnvironment.setQualifiers("+" + if (across) PHONE_ACROSS else PHONE_UPRIGHT)
+
+private fun Context.isAcross() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+/** Fails where the display, as the app is told of it, has not exactly the emulator's size, upright or across. */
+private fun assertDisplay(across: Boolean) = RuntimeEnvironment.getApplication().run {
+    assertSize("The display", resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels, across)
+}
+
+private fun Activity.assertWindow(across: Boolean) = assertSize("The window", window.decorView.width, window.decorView.height, across)
+
+private fun Context.assertSize(what: String, width: Int, height: Int, across: Boolean) {
+    val size = resources.configuration.run { "${width}x$height px, ${screenWidthDp}x$screenHeightDp dp" }
+    val intended = if (across) "2400x1080 px, 914x411 dp" else "1080x2400 px, 411x914 dp"
+    check(size == intended) { "$what is $size instead of $intended" }
+}
 
 /**
  * The app for JVM tests of whole screens: an empty box says "Karte bereit" in the place of every map, location and
@@ -51,7 +76,7 @@ internal class JvmApplication :
         SystemBars.show("STANDARD_STATUS_BAR", "GESTURAL_NAVIGATION")
     }
 
-    override fun beforeTest(method: Method?) = Unit
+    override fun beforeTest(method: Method?) = assertDisplay(isAcross())
 
     override fun prepareTest(test: Any?) = Unit
 
@@ -89,15 +114,20 @@ internal object FailureEvidence {
 /** Turns the activity across or upright and waits for the recreated map. */
 internal fun ComposeTestRule.turnTo(scenario: ActivityScenario<MainActivity>, across: Boolean) {
     waitForIdle()
-    RuntimeEnvironment.setQualifiers(if (across) "+land" else "+port")
+    turnDisplay(across)
     waitUntil(15_000) { onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
     waitForIdle()
-    scenario.onActivity { check(it.window.decorView.run { width > height } == across) { "Not turned" } }
+    assertDisplay(across)
+    scenario.onActivity { it.assertWindow(across) }
 }
 
 internal fun setFontScale(scale: String) {
     awaitSettledConfiguration()
     RuntimeEnvironment.setFontScale(scale.toFloat())
+    awaitSettledConfiguration()
+    val across = RuntimeEnvironment.getApplication().isAcross()
+    assertDisplay(across)
+    ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).forEach { it.assertWindow(across) }
 }
 
 internal fun systemFontScale(): String = RuntimeEnvironment.getFontScale().toString()
@@ -106,7 +136,8 @@ internal fun awaitSettledConfiguration() = InstrumentationRegistry.getInstrument
 
 internal fun ActivityScenario<MainActivity>.closeUpright() {
     close()
-    RuntimeEnvironment.setQualifiers("+port")
+    turnDisplay(across = false)
+    assertDisplay(across = false)
 }
 
 /** Types [query] into [field], sends it and picks the first hit. */

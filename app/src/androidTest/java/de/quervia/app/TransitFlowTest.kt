@@ -742,9 +742,16 @@ class TransitFlowTest {
             compose.onNodeWithTag("closeConnection").performClick()
             compose.onAllNodesWithTag("connection").assertCountEquals(3)
             assertEquals(listed, cards[2].fetchSemanticsNode().boundsInRoot)
+            val map = compose.loadedMap(scenario)
+            compose.waitForStillCamera(scenario, map)
+            val rested = AtomicBoolean(false)
+            scenario.onActivity { map.addOnCameraIdleListener { rested.set(true) } }
             cards[1].performScrollTo().performClick()
             compose.onNodeWithTag("tripTimes", useUnmergedTree = true).assertTextEquals("08:20 – 09:21")
-            // One ride from end to end: nothing too small to read, no inset.
+            // One ride from end to end: nothing too small to read, no inset. An inset's card would be placed only once the map has
+            // come to rest on the trip.
+            compose.waitUntil(5_000) { rested.get() }
+            compose.waitForIdle()
             compose.onNodeWithTag("tripInset").assertDoesNotExist()
             androidx.test.espresso.Espresso.pressBack()
             compose.onNodeWithTag("legDetails", useUnmergedTree = true).assertDoesNotExist()

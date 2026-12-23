@@ -2413,6 +2413,15 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             val map = compose.loadedMap(scenario)
             compose.waitForStillCamera(scenario, map)
             compose.waitForIdle()
+            // The card is placed only once the main map has come to rest on the trip, which can be after the wait above.
+            val shown = runCatching {
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
+            }.isSuccess
+            // Up to 1.3 times the font size the card has room to name the boarding stop; larger it may give up, never misname it.
+            val fontScale = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.fontScale
+            val mustShow = fontScale <= 1.3f
+            if (!mustShow && !shown) return
+            assertTrue("Kein Ausschnitt bei Schrift $fontScale", shown)
             val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
             val mapBox = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
             compose.onAllNodes(SemanticsMatcher.keyIsDefined(InsetPointer)).fetchSemanticsNodes().forEach { node ->
@@ -2423,11 +2432,6 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
                     assertTrue("Rahmen oder Linie des Ausschnitts bei $at außerhalb der Karte $mapBox", mapBox.inflate(1f).contains(at))
                 }
             }
-            // Up to 1.3 times the font size the card has room to name the boarding stop; larger it may give up, never misname it.
-            val fontScale = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.fontScale
-            val mustShow = fontScale <= 1.3f
-            if (!mustShow && compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isEmpty()) return
-            assertTrue("Kein Ausschnitt bei Schrift $fontScale", compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty())
             val named = AtomicReference<List<String>>(emptyList())
             val walk = AtomicReference(0f)
             val read = runCatching {

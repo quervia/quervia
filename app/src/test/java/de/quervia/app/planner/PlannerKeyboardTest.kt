@@ -45,6 +45,7 @@ internal class PlannerKeyboardTest {
     private var asked = 0
     private var composed = 0
     private var hold: CompletableDeferred<Unit>? = null
+    private var left = 0L
 
     /** Android's side. [deaf], it drops every request, as it does while an earlier one is under way. */
     private var deaf = false
@@ -68,7 +69,12 @@ internal class PlannerKeyboardTest {
         view = LocalView.current
         SeeTheKeyboard()
         CompositionLocalProvider(LocalSoftwareKeyboardController provides android) {
-            ProvidePlannerKeyboard(hold = { CompletableDeferred<Unit>().also { hold = it }.await() }) {
+            ProvidePlannerKeyboard(
+                hold = { millis ->
+                    left = millis
+                    CompletableDeferred<Unit>().also { hold = it }.await()
+                }
+            ) {
                 SideEffect { composed++ }
                 QuerviaTheme {
                     Column {
@@ -114,10 +120,16 @@ internal class PlannerKeyboardTest {
         asked = 0
     }
 
-    /** Lets the keyboard stay as it is, for long enough to count. Time stands still otherwise, so a slow machine changes nothing. */
-    private fun letItStay() {
-        compose.runOnIdle { hold?.complete(Unit) }
-        compose.waitForIdle()
+    /** Lets the keyboard stay as it is for [millis]. Time stands still otherwise, so a slow machine changes nothing. */
+    private fun letItStay(millis: Long = HOLD_MILLIS) {
+        var rest = millis
+        while (rest > 0 && hold?.isActive == true) {
+            val step = minOf(rest, left)
+            rest -= step
+            left -= step
+            if (left == 0L) compose.runOnIdle { hold?.complete(Unit) }
+            compose.waitForIdle()
+        }
     }
 
     private fun assertLeft(there: Boolean, requests: Int) {
@@ -160,6 +172,18 @@ internal class PlannerKeyboardTest {
         keyboard(true)
         letItStay()
         assertLeft(there = false, requests = 1)
+    }
+
+    /** Two requests to show it can be on their way. */
+    @Test fun aLeftoverKeyboardThatOpensOnceMoreIsHiddenOnceMore() {
+        tap("startField")
+        letGoOfTheField()
+        asked = 0
+        repeat(2) {
+            keyboard(true)
+            letItStay()
+        }
+        assertLeft(there = false, requests = 2)
     }
 
     /** Asked between two hidings on their way, it would run into the second. */
@@ -260,6 +284,77 @@ internal class PlannerKeyboardTest {
         keyboard(false)
         letItStay()
         assertLeft(there = false, requests = 0)
+    }
+
+    /** The user closes [field]'s keyboard as soon as it is there. */
+    private fun assertAKeyboardClosedAtOnceStaysClosed(field: String) {
+        tap(field)
+        asked = 0
+        keyboard(true)
+        keyboard(false)
+        letItStay()
+        assertLeft(there = false, requests = 0)
+    }
+
+    /** The keyboard had come. That it is gone when the search is closed does not mean that it is still on its way. */
+    @Test fun afterAClosedKeyboardAndAClosedSearchTheNextOneStaysClosedToo() {
+        tap("startField")
+        keyboard(true)
+        keyboard(false)
+        letGoOfTheField()
+        assertAKeyboardClosedAtOnceStaysClosed("startField")
+    }
+
+    @Test fun afterAClosedKeyboardTheOneOfAnotherFieldStaysClosedToo() {
+        tap("startField")
+        keyboard(true)
+        keyboard(false)
+        assertAKeyboardClosedAtOnceStaysClosed("destinationField")
+    }
+
+    /** In the background the window has no keyboard, and Android brings it back with the app. */
+    @Test fun afterATimeInTheBackgroundAClosedKeyboardStaysClosed() {
+        tap("startField")
+        keyboard(true)
+        keyboard(false)
+        keyboard(true)
+        letGoOfTheField()
+        keyboard(false)
+        assertAKeyboardClosedAtOnceStaysClosed("startField")
+    }
+
+    /** Left and tapped again so soon that the keyboard never went. */
+    @Test fun afterAFieldLeftForAMomentAClosedKeyboardStaysClosed() {
+        tap("startField")
+        keyboard(true)
+        letGoOfTheField()
+        tap("startField")
+        letItStay()
+        asked = 0
+        keyboard(false)
+        letItStay()
+        assertLeft(there = false, requests = 0)
+    }
+
+    /** Left before its keyboard came, and none came for long after: the next one has nothing to do with it. */
+    @Test fun anOverlapEndsByItself() {
+        tap("destinationField")
+        letGoOfTheField()
+        letItStay(LATE_MILLIS)
+        assertAKeyboardClosedAtOnceStaysClosed("startField")
+    }
+
+    /** Both requests used up on one field, the next one has its own. */
+    @Test fun everyTapHasItsOwnRequests() {
+        interruptOneAndTapTheNext()
+        deaf = true
+        repeat(3) { letItStay() }
+        assertLeft(there = false, requests = 2)
+        deaf = false
+        letGoOfTheField()
+        tap("startField")
+        letItStay()
+        assertLeft(there = true, requests = 3)
     }
 
     @Test fun theScreenIsNotComposedAgainWhenTheKeyboardComesOrGoes() {

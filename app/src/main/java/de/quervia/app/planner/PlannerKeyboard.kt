@@ -22,7 +22,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
 /** How long the keyboard has to stay as it is before that counts: as wished it has arrived, otherwise it is asked again. */
-private const val HOLD_MILLIS = 2_000L
+internal const val HOLD_MILLIS = 2_000L
+
+/** How long a keyboard can still be on its way while none is there. */
+internal const val LATE_MILLIS = 8_000L
 
 /** How often a field asks for its keyboard again. */
 private const val MAX_REQUESTS = 2
@@ -47,35 +50,34 @@ internal class PlannerKeyboard(private val android: SoftwareKeyboardController?)
         android?.hide()
     }
 
-    /** [hold] waits [HOLD_MILLIS] in real time, which the keyboard's process keeps to, not by the clock of the frames. */
-    suspend fun follow(visible: () -> Boolean, hold: suspend () -> Unit) {
+    /** [hold] waits that many milliseconds in real time, which the keyboard's process keeps to, not by the clock of the frames. */
+    suspend fun follow(visible: () -> Boolean, hold: suspend (Long) -> Unit) {
         var wish = wanted
+        var followed = false
         var overlap = false
         var requests = 0
         snapshotFlow { wanted to visible() }.collectLatest { (wanted, visible) ->
             if (wanted != wish) {
-                overlap = overlap || visible != wish
+                // A keyboard that had followed the last wish and is gone since was closed by the user: nothing is on its way.
+                overlap = overlap || !followed
                 wish = wanted
+                followed = false
                 requests = 0
             }
-            when {
-                !overlap -> Unit
-                // Only a keyboard that stays ends the overlap: while none is there, one can still be on its way.
-                visible && wanted -> {
-                    hold()
-                    overlap = false
-                }
-                visible -> {
-                    hold()
-                    android?.hide()
-                }
+            followed = followed || visible == wanted
+            if (!overlap) return@collectLatest
+            if (visible) hold(HOLD_MILLIS)
+            if (!visible || !wanted) {
+                if (visible) android?.hide()
                 // More than once: it can come and go too quickly to be seen. Not without end: the user may be the one who closes it.
-                wanted -> while (requests < MAX_REQUESTS) {
-                    hold()
+                while (wanted && requests < MAX_REQUESTS) {
+                    hold(HOLD_MILLIS)
                     requests++
                     android?.show()
                 }
+                hold(LATE_MILLIS)
             }
+            overlap = false
         }
     }
 }
@@ -86,7 +88,7 @@ private val LocalPlannerKeyboard = staticCompositionLocalOf<PlannerKeyboard?> { 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProvidePlannerKeyboard(
-    hold: suspend () -> Unit = { withContext(Dispatchers.Default) { delay(HOLD_MILLIS) } },
+    hold: suspend (Long) -> Unit = { withContext(Dispatchers.Default) { delay(it) } },
     content: @Composable () -> Unit
 ) {
     val android = LocalSoftwareKeyboardController.current

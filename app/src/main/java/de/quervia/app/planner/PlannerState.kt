@@ -380,12 +380,8 @@ internal data class PlannerState(
      * guidance with what lies behind the rider in grey.
      */
     val mapRoute: MapRoute get() = when (mode) {
-        TravelMode.BICYCLE, TravelMode.CAR ->
-            (navigation?.route ?: route)?.mapRoute(
-                car = navigation?.pace?.let { it == Pace.CAR } ?: (mode == TravelMode.CAR),
-                navigation?.progress
-            )
-                ?: MapRoute(emptyList())
+        TravelMode.BICYCLE -> streetRoute(Pace.BICYCLE)
+        TravelMode.CAR -> streetRoute(Pace.CAR)
         TravelMode.TRANSIT -> navigation?.connection?.mapRoute(
             navigation.transit,
             navigation.rider,
@@ -394,6 +390,10 @@ internal data class PlannerState(
             ?: shownConnection?.mapRoute(null, null)
             ?: MapRoute(emptyList())
     }
+
+    /** The guided route as it is travelled, else the planned one as by [planned]. */
+    private fun streetRoute(planned: Pace): MapRoute =
+        (navigation?.route ?: route)?.mapRoute(navigation?.pace ?: planned, navigation?.progress) ?: MapRoute(emptyList())
 
     val mapLegs: List<MapLeg> get() = mapRoute.legs
 
@@ -430,8 +430,11 @@ internal fun PlannerState.clearedTransit() = copy(
     pageNotice = null
 )
 
-internal fun PlannerState.withRoute(mode: TravelMode, answer: RouteAnswer) =
-    if (mode == TravelMode.CAR) copy(car = answer) else copy(bicycle = answer)
+internal fun PlannerState.withRoute(mode: TravelMode, answer: RouteAnswer) = when (mode) {
+    TravelMode.BICYCLE -> copy(bicycle = answer)
+    TravelMode.CAR -> copy(car = answer)
+    TravelMode.TRANSIT -> this
+}
 
 internal fun Throwable.problem(fallback: String) = (this as? PlanningException)?.problem ?: PlanningProblem(fallback, Recovery.RETRY)
 

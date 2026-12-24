@@ -522,19 +522,28 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         )
     }.getOrNull()
 
-    override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute = route(start, destination, car = false)
+    override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute =
+        route(start, destination, mode = null) { notPlannable(it, PlanningException(NO_ROUTE), "Fahrradrouten planen") }
 
-    override suspend fun carRoute(start: MapPoint, destination: MapPoint): BicycleRoute = route(start, destination, car = true)
-
-    private suspend fun route(start: MapPoint, destination: MapPoint, car: Boolean): BicycleRoute {
-        val body = JSONObject().put("start", start.json()).put("destination", destination.json()).apply { if (car) put("mode", "car") }
-        val json = post("/route", body, readTimeout = 25_000, "Die Routenplanung") { status, answer ->
-            when {
-                status != HTTP_UNPROCESSABLE -> null
-                !car -> notPlannable(answer, PlanningException(NO_ROUTE), "Fahrradrouten planen")
-                answer?.optString("error") == "no_car" -> PlanningException(NO_CAR_SERVICE, Recovery.CHANGE_MODE)
-                else -> notPlannable(answer, PlanningException(NO_CAR_ROUTE), "Autorouten planen")
+    override suspend fun carRoute(start: MapPoint, destination: MapPoint): BicycleRoute =
+        route(start, destination, mode = "car") { answer ->
+            if (answer?.optString("error") == "no_car") {
+                PlanningException(NO_CAR_SERVICE, Recovery.CHANGE_MODE)
+            } else {
+                notPlannable(answer, PlanningException(NO_CAR_ROUTE), "Autorouten planen")
             }
+        }
+
+    /** [mode] as the service names it, null for its default, the bicycle; [refused] says why it plans no such route. */
+    private suspend fun route(
+        start: MapPoint,
+        destination: MapPoint,
+        mode: String?,
+        refused: (JSONObject?) -> PlanningException
+    ): BicycleRoute {
+        val body = JSONObject().put("start", start.json()).put("destination", destination.json()).putOpt("mode", mode)
+        val json = post("/route", body, readTimeout = 25_000, "Die Routenplanung") { status, answer ->
+            if (status == HTTP_UNPROCESSABLE) refused(answer) else null
         }
         val route = planningResult { parseRoute(json) }.getOrNull()
         return route?.takeIf {

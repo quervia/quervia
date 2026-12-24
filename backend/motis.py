@@ -87,14 +87,14 @@ class HttpPool:
     @staticmethod
     def _read(sock: socket.socket, response: http.client.HTTPResponse, deadline: float) -> bytes:
         """The whole body by the deadline. The socket's own timeout starts anew with every piece, so one that trickles in never ends."""
-        pieces = []
-        while piece := response.read1(65536):
-            pieces.append(piece)
+        pieces: list[bytes] = []
+        while not pieces or pieces[-1]:
             left = deadline - time.monotonic()
             if left <= 0:
                 raise TimeoutError("timeout")
             if not response.isclosed():
                 sock.settimeout(left)
+            pieces.append(response.read1(65536))
         if response.length:
             raise http.client.IncompleteRead(b"".join(pieces), response.length)
         response.close()

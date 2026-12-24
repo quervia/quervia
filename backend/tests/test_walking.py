@@ -253,6 +253,30 @@ class NoWalkTest(WalkingTestCase):
             took = time.monotonic() - began
         self.assertLess(took, 0.95)
 
+    def test_time_spent_waiting_for_the_headers_counts_for_the_body_too(self):
+        with socket.create_server(("127.0.0.1", 0)) as listener:
+
+            def late():
+                connection, _ = listener.accept()
+                with connection:
+                    connection.recv(65536)
+                    time.sleep(0.4)
+                    connection.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n")
+                    connection.settimeout(5)
+                    # No body: this ends when the gateway hangs up.
+                    with contextlib.suppress(OSError):
+                        connection.recv(1)
+
+            upstream = threading.Thread(target=late)
+            upstream.start()
+            router = motis.MotisRouter(f"http://127.0.0.1:{listener.getsockname()[1]}")
+            began = time.monotonic()
+            with patch.object(motis, "WALK_BUDGET_SECONDS", 0.6), self.assertRaises(motis.TimedOut):
+                router.walk(point("50.9413,6.9583"), point("50.9364,6.9469"))
+            upstream.join()
+            took = time.monotonic() - began
+        self.assertLess(took, 0.9)
+
     def test_both_questions_together_stay_within_one_time_limit(self):
         def slow(path, params):
             time.sleep(0.25)

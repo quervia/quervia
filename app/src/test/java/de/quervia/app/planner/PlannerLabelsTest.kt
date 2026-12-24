@@ -52,16 +52,18 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertEquals(listOf("Start", "500 m"), firstStepPlaces(steps))
     }
 
-    @Test fun `the switch keeps short trips in minutes and includes both units on long trips`() {
-        assertEquals("1\u00A0Std. 1\u00A0Min.", switchDuration(3660.0, transit = true))
-        assertEquals("1\u00A0Std.", switchDuration(3600.0, transit = false))
+    @Test fun `the switch says minutes below an hour and hours with two-digit minutes from there on`() {
         assertEquals("34${NBSP}Min.", switchDuration(34 * 60.0, transit = true))
         assertEquals("6${NBSP}Min.", switchDuration(5 * 60.0 + 1, transit = false))
         assertEquals("59${NBSP}Min.", switchDuration(59 * 60.0 + 20, transit = true))
-        assertEquals("1\u00A0Std. 32\u00A0Min.", switchDuration(92 * 60.0, transit = true))
-        assertEquals("1\u00A0Std. 50\u00A0Min.", switchDuration(110 * 60.0, transit = true))
-        assertEquals("2${NBSP}Std. 1${NBSP}Min.", switchDuration(121 * 60.0, transit = false))
-        assertEquals("2${NBSP}Std.", switchDuration(119 * 60.0 + 30, transit = false))
+        assertEquals("1:00${NBSP}h", switchDuration(59 * 60.0 + 20, transit = false))
+        assertEquals("1:00${NBSP}h", switchDuration(3600.0, transit = false))
+        assertEquals("1:01${NBSP}h", switchDuration(3660.0, transit = true))
+        assertEquals("1:32${NBSP}h", switchDuration(92 * 60.0, transit = true))
+        assertEquals("2:01${NBSP}h", switchDuration(121 * 60.0, transit = false))
+        assertEquals("2:00${NBSP}h", switchDuration(119 * 60.0 + 30, transit = false))
+        assertEquals("2:35${NBSP}h", switchDuration(155 * 60.0, transit = false))
+        assertEquals("11:05${NBSP}h", switchDuration(665 * 60.0, transit = false))
     }
 
     @Test fun `a time chosen before both points is used for the transit answer asked beside the route`() = runTest(dispatcher) {

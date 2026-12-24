@@ -25,9 +25,11 @@ import de.quervia.app.place.ArrivalNote
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.clock
+import de.quervia.app.ui.CutRows
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
+import de.quervia.app.ui.cutRowKey
 import java.time.ZonedDateTime
 
 /**
@@ -133,3 +135,18 @@ internal fun RouteTrafficLines(route: BicycleRoute) {
 
 /** How far a bicycle route climbs and descends, as „230 m bergauf, 180 m bergab“. */
 internal fun climbLabel(climb: Climb): String = "${climb.upMeters}${NBSP}m bergauf, ${climb.downMeters}${NBSP}m bergab"
+
+/**
+ * What the time of a walk leaves out: the service takes a hill as fast as the level way beside it. Higher than "Hinweise" beside
+ * it where it wraps at large type, so it keeps out of the fade by itself.
+ */
+@Composable
+internal fun LevelTimeNote(cut: CutRows, modifier: Modifier) {
+    val key = cutRowKey(cut)
+    Text(
+        "Zeit ohne Steigungen",
+        with(cut) { Modifier.cutControl(key) }.then(modifier).padding(end = 8.dp).testTag("routeTimeLevel"),
+        color = Quervia.colors.muted,
+        style = Quervia.type.note
+    )
+}

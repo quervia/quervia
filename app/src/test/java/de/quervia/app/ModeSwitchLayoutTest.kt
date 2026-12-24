@@ -38,7 +38,7 @@ internal class ModeSwitchLayoutTest(private val heldAcross: Boolean) : ModeSwitc
     @Before fun hold() = holdPhone(heldAcross)
 
     @Test fun acrossThePlanningStillLeavesTheMapRoom() {
-        listOf(bicycleGate, transitGate, carGate).forEach { it.complete(Unit) }
+        everyModeAnswers()
         for (scale in listOf("1.0", "1.3", "2.0")) {
             setFontScale(scale)
             planningLeavesTheMapRoom()

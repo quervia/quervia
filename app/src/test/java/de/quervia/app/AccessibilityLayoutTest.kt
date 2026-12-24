@@ -151,7 +151,7 @@ internal class AccessibilityLayoutTest(private val heldAcross: Boolean) : Access
         for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) {
             assertEquals("$tag: Dauer in einer Zeile", 1, textLayout("${tag}Duration").lineCount)
         }
-        compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1\u00A0Std. 34\u00A0Min.")
+        compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1:34\u00A0h")
         assertStartNotCut()
         // The destination in the head wraps rather than being cut.
         cutShort(textLayout("routeTitle"))?.let { fail("Ziel im Kopf gekürzt: $it") }

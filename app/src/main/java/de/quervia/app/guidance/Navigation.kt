@@ -104,7 +104,12 @@ internal fun spokenDuration(minutes: Int): String {
 internal fun switchMinutes(seconds: Double, transit: Boolean) =
     if (transit) (seconds / SECONDS_PER_MINUTE).roundToInt() else shownMinutes(seconds)
 
-internal fun switchDuration(seconds: Double, transit: Boolean) = durationMinutes(switchMinutes(seconds, transit), NBSP)
+/** As short as the switch needs it, so that no field breaks its duration: „48 Min.“, from one hour „2:35 h“. */
+internal fun switchDuration(seconds: Double, transit: Boolean): String {
+    val minutes = switchMinutes(seconds, transit)
+    if (minutes < MINUTES_PER_HOUR) return "$minutes${NBSP}Min."
+    return "${minutes / MINUTES_PER_HOUR}:${"%02d".format(minutes % MINUTES_PER_HOUR)}${NBSP}h"
+}
 
 /** Distances are shown and spoken in steps a rider can judge: 10 m below 100 m, 50 m below 1 km, then tenths of a kilometre. */
 internal object DistanceSteps {

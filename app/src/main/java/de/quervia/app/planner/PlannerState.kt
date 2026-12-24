@@ -134,7 +134,7 @@ internal data class MapStop(
 
 /**
  * The planning screen's main view. START: only the search and the map. SEARCH: the search as a list. PLACE: the place
- * view. CHOOSING: start and destination as fields, while one is missing. ROUTE: the bicycle or car route. CONNECTIONS: the list
+ * view. CHOOSING: start and destination as fields, while one is missing. ROUTE: the bicycle, walking or car route. CONNECTIONS: the list
  * of connections. TRIP: the chosen connection, in place of the list. While start or destination of a whole route are
  * changed, the route or the list stays below the fields: only the [PlannerState.bar] changes.
  */
@@ -222,6 +222,8 @@ internal data class PlannerState(
     /** The favourite just removed from the open search, with its place in the list, until undone or the search closes. */
     val removedFavorite: RemovedFavorite? = null,
     val dataStatus: DataStatus? = null,
+    /** Whether the service plans ways on foot, as it last said; a failed question about its status leaves it. */
+    val offersWalk: Boolean = false,
     val navigation: Navigation? = null,
     /** The own position while the app is in front and location is granted; it never leaves the device. */
     val position: LocationOutcome.Fix? = null,
@@ -238,6 +240,13 @@ internal data class PlannerState(
     val locationGranted: Boolean = false
 ) {
     fun endpoint(target: PointSelection) = if (target == PointSelection.START) start else destination
+
+    /**
+     * The modes the switch has a field for, in its order, all asked for each start and destination. A service that does not plan ways on
+     * foot leaves theirs out: a field that can never answer would stand there for nothing.
+     */
+    val modes: List<TravelMode> get() =
+        listOf(TravelMode.TRANSIT, TravelMode.BICYCLE, TravelMode.WALK, TravelMode.CAR).filter { it != TravelMode.WALK || offersWalk }
 
     /** The route on the street of the shown mode; none for transit. */
     val route get() = routeAnswer(mode)?.route
@@ -302,7 +311,7 @@ internal data class PlannerState(
         PlannerView.TRIP -> PlannerBar.TRIP
     }
 
-    /** Bus and train: a map strip above the list, or above the chosen trip. Bicycle and car: the map takes the height. */
+    /** Bus and train: a map strip above the list, or above the chosen trip. Bicycle, car and on foot: the map takes the height. */
     val listShown get() = view == PlannerView.CONNECTIONS || view == PlannerView.TRIP
 
     /** The chosen trip, shown in place of the list. */
@@ -326,7 +335,7 @@ internal data class PlannerState(
     /** The destination's place stays at hand in the planning, not in the chosen trip. */
     val placeInHeader get() = bar == PlannerBar.HEADER && destination?.placeLike == true
 
-    /** The switch between bicycle, car and transit, while start or destination is chosen and no search, place or trip covers it. */
+    /** The switch between the [modes], while start or destination is chosen and no search, place or trip covers it. */
     val modeSwitchShown get() = when (view) {
         PlannerView.CHOOSING, PlannerView.ROUTE, PlannerView.CONNECTIONS -> true
         PlannerView.START, PlannerView.SEARCH, PlannerView.PLACE, PlannerView.TRIP -> false
@@ -399,6 +408,10 @@ internal data class PlannerState(
 }
 
 internal fun PlannerState.clearedResults() = clearedTransit().copy(bicycle = RouteAnswer(), car = RouteAnswer(), walk = RouteAnswer())
+
+/** The service plans no ways on foot: their answer goes, and who was looking at it sees the bicycle, as at the start. */
+internal fun PlannerState.withoutWalk() =
+    copy(offersWalk = false, walk = RouteAnswer(), mode = if (mode == TravelMode.WALK) TravelMode.BICYCLE else mode)
 
 /** Only the transit answer goes, e.g. for a new time: the routes on the street still fit. */
 internal fun PlannerState.clearedTransit() = copy(

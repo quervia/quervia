@@ -34,4 +34,18 @@ class CoverageTextTest {
             coverageText(status("Köln–Bonn", null, "Deutschland", "Köln–Bonn"))
         )
     }
+
+    @Test fun walkingIsNamedWithTransitWhereTheServicePlansIt() {
+        fun walking(search: String, bicycle: String) = coverageText(status("Köln–Bonn", search, bicycle, "Köln–Bonn").copy(walk = true))
+        assertEquals(
+            "Karte: ganze Welt. Suche und Fahrrad: Deutschland. ÖPNV und Fußwege bisher nur Köln–Bonn.",
+            walking("Deutschland", "Deutschland")
+        )
+        assertEquals(
+            "Karte: ganze Welt. Suche: Deutschland. Fahrrad, ÖPNV und Fußwege bisher nur Köln–Bonn.",
+            walking("Deutschland", "Köln–Bonn")
+        )
+        assertEquals("Karte: ganze Welt. Suche: Deutschland. Fahrrad: NRW. ÖPNV und Fußwege: Köln–Bonn.", walking("Deutschland", "NRW"))
+        assertEquals("Karte: ganze Welt. Suche und Routing bisher nur Köln–Bonn.", walking("Köln–Bonn", "Köln–Bonn"))
+    }
 }

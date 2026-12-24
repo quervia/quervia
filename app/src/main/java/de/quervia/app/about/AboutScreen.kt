@@ -83,8 +83,8 @@ internal fun AboutScreen(status: DataStatus?, close: () -> Unit) {
                         modifier = Modifier.testTag("aboutVersion")
                     )
                     Text(
-                        "Plant Wege mit Rad, Auto, Bus und Bahn und begleitet dich unterwegs. Karte, Suche und Routen kommen " +
-                            "nur vom eigenen Server.",
+                        "Plant Wege ${if (status?.walk == true) "zu Fuß, " else ""}mit Rad, Auto, Bus und Bahn und begleitet dich " +
+                            "unterwegs. Karte, Suche und Routen kommen nur vom eigenen Server.",
                         style = Quervia.type.body,
                         modifier = Modifier.padding(top = 12.dp)
                     )

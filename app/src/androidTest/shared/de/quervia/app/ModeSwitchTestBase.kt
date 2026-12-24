@@ -12,6 +12,8 @@ import de.quervia.app.data.PlaceDetails
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.PlanningService
 import de.quervia.app.data.Recovery
+import de.quervia.app.data.WALK_TOO_FAR
+import de.quervia.app.data.notPlannable
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
@@ -23,6 +25,7 @@ import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -87,9 +90,19 @@ internal abstract class ModeSwitchTestBase {
     protected val bicycleGate = CompletableDeferred<Unit>()
     protected val transitGate = CompletableDeferred<Unit>()
     protected val carGate = CompletableDeferred<Unit>()
+    protected val walkGate = CompletableDeferred<Unit>()
+    private val gates = listOf(bicycleGate, transitGate, carGate, walkGate)
     protected val bicycles = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
     protected val transits = AtomicInteger()
     protected val cars = AtomicInteger()
+    protected val walks = AtomicInteger()
+
+    // The gateway's answer for a destination its roads do not reach.
+    protected val carRefusal = notPlannable(
+        JSONObject("""{"error": "outside_area", "points": ["destination"], "area": "Deutschland"}"""),
+        PlanningException(NO_CAR_ROUTE),
+        "Autorouten planen"
+    )
 
     @Before fun setUp() {
         application.testLocation = NoLocation
@@ -98,7 +111,7 @@ internal abstract class ModeSwitchTestBase {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun dataStatus() = DataStatus(
                 false, "r", null, null, null, null, planningArea = "Deutschland", carArea = "Deutschland",
-                regionalOnly = regionalOffered
+                regionalOnly = regionalOffered, walk = true
             )
             override suspend fun search(query: String) = listOf(
                 when {
@@ -135,17 +148,26 @@ internal abstract class ModeSwitchTestBase {
             override suspend fun carRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
                 cars.incrementAndGet()
                 carGate.await()
-                throw PlanningException(NO_CAR_ROUTE, Recovery.CHANGE_DESTINATION)
+                throw carRefusal
+            }
+
+            // About 27 km, more than the service walks.
+            override suspend fun walkRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
+                walks.incrementAndGet()
+                walkGate.await()
+                throw PlanningException(WALK_TOO_FAR, Recovery.CHANGE_MODE)
             }
         }
     }
 
     @After fun reset() {
-        listOf(bicycleGate, transitGate, carGate).forEach { it.complete(Unit) }
+        everyModeAnswers()
         application.testService = null
         application.testClock = null
         application.testLocation = null
     }
+
+    protected fun everyModeAnswers() = gates.forEach { it.complete(Unit) }
 
     protected fun launchAndChoose(): ActivityScenario<MainActivity> {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -158,7 +180,7 @@ internal abstract class ModeSwitchTestBase {
 
     /** Every mode answers at once, bus and train with [manyConnections]; no destination saved yet. */
     protected fun acrossFixture() {
-        listOf(bicycleGate, transitGate, carGate).forEach { it.complete(Unit) }
+        everyModeAnswers()
         transitAnswer = manyConnections
         application.clearSavedDestinations()
     }

@@ -61,6 +61,7 @@ import de.quervia.app.guidance.NavigationService
 import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
+import de.quervia.app.guidance.Way
 import de.quervia.app.map.CAR_BAND_LEAST_DP
 import de.quervia.app.map.HEADING
 import de.quervia.app.map.LOOK
@@ -91,7 +92,7 @@ import org.junit.runner.RunWith
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 
-/** Start, follow and finish a bicycle or car navigation; only the planning boundary and the device location are fixed. */
+/** Start, follow and finish a navigation by bicycle, by car or on foot; only the planning boundary and the device location are fixed. */
 @RunWith(AndroidJUnit4::class)
 class NavigationFlowTest {
     @get:Rule val compose = emptyComposeRule()
@@ -170,7 +171,6 @@ class NavigationFlowTest {
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         runCatching {
-            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             compose.chooseVenloerFromGottesweg()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("modeCar").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("modeCar").performClick()
@@ -188,16 +188,10 @@ class NavigationFlowTest {
     @Test fun losLeadsTurnByTurnToTheDestinationAndBackToThePlanner() {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             compose.chooseVenloerFromGottesweg()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("startNavigation").fetchSemanticsNodes().isNotEmpty() }
             // A service that plans no cars still shows the car field, but without a duration and with its reason.
-            compose.waitUntil(5_000) {
-                compose.onAllNodes(
-                    hasTestTag("modeCarDuration") and hasText("entfällt"),
-                    useUnmergedTree = true
-                ).fetchSemanticsNodes().isNotEmpty()
-            }
+            compose.waitForField("modeCarDuration", "entfällt")
             compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("4\u00A0Min.")
             compose.onNodeWithTag("modeCar").performClick()
             compose.onNodeWithTag("routeError").assertTextEquals(NO_CAR_SERVICE)
@@ -230,6 +224,39 @@ class NavigationFlowTest {
         }
     }
 
+    @Test fun onFootTheFieldLeadsToAGuidedWalkThatEndsAtTheDestination() {
+        val walk = walkByTheStairs(start.point, corner, end.point)
+        val bicycles = application.testService!!
+        application.testService = object : PlanningService by bicycles {
+            override suspend fun dataStatus() = DataStatus(false, "r", null, null, null, null, walk = true)
+            override suspend fun walkRoute(start: MapPoint, destination: MapPoint) = walk
+        }
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            compose.chooseVenloerFromGottesweg()
+            compose.waitForField("modeWalkDuration", "11\u00A0Min.")
+            compose.onNodeWithTag("modeWalk").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("modeWalk").assertIsSelected()
+            compose.onNodeWithTag("routeDuration").assertIsDisplayed().assertTextEquals("11 Min.")
+            compose.onNodeWithTag("startNavigation").scrolledToWhere(scenario.startScrolls()).assertIsDisplayed().performClick()
+            waitForText("maneuverText", "Warte auf Standort …")
+
+            // The first position may be anywhere on the way, the next only as far on as someone walks: 32 m, then 14 m before the end.
+            fixes.trySend(LocationOutcome.Fix(MapPoint(50.9345, 6.933844), 5f, false))
+            waitForText("maneuverText", "Weiter auf die Treppe")
+            compose.onNodeWithTag("maneuverText").assertIsDisplayed()
+
+            fixes.trySend(LocationOutcome.Fix(MapPoint(50.9345, 6.9341), 5f, false))
+            waitForText("maneuverText", "Ziel erreicht")
+            compose.onNodeWithTag("stopNavigation").assertTextEquals("Fertig").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("modeWalk").assertIsSelected()
+            assertEquals("the bicycle is asked only for the planning", 1, planned.get())
+        } finally {
+            scenario.close()
+        }
+    }
+
     @Test fun byCarTheFieldShowsItsDurationAndGuidanceNamesTheSigns() {
         val drive = motorwayDrive(start.point, corner, jog, end.point)
         val cars = java.util.concurrent.atomic.AtomicInteger()
@@ -241,15 +268,9 @@ class NavigationFlowTest {
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             compose.chooseVenloerFromGottesweg()
-            // All three modes are asked at once; the car field shows its duration before it is chosen.
-            compose.waitUntil(5_000) {
-                compose.onAllNodes(
-                    hasTestTag("modeCarDuration") and hasText("2\u00A0Std. 5\u00A0Min."),
-                    useUnmergedTree = true
-                ).fetchSemanticsNodes().isNotEmpty()
-            }
+            // All modes are asked at once; the car field shows its duration before it is chosen.
+            compose.waitForField("modeCarDuration", "2:05\u00A0h")
             compose.onNodeWithTag("modeCar").performClick()
             compose.waitUntil(
                 5_000
@@ -351,7 +372,6 @@ class NavigationFlowTest {
     @Test fun navigationCanBeEndedBeforeArrival() {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             compose.chooseVenloerFromGottesweg()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("startNavigation").fetchSemanticsNodes().isNotEmpty() }
             compose.assertPanelRestsOnTheSwitch(scenario)
@@ -379,7 +399,6 @@ class NavigationFlowTest {
     }
 
     private fun startNavigation(): ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java).also {
-        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
         compose.chooseVenloerFromGottesweg()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("startNavigation").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("startNavigation").performClick()
@@ -822,6 +841,21 @@ class NavigationFlowTest {
     }
 }
 
+/** The way of the bicycle on foot, with stairs on the last 20 m. */
+private fun walkByTheStairs(start: MapPoint, corner: MapPoint, end: MapPoint): BicycleRoute {
+    val stairs = MapPoint(50.9345, 6.934015)
+    return BicycleRoute(
+        listOf(start, corner, stairs, end),
+        800.0,
+        660.0,
+        listOf(
+            RouteStep(Turn.DEPART, "Gottesweg", start, 500.0),
+            RouteStep(Turn.RIGHT, "Venloer Straße", corner, 280.0),
+            RouteStep(Turn.CONTINUE, null, stairs, 20.0, way = Way.STAIRS)
+        )
+    )
+}
+
 /**
  * The first two steps from the start, the second one 500 m on: only in the column across at the usual font; upright and with
  * large type they are left out. Across they stand with their label and at least one whole step in view above "Begleiten", or not
@@ -1122,7 +1156,14 @@ private fun ComposeTestRule.keepGuidingWhenAsked(scenario: ActivityScenario<Main
 }
 
 /** Picks Venloer Straße as the destination and Gottesweg as the start. */
+/** Waits until the field of the switch whose duration has [tag] shows [text]. */
+private fun ComposeTestRule.waitForField(tag: String, text: String) = waitUntil(5_000) {
+    onAllNodes(hasTestTag(tag) and hasText(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+}
+
+/** Once the map is ready, picks both ends in the search. */
 private fun ComposeTestRule.chooseVenloerFromGottesweg() {
+    waitUntil(15_000) { onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
     searchAndPick("destinationField", "Venloer")
     searchAndPick("startField", "Gottesweg")
 }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 internal class LatestRequest(private val scope: CoroutineScope) {
     private var job: Job? = null
     private var generation = 0
+    val running get() = job?.isActive == true
 
     fun cancel() {
         generation++

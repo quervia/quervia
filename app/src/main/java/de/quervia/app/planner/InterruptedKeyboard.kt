@@ -18,8 +18,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 
-/** How long the keyboard has to stay on screen to count as open, and how long after an interrupted opening its hiding can come. */
+/** How long the keyboard has to stay on screen to count as open. */
 internal const val OPEN_MILLIS = 2_500L
+
+/** How long after an interrupted opening its hiding can come. */
 private const val LATE_HIDE_MILLIS = 8_000L
 
 /** How long the keyboard has to stay gone before it is asked for again. Asked at once, it would run into the next hiding on its way. */
@@ -74,25 +76,26 @@ internal fun KeepKeyboard(focused: Boolean) {
         if (!focused) return@LaunchedEffect
         val hidesUntil = interrupted.hidesUntil
         interrupted.wanted = true
-        var shownAt: Long? = null
-        var settled = false
-        fun open() = shownAt?.let { SystemClock.uptimeMillis() - it >= OPEN_MILLIS } == true
+        // From when on the keyboard counts as open: never while none is there. Once reached it stays, and whoever closes it means it.
+        var openFrom = Long.MAX_VALUE
         try {
             snapshotFlow { visible }.collectLatest { shown ->
                 val now = SystemClock.uptimeMillis()
+                val seen = openFrom != Long.MAX_VALUE
                 when {
-                    shown -> shownAt = now
-                    settled -> Unit
-                    open() || now >= hidesUntil -> settled = shownAt != null
+                    now >= openFrom -> Unit
+                    shown -> openFrom = now + OPEN_MILLIS
+                    now >= hidesUntil -> if (seen) openFrom = now
                     else -> {
-                        interrupted.pause(if (shownAt == null) UNSEEN_MILLIS else GONE_MILLIS)
-                        shownAt = null
+                        openFrom = Long.MAX_VALUE
+                        interrupted.pause(if (seen) GONE_MILLIS else UNSEEN_MILLIS)
                         if (interrupted.wanted) keyboard?.show()
                     }
                 }
             }
         } finally {
-            if (!settled && !open()) interrupted.hidesUntil = SystemClock.uptimeMillis() + LATE_HIDE_MILLIS
+            val now = SystemClock.uptimeMillis()
+            if (now < openFrom) interrupted.hidesUntil = now + LATE_HIDE_MILLIS
         }
     }
 }

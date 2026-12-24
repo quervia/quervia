@@ -1,12 +1,17 @@
 import itertools
 import json
+import math
+import random
 import sys
+import time
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import motis
+import server
 from test_planning import FIXTURES, GatewayTestCase, motis_line, recorded
 
 NOTHING_FOUND = {"itineraries": [], "direct": []}
@@ -20,6 +25,14 @@ def point(text):
 def shown(steps):
     """What a step tells: the turn, the street and whether it is stairs."""
     return [(step["turn"], step["street"], step.get("way")) for step in steps]
+
+
+def recorded_walks():
+    """Every walk MOTIS ever answered with steps in the recordings, also those of connections."""
+    for path in sorted(FIXTURES.glob("*.json")):
+        body = recorded(path.stem)["body"]
+        for itinerary in (body.get("itineraries") or []) + (body.get("direct") or []) if isinstance(body, dict) else []:
+            yield from (leg for leg in itinerary["legs"] if leg["mode"] == "WALK" and leg.get("steps"))
 
 
 class WalkingTestCase(GatewayTestCase):
@@ -58,7 +71,7 @@ class WalkingRouteTest(WalkingTestCase):
     def test_the_steps_cover_every_recorded_walk_from_its_start_to_its_end(self):
         for path in sorted(FIXTURES.glob("walk_*.json")):
             name = path.stem.removeprefix("walk_")
-            if not recorded(path.stem)["body"]["direct"] or name.endswith("_quicker"):
+            if name in ("bonn_koeln", "bonn_koeln_quicker", "helgoland_duene", "helgoland_duene_quicker", "same_place"):
                 continue
             with self.subTest(name):
                 _, route = self.walk(name)
@@ -84,12 +97,13 @@ class WalkingRouteTest(WalkingTestCase):
                 ("LEFT", None, None),
                 ("CONTINUE", None, "stairs"),
                 ("LEFT", None, None),
+                ("RIGHT", None, None),
             ],
             shown(route["steps"]),
         )
 
-    def test_flights_of_stairs_with_landings_between_them_are_one_step_of_their_own(self):
-        """Up to Heidelberg castle MOTIS names four flights within 45 m."""
+    def test_flights_of_stairs_are_one_step_unless_the_way_turns_between_them(self):
+        """Up to Heidelberg castle MOTIS names four flights: two and two around short landings, with 17 m of bending path between."""
         _, route = self.walk("heidelberg_schloss")
         self.assertEqual(4, sum(step["relativeDirection"] == "STAIRS" for step in self.raw("heidelberg_schloss")["steps"]))
         self.assertEqual(
@@ -98,18 +112,20 @@ class WalkingRouteTest(WalkingTestCase):
                 ("RIGHT", "Zwingerstraße", None),
                 ("CONTINUE", "Burgweg", None),
                 ("CONTINUE", None, "stairs"),
-                ("SLIGHT_RIGHT", None, None),
+                ("CONTINUE", None, None),
+                ("RIGHT", None, "stairs"),
+                ("CONTINUE", None, None),
                 ("SLIGHT_LEFT", "Altan", None),
             ],
             shown(route["steps"]),
         )
-        self.assertEqual([45.0], [round(step["meters"]) for step in route["steps"] if step.get("way")])
+        self.assertEqual([16.0, 12.0], [step["meters"] for step in route["steps"] if step.get("way")])
 
     def test_stairs_keep_their_name_and_the_same_street_goes_on_after_them(self):
         _, route = self.walk("wuppertal_toelleturm")
         steps = shown(route["steps"])
         stairs = [street for _, street, way in steps if way == "stairs"]
-        self.assertEqual(["Kieseltreppe", "Hans-Joachim-Thias-Weg", "Wickülertreppe", "Wickülertreppe"], stairs)
+        self.assertEqual([None, None, "Kieseltreppe", "Hans-Joachim-Thias-Weg", "Wickülertreppe", "Wickülertreppe"], stairs)
         after = steps[steps.index(("CONTINUE", "Hans-Joachim-Thias-Weg", "stairs")) + 1]
         self.assertEqual(("CONTINUE", "Hans-Joachim-Thias-Weg", None), after)
 
@@ -121,23 +137,24 @@ class WalkingRouteTest(WalkingTestCase):
         self.assertLessEqual({"Carl-Theodor-Straße", "Altenhofstraße"}, raw)
         self.assertFalse({"Carl-Theodor-Straße", "Altenhofstraße"} & {step["street"] for step in route["steps"]})
         self.assertEqual(
-            [("RIGHT", None, None), ("RIGHT", None, "stairs"), ("LEFT", None, None), ("LEFT", None, None)], shown(route["steps"])[-4:]
+            [("RIGHT", None, None), ("RIGHT", None, "stairs"), ("LEFT", None, None), ("LEFT", None, None), ("RIGHT", None, None)],
+            shown(route["steps"])[-5:],
         )
 
     def test_the_walks_of_a_connection_stay_as_they_were(self):
-        """Apps read those steps today: no stairs in them, and the turns as before."""
-        walks = [
-            leg
-            for path in sorted(FIXTURES.glob("*.json"))
-            if isinstance(recorded(path.stem)["body"], dict)
-            for itinerary in recorded(path.stem)["body"].get("itineraries") or []
-            for leg in itinerary["legs"]
-            if leg["mode"] == "WALK" and any(step["relativeDirection"] == "STAIRS" for step in leg.get("steps") or [])
-        ]
+        """Apps read those steps today: stairs are a way like any other there, and the turns are the ones from before walking routes."""
+        walks = [leg for leg in recorded_walks() if any(step["relativeDirection"] == "STAIRS" for step in leg["steps"])]
         self.assertGreater(len(walks), 10)
         for leg in walks:
+            level = [step | {"relativeDirection": step["relativeDirection"].replace("STAIRS", "CONTINUE")} for step in leg["steps"]]
             steps = motis.motis_leg(leg, lambda millis: "2026-12-02")["steps"]
+            self.assertEqual(motis.motis_steps(level), steps)
             self.assertTrue(all(set(step) <= {"turn", "street", "at", "meters", "exit"} for step in steps))
+
+    def test_start_and_destination_at_the_same_place_are_a_walk_of_no_length(self):
+        status, route = self.walk("same_place")
+        self.assertEqual((200, 0.0, 60), (status, route["meters"], route["seconds"]))
+        self.assertEqual([("DEPART", None, None)], shown(route["steps"]))
 
 
 class NoWalkTest(WalkingTestCase):
@@ -163,19 +180,49 @@ class NoWalkTest(WalkingTestCase):
 
     def test_a_failing_motis_is_a_failure_and_never_too_far_or_no_route(self):
         body = {"start": point("50.7317,7.0969"), "destination": point("50.9413,6.9583"), "mode": "walk"}
-        leg = {"mode": "WALK", "legGeometry": motis_line([[7.0969, 50.7317], [6.9583, 50.9413]])}
+        line = motis_line([[7.0969, 50.7317], [6.9583, 50.9413]])
+        step = {"relativeDirection": "CONTINUE", "distance": 100.0, "streetName": "", "polyline": line}
+        leg = {"mode": "WALK", "distance": 110.0, "legGeometry": line, "steps": [step, step | {"distance": 10.0}]}
+
+        def one(**changes):
+            return 200, {"direct": [{"duration": 90, "legs": [leg | changes]}]}
+
+        self.motis_answer = lambda path, params: one()
+        self.assertEqual(200, self.post(body)[0])
         for name, answer in {
             "an error": (500, {"error": "x"}),
             "no list of walks": (200, {"itineraries": []}),
             "no answer object": (200, []),
-            "a walk without a length": (200, {"direct": [{"duration": 60, "legs": [leg]}]}),
+            "a walk without a length": one(distance=None),
+            "a walk without legs": (200, {"direct": [{"duration": 60, "legs": []}]}),
+            "something else than a walk": one(mode="BIKE"),
+            "a walk without steps": one(steps=[]),
+            "a step without its line": one(steps=[step, step | {"distance": 10.0, "polyline": None}]),
+            "a step that is none": one(steps=[step, None]),
+            "steps that do not cover the walk": one(steps=[step]),
         }.items():
             with self.subTest(name):
                 self.motis_answer = lambda path, params, answer=answer: answer
                 self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body))
-        # Nothing found and then no answer to the second question: the reason is unknown.
-        self.motis_answer = lambda path, params: (500, {}) if "pedestrianSpeed" in params else (200, NOTHING_FOUND)
-        self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body))
+        # Nothing found and then no readable answer to the second question: the reason is unknown.
+        for second in ((500, {}), (200, {"direct": [{}]}), (200, {"direct": [{"duration": 60, "legs": []}]})):
+            with self.subTest(second=second):
+                self.motis_answer = lambda path, params, second=second: second if "pedestrianSpeed" in params else (200, NOTHING_FOUND)
+                self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body))
+
+    def test_both_questions_together_stay_within_one_time_limit(self):
+        def slow(path, params):
+            time.sleep(0.25)
+            return 200, NOTHING_FOUND
+
+        self.motis_answer = slow
+        body = {"start": point("50.7317,7.0969"), "destination": point("50.9413,6.9583"), "mode": "walk"}
+        with patch.object(motis, "WALK_BUDGET_SECONDS", 0.4):
+            self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body))
+        # Each question alone fits the limit, so only what the first one took can have ended the second.
+        self.assertEqual(2, len(self.motis_requests))
+        # A connection may take the limit once to open and once to answer; the app waits 25 s.
+        self.assertLess(2 * motis.WALK_BUDGET_SECONDS, 25)
 
     def test_without_motis_the_bicycle_and_the_car_still_have_their_routes(self):
         self.manifest["car"] = {"bounds": [5.8, 47.2, 15.1, 55.1]}
@@ -201,13 +248,17 @@ class WalkingOfferTest(WalkingTestCase):
         self.assertEqual((502, {"error": "routing_unavailable"}), self.walk("heidelberg_schloss"))
         self.assertEqual([], self.motis_requests)
 
-    def test_one_sender_can_plan_ten_times_at_once_with_all_three_routes(self):
+    def test_one_sender_can_plan_ten_times_at_once_with_all_three_routes_and_no_more(self):
+        server.LIMITER = server.RateLimiter(clock=lambda: 1000.0)
         self.manifest["car"] = {"bounds": [5.8, 47.2, 15.1, 55.1]}
         self.recordings = {"heidelberg": recorded("walk_heidelberg_schloss")}
         params = self.recordings["heidelberg"]["request"]["params"]
         body = {"start": point(params["fromPlace"]), "destination": point(params["toPlace"])}
         answers = [self.post({**body, "mode": mode}, sender="203.0.113.7")[0] for _ in range(10) for mode in ("bicycle", "car", "walk")]
         self.assertEqual([200] * 30, answers)
+        walks = len(self.motis_requests)
+        self.assertEqual((429, {"error": "rate_limited"}), self.post({**body, "mode": "walk"}, sender="203.0.113.7"))
+        self.assertEqual((10, 10), (walks, len(self.motis_requests)))
 
 
 class WalkStepsTest(unittest.TestCase):
@@ -242,11 +293,194 @@ class WalkStepsTest(unittest.TestCase):
             ]
         )
         self.assertEqual(
-            [("DEPART", None, None), ("CONTINUE", None, "stairs"), ("CONTINUE", "A", None), ("RIGHT", None, "stairs")], shown(steps)
+            [
+                ("DEPART", None, None),
+                ("CONTINUE", None, "stairs"),
+                ("CONTINUE", "A", None),
+                ("RIGHT", None, "stairs"),
+                ("CONTINUE", None, None),
+            ],
+            shown(steps),
         )
 
-    def test_nothing_readable_gives_no_steps(self):
-        self.assertEqual([[], [], []], [motis.walk_steps(value) for value in (None, [None, {}], [{"distance": 5.0, "polyline": None}])])
+    def walked(self, *points, stairs=(), names=None):
+        """The steps of a way through these points; stairs are the numbers of its pieces that are some, names their streets."""
+        pieces = [
+            self.step(a, b, street=(names or {}).get(index, ""), direction="STAIRS" if index in stairs else "CONTINUE")
+            for index, (a, b) in enumerate(itertools.pairwise(points))
+        ]
+        return [(step["turn"], step["street"], step.get("way"), round(step["meters"])) for step in motis.walk_steps(pieces)]
+
+    def test_a_step_to_the_left_before_a_turn_to_the_right_is_never_a_turn_to_the_right_alone(self):
+        self.assertEqual(
+            [("DEPART", None, None, 100), ("LEFT", None, None, 14), ("SHARP_RIGHT", None, None, 121)],
+            self.walked((0, 0), (0, 100), (-14, 100), (100, 140)),
+        )
+        # Straight back over the same way there is no side to name.
+        self.assertEqual(
+            [("DEPART", None, None, 100), ("LEFT", None, None, 14), ("UTURN", None, None, 114), ("LEFT", None, None, 40)],
+            self.walked((0, 0), (0, 100), (-14, 100), (100, 100), (100, 140)),
+        )
+
+    def test_a_street_between_two_flights_of_stairs_is_no_landing(self):
+        way = (0, 0), (0, 50), (0, 55), (25, 55), (25, 60), (25, 100)
+        self.assertEqual(
+            [
+                ("DEPART", "A", None, 50),
+                ("CONTINUE", None, "stairs", 5),
+                ("RIGHT", "B", None, 25),
+                ("LEFT", None, "stairs", 5),
+                ("CONTINUE", "C", None, 40),
+            ],
+            self.walked(*way, stairs=(1, 3), names={0: "A", 2: "B", 4: "C"}),
+        )
+        # Without a name it still is a way of its own when it turns.
+        self.assertEqual([5, 5], [meters for *_, way, meters in self.walked(*way, stairs=(1, 3)) if way])
+        self.assertEqual([35], [meters for *_, way, meters in self.walked((0, 0), (0, 5), (0, 30), (0, 35), stairs=(0, 2)) if way])
+
+    def test_the_last_turn_counts_however_short_the_way_after_it(self):
+        self.assertEqual([("DEPART", None, None, 100), ("RIGHT", None, None, 10)], self.walked((0, 0), (0, 100), (10, 100)))
+        self.assertEqual([("DEPART", None, None, 10), ("RIGHT", None, None, 100)], self.walked((0, 0), (0, 10), (100, 10)))
+        # The last metres to the door are where the destination lies, not a turn.
+        self.assertEqual([("DEPART", None, None, 104)], self.walked((0, 0), (0, 100), (4, 100)))
+
+    def test_level_way_is_no_part_of_the_stairs_beside_it(self):
+        self.assertEqual([("DEPART", None, "stairs", 5), ("CONTINUE", None, None, 10)], self.walked((0, 0), (0, 5), (0, 15), stairs=(0,)))
+        self.assertEqual([("DEPART", None, None, 10), ("CONTINUE", None, "stairs", 5)], self.walked((0, 0), (0, 10), (0, 15), stairs=(1,)))
+
+    def test_small_steps_aside_do_not_add_up_to_a_hidden_change_of_direction(self):
+        """Up a slope in zigzag: each piece alone would pass for a jog, together they lead as far west as north."""
+        zigzag = [(0, 0), (0, 100)]
+        for number in range(1, 5):
+            zigzag += [(-12 * number, 88 + 12 * number), (-12 * number, 100 + 12 * number)]
+        turns = [turn for turn, *_ in self.walked(*zigzag)]
+        self.assertIn("LEFT", turns)
+
+    def test_an_unreadable_step_is_an_error(self):
+        step = self.step((0, 0), (0, 100))
+        for steps in (None, [], [step, None], [step, {}], [step, {"distance": 5.0, "polyline": None}], [step, step | {"distance": -1.0}]):
+            with self.subTest(steps), self.assertRaises(RuntimeError):
+                motis.walk_steps(steps)
+
+
+def angle(coming, going):
+    return (going - coming + 540) % 360 - 180
+
+
+def side(turn):
+    return "RIGHT" if turn.endswith("RIGHT") else "LEFT" if turn.endswith("LEFT") else None
+
+
+class WalkStepPropertiesTest(unittest.TestCase):
+    """What must hold for every walk, whatever its shape: the steps cover it, stairs are stairs, and no turn is hidden or told to
+    the wrong side."""
+
+    def assert_covers(self, raw, steps):
+        """The steps start where pieces of the way start, in order, and each is as long as the pieces up to the next. Returns the
+        number of the piece each step starts with."""
+        starts = [motis.motis_geometry(piece["polyline"])[0] for piece in raw]
+        found, index = [], 0
+        for step in steps:
+            index = starts.index(step["at"], index)
+            found.append(index)
+            index += 1
+        self.assertEqual(0, found[0])
+        for step, (first, last) in zip(steps, itertools.pairwise([*found, len(raw)]), strict=True):
+            self.assertAlmostEqual(sum(piece["distance"] for piece in raw[first:last]), step["meters"])
+        return found
+
+    def assert_stairs(self, raw, steps, found):
+        """A step of stairs starts and ends with some, with no more than a landing between them, and no other step has any."""
+        for step, (first, last) in zip(steps, itertools.pairwise([*found, len(raw)]), strict=True):
+            stairs = [piece["relativeDirection"] == "STAIRS" for piece in raw[first:last]]
+            if step.get("way") != "stairs":
+                self.assertFalse(any(stairs))
+                continue
+            self.assertTrue(stairs[0] and stairs[-1])
+            names = {piece["streetName"] for piece, some in zip(raw[first:last], stairs, strict=True) if some}
+            for some, group in itertools.groupby(zip(raw[first:last], stairs, strict=True), key=lambda item: item[1]):
+                level = [piece for piece, _ in group]
+                if not some:
+                    self.assertLessEqual(sum(piece["distance"] for piece in level), 30)
+                    self.assertLessEqual({piece["streetName"] for piece in level}, names | {""})
+
+    def way(self, legs):
+        """MOTIS' steps for (heading, metres, stairs, street) after each other."""
+        x = y = 0.0
+        raw = []
+        for heading, meters, stairs, street in legs:
+            a = (x, y)
+            x, y = x + meters * math.sin(math.radians(heading)), y + meters * math.cos(math.radians(heading))
+            line = motis_line([[6.95 + px / 70_059, 50.94 + py / 111_195] for px, py in (a, (x, y))], 7)
+            raw.append(
+                {"relativeDirection": "STAIRS" if stairs else "CONTINUE", "distance": meters, "streetName": street, "polyline": line}
+            )
+        return raw
+
+    def test_every_recorded_walk(self):
+        walks = list(recorded_walks())
+        self.assertGreater(len(walks), 300)
+        lifts = 0
+        for leg in walks:
+            steps = motis.walk_steps(leg["steps"])
+            raw = [piece for piece in leg["steps"] if piece["distance"] or piece["relativeDirection"] != "ELEVATOR"]
+            lifts += len(raw) < len(leg["steps"])
+            self.assertAlmostEqual(leg["distance"], sum(step["meters"] for step in steps))
+            self.assert_stairs(raw, steps, self.assert_covers(raw, steps))
+        self.assertGreater(lifts, 0)
+
+    def test_random_walks_of_any_shape(self):
+        chance = random.Random(400)
+        for _ in range(3000):
+            legs, heading = [], 0.0
+            for _ in range(chance.randint(1, 14)):
+                heading += chance.choice([0, 0, chance.uniform(-180, 180), 90, -90])
+                legs.append(
+                    (heading, chance.choice([1, 3, 6, 10, 14, 20, 40, 90]), chance.random() < 0.2, chance.choice(["", "", "A", "B"]))
+                )
+            with self.subTest(legs=legs):
+                raw = self.way(legs)
+                steps = motis.walk_steps(raw)
+                self.assert_stairs(raw, steps, self.assert_covers(raw, steps))
+
+    def test_no_turn_is_hidden_or_told_to_the_wrong_side(self):
+        """Long straight stretches, each two joined directly or by a jog. What the directions really do there is known, so every
+        bend is either told, to its own side, or the way goes on, or the told turn beside it leads the same way. Only a flight
+        of stairs may turn within itself, at its landings."""
+        chance = random.Random(401)
+        for _ in range(4000):
+            legs, junctions, heading = [(0.0, 60, False, "")], [], 0.0
+            for _ in range(chance.randint(1, 5)):
+                first = len(legs)
+                if chance.random() < 0.7:
+                    legs.append((heading + chance.uniform(-170, 170), chance.randint(5, 14), False, chance.choice(["", "", "J"])))
+                heading += chance.uniform(-170, 170)
+                legs.append((heading, chance.randint(20, 90), chance.random() < 0.15, chance.choice(["", "", "A", "B"])))
+                junctions.append((first, len(legs)))
+            if chance.random() < 0.5:
+                legs.append((heading + chance.uniform(-170, 170), chance.randint(5, 14), False, ""))
+                junctions.append((len(legs) - 1, len(legs)))
+            with self.subTest(legs=legs):
+                raw = self.way(legs)
+                steps = motis.walk_steps(raw)
+                found = self.assert_covers(raw, steps)
+                told = {index: step["turn"] for index, step in zip(found, steps, strict=True)}
+                ends = zip(steps, itertools.pairwise([*found, len(raw)]), strict=True)
+                on_stairs = {index for step, (start, end) in ends if step.get("way") == "stairs" for index in range(start + 1, end)}
+                for first, end in junctions:
+                    bends = {index: angle(legs[index - 1][0], legs[index][0]) for index in range(first, end)}
+                    net = angle(legs[first - 1][0], legs[end - 1][0])
+                    here = {index: side(told[index]) for index in bends if index in told}
+                    for index, bend in bends.items():
+                        own = "RIGHT" if bend > 0 else "LEFT"
+                        if here.get(index):
+                            # A junction without a bend of its own tells the one the way took just before it.
+                            self.assertEqual(own if abs(bend) >= 25 else "RIGHT" if net > 0 else "LEFT", here[index])
+                        elif abs(bend) >= 61 and told.get(index) != "UTURN" and index not in on_stairs:
+                            winds = abs(net) < 26 or (net * bend > 0 and abs(net) < 61)
+                            self.assertTrue(
+                                winds or own in here.values(), f"bend {bend:.0f} at {index}, net {net:.0f}, is not told: {told}"
+                            )
 
 
 if __name__ == "__main__":

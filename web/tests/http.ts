@@ -12,12 +12,24 @@ export interface Answer {
 }
 
 /** HTTPS straight to the local proxy for a given host name, without relying on *.localhost resolving in Node. */
-export function get(host: string, path: string, options: { auth?: boolean; headers?: Record<string, string> } = {}): Promise<Answer> {
+export function get(
+  host: string,
+  path: string,
+  options: { auth?: boolean; method?: string; headers?: Record<string, string> } = {},
+): Promise<Answer> {
   const headers: Record<string, string> = { ...options.headers };
   if (options.auth) headers.Authorization = `Basic ${Buffer.from(`e2e:${password}`).toString("base64")}`;
   return new Promise((resolve, reject) => {
     const req = httpsRequest(
-      { host: "127.0.0.1", port, path, servername: host, headers: { Host: `${host}:${port}`, ...headers }, rejectUnauthorized: false },
+      {
+        host: "127.0.0.1",
+        port,
+        path,
+        method: options.method,
+        servername: host,
+        headers: { Host: `${host}:${port}`, ...headers },
+        rejectUnauthorized: false,
+      },
       (res) => {
         let body = "";
         res.setEncoding("utf8");

@@ -9,6 +9,21 @@
 	}
 }
 
+# Tiles may stay on the device for a day; without an expiry time MapLibre loads the same tile again and again. Only
+# successful answers, so a rate limit or an outage is never kept. "private", because the address of a tile shows roughly
+# where someone is: nothing between device and server should keep it.
+(tiles) {
+	reverse_proxy edge:8080 {
+		header_down -Server
+		@tile status 200
+		handle_response @tile {
+			# Deferred, so it replaces the gateway's no-store instead of joining it.
+			header >Cache-Control "private, max-age=86400"
+			copy_response
+		}
+	}
+}
+
 (maintenance) {
 	handle_errors 502 {
 		@switching file {
@@ -23,7 +38,13 @@
 
 # The app's endpoint (api.quervia.de and the hoster's name).
 {$OPEN_MAPS_HOST} {
-	import gateway
+	@tiles path /tiles/*
+	handle @tiles {
+		import tiles
+	}
+	handle {
+		import gateway
+	}
 	import maintenance
 }
 
@@ -45,20 +66,10 @@
 		-Server
 	}
 
-	# Tiles may stay in the browser for a day, so moving the map back does not load them again; only successful
-	# answers, so a rate limit or an outage is never kept. The app's endpoint above stays as it is.
 	@tiles path /api/tiles/*
 	handle @tiles {
 		uri strip_prefix /api
-		reverse_proxy edge:8080 {
-			header_down -Server
-			@tile status 200
-			handle_response @tile {
-				# Deferred, so it replaces the gateway's no-store instead of joining it.
-				header >Cache-Control "public, max-age=86400"
-				copy_response
-			}
-		}
+		import tiles
 	}
 
 	handle_path /api/* {

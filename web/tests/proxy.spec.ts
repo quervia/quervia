@@ -5,7 +5,66 @@ import { get, WEB } from "./http";
 
 const API = "api.localhost";
 
-test.describe("app endpoint stays as it was", () => {
+// A day on the device, but in no cache between it and the server.
+const TILE_KEPT = "private, max-age=86400";
+
+test.describe("tiles for the app and the website", () => {
+  for (const [host, prefix] of [
+    [API, ""],
+    [WEB, "/api"],
+  ]) {
+    test(`${host}: a tile stays on the device for a day`, async () => {
+      const tile = await get(host, `${prefix}/tiles/3/4/2`);
+      expect(tile.status).toBe(200);
+      expect(JSON.parse(tile.body).path).toBe("/tiles/3/4/2");
+      expect(tile.headers["cache-control"]).toBe(TILE_KEPT);
+      expect(tile.headers.server).toBeUndefined();
+    });
+
+    test(`${host}: a compressed tile passes through as it is`, async () => {
+      const tile = await get(host, `${prefix}/tiles/14/0/5`, { headers: { "Accept-Encoding": "gzip" } });
+      expect(tile.status).toBe(200);
+      expect(tile.headers["content-encoding"]).toBe("gzip");
+      expect(tile.headers["content-type"]).toBe("application/x-protobuf");
+      expect(tile.headers["cache-control"]).toBe(TILE_KEPT);
+      expect(tile.body).toBe("compressed for gzip");
+    });
+
+    test(`${host}: only a successful tile is kept, never a refusal, an outage or an empty answer`, async () => {
+      for (const [path, status] of [
+        ["/tiles/14/0/0", 429],
+        ["/tiles/14/0/1", 204],
+        ["/tiles/14/0/2", 502],
+        ["/tiles/14/0/3", 503],
+        ["/tiles/14/0/4", 404],
+      ] as const) {
+        const answer = await get(host, prefix + path);
+        expect(answer.status, path).toBe(status);
+        expect(answer.headers["cache-control"], path).toBe("no-store");
+        expect(answer.headers.expires, path).toBeUndefined();
+      }
+    });
+
+    test(`${host}: nothing but tiles is kept`, async () => {
+      for (const [method, path, status] of [
+        ["GET", "/status", 200],
+        ["POST", "/search", 200],
+        ["POST", "/route", 200],
+        ["POST", "/transit", 200],
+        ["GET", "/locate", 404],
+        ["GET", "/tiles", 404],
+        ["GET", "/unknown", 404],
+      ] as const) {
+        const answer = await get(host, prefix + path, { method });
+        expect(answer.status, path).toBe(status);
+        expect(answer.headers["cache-control"], path).toBe("no-store");
+        expect(answer.headers.expires, path).toBeUndefined();
+      }
+    });
+  }
+});
+
+test.describe("app endpoint", () => {
   test("gateway answers without a password", async () => {
     const status = await get(API, "/status");
     expect(status.status).toBe(200);
@@ -18,7 +77,6 @@ test.describe("app endpoint stays as it was", () => {
     expect(JSON.parse(tile.body).path).toBe("/tiles/3/4/2");
     expect(tile.headers["content-security-policy"]).toBeUndefined();
     expect(tile.headers["x-robots-tag"]).toBeUndefined();
-    expect(tile.headers["cache-control"]).toBe("no-store");
   });
 });
 
@@ -84,17 +142,6 @@ test.describe("public website", () => {
     const other = await get(WEB, "/api/route", { headers: { "X-Forwarded-For": "203.0.113.9" } });
     expect(JSON.parse(other.body).path).toBe("/route");
     expect(JSON.parse(other.body).forwardedFor.split(",").pop().trim()).not.toBe("203.0.113.9");
-  });
-
-  test("tiles stay in the browser for a day, a refusal never", async () => {
-    const tile = await get(WEB, "/api/tiles/3/4/2");
-    expect(tile.status).toBe(200);
-    expect(JSON.parse(tile.body).path).toBe("/tiles/3/4/2");
-    expect(tile.headers["cache-control"]).toBe("public, max-age=86400");
-    expect(tile.headers.server).toBeUndefined();
-    const refused = await get(WEB, "/api/tiles/14/0/0");
-    expect(refused.status).toBe(429);
-    expect(refused.headers["cache-control"]).toBe("no-store");
   });
 
   test("glyphs are served as protobuf", async () => {

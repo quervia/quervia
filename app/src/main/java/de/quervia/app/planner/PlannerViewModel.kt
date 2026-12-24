@@ -398,7 +398,12 @@ internal class PlannerViewModel(
         val goal = state.value.navigation?.goal
         stopNavigation()
         // Another destination may have come from a link meanwhile; its answers are not those to this one.
-        if (goal != null && goal != state.value.destination) mutableState.value = state.value.clearedResults().copy(destination = goal)
+        if (goal != null && goal != state.value.destination) {
+            cancelPlanning()
+            placeSearch.cancel()
+            mutableState.value = state.value.clearedResults()
+                .copy(destination = goal, search = null, searchOpen = false, editing = false, placeView = null)
+        }
         mutableState.value = state.value.copy(time = TransitTime.Now, mode = TravelMode.TRANSIT, bicycleAtHand = false)
         useLocation(parked = true)
     }

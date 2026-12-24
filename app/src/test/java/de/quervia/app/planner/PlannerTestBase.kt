@@ -125,7 +125,7 @@ internal abstract class PlannerTestBase {
 
     protected val noName = TransitConnection(at(8, 30), at(9, 10), listOf(leg("RAIL", null, null, at(8, 30)..at(9, 10))))
 
-    protected inner class TransitService(var answer: List<TransitConnection>) : FakeService() {
+    protected open inner class TransitService(var answer: List<TransitConnection>) : FakeService() {
         val departures = mutableListOf<java.time.ZonedDateTime>()
         val arriveBys = mutableListOf<Boolean>()
         override suspend fun transitConnections(

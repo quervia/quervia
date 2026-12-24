@@ -9,12 +9,15 @@ import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.guidance.Pace
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TravelMode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -126,6 +129,30 @@ internal class GuidedMapTest : PlannerTestBase() {
         model.request(LocationAction.Guide())
         runCurrent()
         assertEquals(house, model.guidedEnd())
+    }
+
+    @Test fun `an answer still under way to a link's destination does not come after searching again to the guided one`() {
+        val late = CompletableDeferred<BicycleRoute>()
+        val elsewhere = MapPoint(50.95, 6.99)
+        val service = object : TransitService(listOf(withTransfer)) {
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                if (destination == elsewhere) late.await() else super.bicycleRoute(start, destination)
+        }
+        guided(service) { model, _ ->
+            model.place(end)
+            model.place(start)
+            runCurrent()
+            model.request(LocationAction.Guide(0))
+            runCurrent()
+            model.openShared(SharedRoute(Endpoint(start), Endpoint(elsewhere), TravelMode.BICYCLE))
+            runCurrent()
+            model.searchAgainFromHere()
+            late.complete(drive)
+            runCurrent()
+            assertEquals(end, model.state.value.destination?.point)
+            assertNull(model.state.value.bicycle.route)
+            assertFalse(model.state.value.bicycle.loading)
+        }
     }
 
     @Test fun `after the guidance the map draws the planning again`() = guided(listOf(withTransfer)) { model, session ->

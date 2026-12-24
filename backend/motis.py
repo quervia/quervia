@@ -17,7 +17,6 @@ import time
 import unicodedata
 import urllib.parse
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import date as date_type
 from datetime import datetime, timedelta
@@ -84,6 +83,22 @@ class HttpPool:
             with contextlib.suppress(OSError):
                 conn.close()
 
+    @staticmethod
+    def _read(conn: http.client.HTTPConnection, response: http.client.HTTPResponse, deadline: float) -> bytes:
+        """The whole body by the deadline. The socket's own timeout starts anew with every piece, so one that trickles in never ends."""
+        pieces = []
+        while piece := response.read1(65536):
+            pieces.append(piece)
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("timeout")
+            if conn.sock is not None:
+                conn.sock.settimeout(left)
+        if response.length:
+            raise http.client.IncompleteRead(b"".join(pieces), response.length)
+        response.close()
+        return b"".join(pieces)
+
     def request(
         self,
         method: str,
@@ -96,6 +111,7 @@ class HttpPool:
     ) -> tuple[int, bytes, dict[str, str]]:
         if timeout <= 0:
             raise TimeoutError("timeout")
+        deadline = time.monotonic() + timeout
         target = f"{self.base_path}{path}"
         request_headers = dict(headers) if headers else {}
         can_retry = (method == "GET") if retry_stale is None else retry_stale
@@ -115,7 +131,7 @@ class HttpPool:
             try:
                 conn.request(method, target, body=body, headers=request_headers)
                 response = conn.getresponse()
-                data = response.read()
+                data = self._read(conn, response, deadline)
                 status = response.status
                 response_headers = {key.lower(): value for key, value in response.getheaders()}
                 keep = not response.will_close and conn.sock is not None
@@ -259,8 +275,6 @@ WALK_LIMIT_METERS = 26_000
 WALK_PROBE_SPEED = "3"
 # Shared by both questions to MOTIS about one walk, well below the 25 s the app waits.
 WALK_BUDGET_SECONDS = 10.0
-# The timeout of a connection counts for each read, so an answer that trickles in could outlast any; waiting for a worker cannot.
-WALK_WORKERS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="walk")
 # How far MOTIS' steps, in whole metres, may be from joining up into the whole way. On 424 recorded legs they do so exactly.
 WALK_GAP_METERS = 0.5
 # Flights of stairs with at most this much level way between them, all of it straight on, are one: a landing is no way of its own.
@@ -414,8 +428,9 @@ def motis_steps(values: Any) -> list[JSON]:
 @dataclass
 class Stretch:
     """The part of a walk from one manoeuvre to the next, starting at at. lines are its main course, which gives the directions
-    before and after a turn, interrupted where a jog is left out of it. pieces are all its lengths in order, each with whether it is
-    such a jog. named is how much of it carries the street's name."""
+    before and after a turn, interrupted where a jog is left out of it. pieces are the lengths of all its lines in order, each with
+    whether it is such a jog. named is how much of it carries the street's name. meters are MOTIS' whole metres, only to be told:
+    what they round to depends on where MOTIS cuts the way."""
 
     at: list[float]
     lines: list[list[list[float]]]
@@ -423,21 +438,22 @@ class Stretch:
     street: str | None
     named: float
     stairs: bool
+    meters: float
 
     @property
-    def meters(self) -> float:
+    def length(self) -> float:
         return sum(meters for meters, _ in self.pieces)
 
     @property
     def short(self) -> bool:
-        return not self.stairs and self.meters < MOTIS_JOG_METERS
+        return not self.stairs and self.length < MOTIS_JOG_METERS
 
     def extend(self, after: "Stretch") -> None:
         if self.pieces[-1][1] or after.pieces[0][1]:
             self.lines = self.lines + after.lines
         else:
             self.lines = [*self.lines[:-1], self.lines[-1] + after.lines[0], *after.lines[1:]]
-        self.pieces = self.pieces + after.pieces
+        self.pieces, self.meters = self.pieces + after.pieces, self.meters + after.meters
         self.street, self.named = self.street or after.street, self.named + after.named
 
     def loose(self, backwards: bool = False) -> float:
@@ -482,20 +498,10 @@ def goes_on(before: Stretch, after: Stretch) -> bool:
 def is_landing(before: Stretch, level: list[Stretch], after: Stretch) -> bool:
     """Whether the level way between two flights of stairs belongs to them: without another street's name, and either no longer
     than a jog or straight on."""
-    meters = sum(part.meters for part in level)
+    meters = sum(part.length for part in level)
     if meters > WALK_LANDING_METERS or any(part.street not in (None, before.street, after.street) for part in level):
         return False
     return meters < MOTIS_JOG_METERS or all(abs(bend(before, part)) < WALK_UNNAMED_BEND for part in [*level, after])
-
-
-def straight_pieces(line: list[list[float]], meters: float) -> Iterator[tuple[list[list[float]], float]]:
-    """The line cut at each of its corners, each piece with its share of the metres."""
-    pieces = [[a, b] for a, b in itertools.pairwise(line) if a != b]
-    total = meters_along(line)
-    if not pieces:
-        yield line, meters
-    for piece in pieces:
-        yield piece, meters * meters_along(piece) / total
 
 
 def join_flights(stretches: list[Stretch]) -> list[Stretch]:
@@ -539,11 +545,11 @@ def take_in(stretches: list[Stretch], index: int) -> bool:
     pavement, or both its bends make one turn, told where the way bends more. False where it has to stay a step of its own, such
     as a step to the left before a turn to the right. Stairs take in no level way."""
     jog = stretches[index]
-    spot = jog.meters < WALK_SPOT_METERS
+    spot = jog.length < WALK_SPOT_METERS
     before = stretches[index - 1] if index else None
     after = stretches[index + 1] if index + 1 < len(stretches) else None
     if before and after:
-        if before.loose(backwards=True) + jog.meters + after.loose() >= MOTIS_JOG_METERS:
+        if before.loose(backwards=True) + jog.length + after.loose() >= MOTIS_JOG_METERS:
             return False
         first, second = bend(before, jog), bend(jog, after)
         sidestep = is_sidestep(stretches, index)
@@ -562,9 +568,10 @@ def take_in(stretches: list[Stretch], index: int) -> bool:
     if taker is None or taker.stairs:
         return False
     if ahead:
-        taker.at, taker.pieces = jog.at, [(jog.meters, True), *taker.pieces]
+        taker.at, taker.pieces = jog.at, [(jog.length, True), *taker.pieces]
     else:
-        taker.pieces = [*taker.pieces, (jog.meters, True)]
+        taker.pieces = [*taker.pieces, (jog.length, True)]
+    taker.meters += jog.meters
     del stretches[index]
     return True
 
@@ -575,7 +582,7 @@ def condense(stretches: list[Stretch]) -> list[Stretch]:
     stretches = join_ahead(stretches)
     while any(
         take_in(stretches, index)
-        for index in sorted(range(len(stretches)), key=lambda index: (not is_sidestep(stretches, index), stretches[index].meters))
+        for index in sorted(range(len(stretches)), key=lambda index: (not is_sidestep(stretches, index), stretches[index].length))
         if stretches[index].short
     ):
         stretches = join_ahead(stretches)
@@ -602,8 +609,12 @@ def walk_steps(values: Any) -> list[JSON]:
     for value, line, meters in readable_steps(values):
         stairs = value.get("relativeDirection") == "STAIRS"
         street = text(value.get("streetName"))
-        for piece, length in straight_pieces(line, meters):
-            stretches.append(Stretch(piece[0], [piece], [(length, False)], street, length if street else 0.0, stairs))
+        # Cut at each corner, every part with its share of MOTIS' metres.
+        whole = meters_along(line)
+        for part in [[a, b] for a, b in itertools.pairwise(line) if a != b] or [line]:
+            length = meters_along(part)
+            share = meters * length / whole if whole else meters
+            stretches.append(Stretch(part[0], [part], [(length, False)], street, length if street else 0.0, stairs, share))
         readable += 1
     if not values or readable != len(values):
         raise RuntimeError("upstream")
@@ -1069,9 +1080,7 @@ class MotisRouter:
 
     def direct_walk(self, start: Location, destination: Location, params: dict[str, str], deadline: float) -> list[Any]:
         """MOTIS' ways on foot between two points; with transitModes empty it leaves the timetable alone, which takes milliseconds."""
-        left = deadline - time.monotonic()
-        asked = WALK_WORKERS.submit(
-            self.get,
+        status, answer = self.get(
             "/api/v6/plan",
             {
                 "fromPlace": motis_place(Place(start)),
@@ -1081,13 +1090,8 @@ class MotisRouter:
                 "maxDirectTime": str(WALK_LIMIT_SECONDS),
                 **params,
             },
-            timeout=left,
+            timeout=deadline - time.monotonic(),
         )
-        try:
-            status, answer = asked.result(left)
-        except TimeoutError as error:
-            asked.cancel()
-            raise TimedOut("transit") from error
         direct = answer.get("direct") if status == 200 and isinstance(answer, dict) else None
         if not isinstance(direct, list):
             raise Unavailable("transit")

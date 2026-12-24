@@ -8,6 +8,7 @@ import de.quervia.app.data.NO_CONNECTION
 import de.quervia.app.data.NO_REGIONAL_CONNECTION
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.planningResult
+import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TripRef
@@ -30,6 +31,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** A started navigation; [progress] is null until the first usable fix arrives. */
 internal data class Navigation(
     val route: BicycleRoute,
+    /** The name of the destination. */
     val destination: String? = null,
     val progress: NavigationProgress? = null,
     val notice: String? = null,
@@ -47,7 +49,9 @@ internal data class Navigation(
      */
     val roughFix: LocationOutcome.Fix? = null,
     /** A new search for the rest of the connection, its state and what it found; null while there is none to show. */
-    val replan: TransitReplan? = null
+    val replan: TransitReplan? = null,
+    /** The place the guidance leads to, as it was chosen when it began ([NavigationSession.leadsTo]); planning beside it leaves it. */
+    val goal: Endpoint? = null
 ) {
     /**
      * At the destination. On a connection [progress] is only the current walk, and a walk that reaches its stop goes on to the
@@ -258,6 +262,11 @@ internal class NavigationSession(
             }
         }
         job?.start()
+    }
+
+    /** Names the chosen place the guidance just started leads to; the route may end a little beside it, at the street. */
+    fun leadsTo(goal: Endpoint) {
+        mutable.value = mutable.value?.copy(goal = goal)
     }
 
     /**

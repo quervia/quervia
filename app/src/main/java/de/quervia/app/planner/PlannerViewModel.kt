@@ -356,6 +356,7 @@ internal class PlannerViewModel(
         val route = current.route ?: return
         val destination = current.destination ?: return
         navigation.start(route, destination.label, location, pace) { from -> serviceRoute(pace, from, destination.point) }
+        navigation.leadsTo(destination)
         mutableState.value = current.copy(navigation = navigation.state.value)
     }
 
@@ -368,7 +369,7 @@ internal class PlannerViewModel(
         val connection = current.connectionAt(index)?.takeIf { !it.cancelled } ?: return
         val destination = current.destination ?: Endpoint(connection.legs.last().points.last())
         val regionalOnly = current.regionalOnly
-        navigation.startTransit(connection, current.destination?.label, location, replan = { from ->
+        navigation.startTransit(connection, destination.label, location, replan = { from ->
             service.transitConnections(
                 Endpoint(from.point, from.stop?.name, stop = from.stop?.id),
                 destination,
@@ -377,6 +378,7 @@ internal class PlannerViewModel(
                 regionalOnly
             )
         }) { service.tripStatus(it) }
+        navigation.leadsTo(destination)
         mutableState.value = current.copy(navigation = navigation.state.value)
     }
 
@@ -388,9 +390,15 @@ internal class PlannerViewModel(
 
     fun dismissReplan() = navigation.dismissReplan()
 
-    /** Ends the guidance and opens the planning from the current position, departing now, e.g. when no new connection was found. */
+    /**
+     * Ends the guidance and opens the planning from the current position to where it led, departing now, e.g. when no new connection
+     * was found.
+     */
     fun searchAgainFromHere() {
+        val goal = state.value.navigation?.goal
         stopNavigation()
+        // Another destination may have come from a link meanwhile; its answers are not those to this one.
+        if (goal != null && goal != state.value.destination) mutableState.value = state.value.clearedResults().copy(destination = goal)
         mutableState.value = state.value.copy(time = TransitTime.Now, mode = TravelMode.TRANSIT, bicycleAtHand = false)
         useLocation(parked = true)
     }

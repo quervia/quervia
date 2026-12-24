@@ -41,7 +41,7 @@ import de.quervia.app.map.RouteMapState
 import de.quervia.app.map.ShownNames
 import de.quervia.app.map.mapObstacle
 import de.quervia.app.notificationsAllowed
-import de.quervia.app.planner.PlannerState
+import de.quervia.app.planner.mapState
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.ui.COLUMN_WIDTH
 import de.quervia.app.ui.CutRow
@@ -68,7 +68,7 @@ private val GUIDANCE_ROWS_LEAST = 48.dp
 /** Guidance along the shown route or connection; the screen stays on while it runs. */
 @Composable
 internal fun NavigationScreen(
-    state: PlannerState,
+    navigation: Navigation,
     style: String,
     session: NavigationSession,
     stop: () -> Unit,
@@ -81,7 +81,6 @@ internal fun NavigationScreen(
     val muted by session.muted.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val notificationsOff = remember { !notificationsAllowed(context) }
-    val navigation = state.navigation ?: return
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -108,7 +107,7 @@ internal fun NavigationScreen(
         GuidanceScreen(navigation, guide, now, wide, layout, GuidanceActions(askStop, replan, adopt, dismissReplan, searchAgain, session))
     StatusBarSymbols(guide.head, wide)
     CompositionLocalProvider(LocalMapStates provides mapOf("navigation" to mapState)) {
-        if (wide) WideGuidance(guidance, state, style) else UprightGuidance(guidance, state, style)
+        if (wide) WideGuidance(guidance, style) else UprightGuidance(guidance, style)
     }
     if (askingStop && !arrived) StopDialog(stop, keep = { askingStop = false })
 }
@@ -156,7 +155,7 @@ internal class GuidanceScreen(
 
 /** The map of the guidance, following the rider until the user moves it. */
 @Composable
-private fun GuidanceMap(guidance: GuidanceScreen, state: PlannerState, style: String, cover: MapCover?, chipTop: Float) {
+private fun GuidanceMap(guidance: GuidanceScreen, style: String, cover: MapCover?, chipTop: Float) {
     val layout = guidance.layout
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     // The chip at the map's edge keeps clear of the stop names the map sets.
@@ -165,7 +164,7 @@ private fun GuidanceMap(guidance: GuidanceScreen, state: PlannerState, style: St
         MapPlace(Modifier.fillMaxSize().testTag("map")) { modifier ->
             RouteMap(
                 style,
-                state,
+                guidance.navigation.mapState(),
                 {},
                 modifier,
                 saveKey = "navigation",
@@ -186,7 +185,7 @@ private fun GuidanceMap(guidance: GuidanceScreen, state: PlannerState, style: St
 
 /** Across: the column beside the map, with the head, the message, the rows and the foot. */
 @Composable
-private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: String) {
+private fun WideGuidance(guidance: GuidanceScreen, style: String) {
     val colors = Quervia.colors
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -203,7 +202,7 @@ private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: S
     )
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().padding(start = columnWidth)) {
-            GuidanceMap(guidance, state, style, cover, cover.top)
+            GuidanceMap(guidance, style, cover, cover.top)
             StatusBarGround()
             // In the corner of the map away from the column, as in the planning.
             if (!guidance.layout.following) {
@@ -333,13 +332,12 @@ private fun ColumnMessage(guidance: GuidanceScreen, fit: ColumnFit, compact: Boo
 
 /** Upright: head and rows over the map, the foot at the bottom edge, and the course between them while it is open. */
 @Composable
-private fun UprightGuidance(guidance: GuidanceScreen, state: PlannerState, style: String) {
+private fun UprightGuidance(guidance: GuidanceScreen, style: String) {
     val layout = guidance.layout
     val connection = guidance.navigation.connection
     Box(Modifier.fillMaxSize()) {
         GuidanceMap(
             guidance,
-            state,
             style,
             // The rows below the head lie over the map as well: the free map begins under them.
             MapCover(layout.overlay.toFloat(), layout.foot.toFloat()).takeIf { layout.head > 0 && layout.foot > 0 },

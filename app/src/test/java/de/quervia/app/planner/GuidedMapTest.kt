@@ -3,6 +3,7 @@ package de.quervia.app.planner
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
+import de.quervia.app.data.PlanningService
 import de.quervia.app.data.SharedRoute
 import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.guidance.Pace
@@ -24,17 +25,19 @@ internal class GuidedMapTest : PlannerTestBase() {
 
     /** The planner beside its guidance; [check] runs before both end. */
     private fun guided(connections: List<TransitConnection>, check: TestScope.(PlannerViewModel, NavigationSession) -> Unit) =
-        runTest(dispatcher) {
-            val session = NavigationSession(CoroutineScope(dispatcher), clock = { at(8, 0).toEpochMilli() })
-            val model = PlannerViewModel(TransitService(connections), navigation = session, location = FakeLocation(NO_FIX)) { morning }
-            model.selectMode(TravelMode.TRANSIT)
-            // Also after a failed check: a guided connection's timer would keep the test's clock running for ever.
-            try {
-                check(model, session)
-            } finally {
-                session.stop()
-            }
+        guided(TransitService(connections), check)
+
+    private fun guided(service: PlanningService, check: TestScope.(PlannerViewModel, NavigationSession) -> Unit) = runTest(dispatcher) {
+        val session = NavigationSession(CoroutineScope(dispatcher), clock = { at(8, 0).toEpochMilli() })
+        val model = PlannerViewModel(service, navigation = session, location = FakeLocation(NO_FIX)) { morning }
+        model.selectMode(TravelMode.TRANSIT)
+        // Also after a failed check: a guided connection's timer would keep the test's clock running for ever.
+        try {
+            check(model, session)
+        } finally {
+            session.stop()
         }
+    }
 
     @Test fun `a drive started on the car display is drawn while the phone has no connection`() = guided(emptyList()) { model, session ->
         session.start(drive, "Kölner Dom", FakeLocation(NO_FIX), Pace.CAR)
@@ -74,6 +77,71 @@ internal class GuidedMapTest : PlannerTestBase() {
             assertEquals("$mode", drawn, model.state.value.mapRoute)
             assertEquals("$mode", stops, model.state.value.mapStops)
         }
+    }
+
+    /** The dot for the destination on the map of the guidance. */
+    private fun PlannerViewModel.guidedEnd() =
+        state.value.navigation!!.mapState().let { it.mapRoute.destinationMark(it.destination?.point) }
+
+    @Test fun `a drive started on the car display ends at its own destination, planned on the phone or not`() =
+        guided(emptyList()) { model, session ->
+            session.start(drive, "Kölner Dom", FakeLocation(NO_FIX), Pace.CAR)
+            runCurrent()
+            assertEquals(drive.points.last(), model.guidedEnd())
+            model.place(end)
+            runCurrent()
+            assertEquals(drive.points.last(), model.guidedEnd())
+        }
+
+    @Test fun `a guided connection keeps its end when a link to another place is opened, and is searched again to it`() = guided(
+        listOf(withTransfer)
+    ) { model, _ ->
+        model.place(end)
+        model.place(start)
+        runCurrent()
+        model.request(LocationAction.Guide(0))
+        runCurrent()
+        assertEquals(end, model.guidedEnd())
+        model.openShared(SharedRoute(null, Endpoint(MapPoint(50.95, 6.99)), TravelMode.CAR))
+        runCurrent()
+        assertEquals(end, model.guidedEnd())
+        val shown = model.state.value.navigation!!.mapState()
+        assertEquals(PlannerState(navigation = shown.navigation, destination = Endpoint(end)), shown)
+        model.searchAgainFromHere()
+        runCurrent()
+        assertEquals(end, model.state.value.destination?.point)
+    }
+
+    @Test fun `a ride planned on the phone ends at the chosen place, not where its street ends`() = guided(
+        object : FakeService() {
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = route
+        }
+    ) { model, _ ->
+        val house = MapPoint(50.9372, 6.9743)
+        model.selectMode(TravelMode.BICYCLE)
+        model.place(house)
+        model.place(start)
+        runCurrent()
+        assertEquals(end, model.state.value.route!!.points.last())
+        model.request(LocationAction.Guide())
+        runCurrent()
+        assertEquals(house, model.guidedEnd())
+    }
+
+    @Test fun `after the guidance the map draws the planning again`() = guided(listOf(withTransfer)) { model, session ->
+        model.place(end)
+        model.place(start)
+        runCurrent()
+        val planned = model.state.value.mapRoute
+        val stops = model.state.value.mapStops
+        session.start(drive, "Kölner Dom", FakeLocation(NO_FIX), Pace.CAR)
+        runCurrent()
+        assertTrue("the drive is drawn", model.state.value.mapRoute != planned)
+        model.stopNavigation()
+        runCurrent()
+        assertEquals(planned, model.state.value.mapRoute)
+        assertEquals(stops, model.state.value.mapStops)
+        assertEquals(end, model.state.value.destination?.point)
     }
 
     private companion object {

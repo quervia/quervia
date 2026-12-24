@@ -61,3 +61,10 @@ internal fun Navigation.mapStops(): List<MapStop> {
     }
     return connection.mapStops(transit?.goneRide(), stage?.let(connection::legOf) ?: -1, aboard = riding != null) + passed.orEmpty()
 }
+
+/**
+ * All the map of the guidance knows: what is guided and where it ends. What the planning beside it holds, e.g. another destination
+ * from a link or an opened place, never gets there. A route followed without a chosen place ends at its last point.
+ */
+internal fun Navigation.mapState() =
+    PlannerState(navigation = this, destination = goal ?: route.points.lastOrNull()?.let { Endpoint(it, destination) })

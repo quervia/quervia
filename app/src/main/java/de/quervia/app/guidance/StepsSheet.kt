@@ -290,7 +290,13 @@ private fun RouteSteps(navigation: Navigation) {
             Icon(Glyphs.turn(step.turn), contentDescription = null, modifier = Modifier.size(20.dp))
             Text(distanceLabel(meters), style = Quervia.type.body, fontWeight = FontWeight.Bold, modifier = Modifier.width(distanceWidth))
             Text(
-                if (step.turn == Turn.ARRIVE) navigation.destination ?: "Ziel" else step.withJunction(),
+                if (step.turn == Turn.ARRIVE) {
+                    navigation.destination ?: "Ziel"
+                } else {
+                    step.withJunction(
+                        onFoot = navigation.pace == Pace.WALK
+                    )
+                },
                 style = Quervia.type.body,
                 modifier = Modifier.weight(1f)
             )

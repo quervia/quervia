@@ -25,7 +25,8 @@ import kotlin.math.roundToInt
 /** Time zone of the Köln–Bonn data region; requests and displayed times both use it. */
 internal val PlanningZone: ZoneId = ZoneId.of("Europe/Berlin")
 
-internal enum class TravelMode { BICYCLE, TRANSIT, CAR }
+/** The ways to travel. The app cannot be set to [WALK] yet: the switch has no field for it and no link names it. */
+internal enum class TravelMode { BICYCLE, TRANSIT, CAR, WALK }
 
 internal data class TransitStop(val name: String, val platform: String?, val id: String? = null)
 

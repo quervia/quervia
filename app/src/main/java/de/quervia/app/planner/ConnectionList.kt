@@ -220,20 +220,24 @@ private const val INCIDENT_ATTRIBUTION =
         "Verortet mit der Location Code List der BASt (CC BY 4.0)."
 
 /** Where the shown answer comes from and how far to trust it. */
-private fun sourceText(state: PlannerState): String = when {
-    state.mode == TravelMode.BICYCLE -> "Entfernung und Fahrzeit sind Schätzungen."
-    state.mode == TravelMode.CAR && state.route?.let { it.incidents != null && it.jams != null } == true ->
-        "Entfernung und Fahrzeit sind Schätzungen. Die Autobahn GmbH des Bundes meldet Staus auf Autobahnen. " +
-            "$INCIDENT_ATTRIBUTION Verkehr in der Stadt fehlt."
-    state.mode == TravelMode.CAR && state.route?.incidents != null ->
-        "Entfernung und Fahrzeit sind Schätzungen ohne aktuelle Stauzeiten. $INCIDENT_ATTRIBUTION"
-    state.mode == TravelMode.CAR && state.route?.jams != null ->
-        "Entfernung und Fahrzeit sind Schätzungen. Staus auf Autobahnen: $JAM_ATTRIBUTION. Baustellen und Verkehr in der Stadt fehlen."
-    state.mode == TravelMode.CAR -> "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen."
-    else -> {
+private fun sourceText(state: PlannerState): String = when (state.mode) {
+    TravelMode.BICYCLE -> "Entfernung und Fahrzeit sind Schätzungen."
+    TravelMode.WALK -> "Entfernung und Gehzeit sind Schätzungen."
+    TravelMode.CAR -> carSourceText(incidents = state.route?.incidents != null, jams = state.route?.jams != null)
+    TravelMode.TRANSIT -> {
         val attribution = state.dataStatus?.transitAttribution ?: "Fahrplandaten: VRS, Datenlizenz Deutschland Zero 2.0"
         "$attribution${state.dataStatus?.feedVersion?.let { "$SEP$it" }.orEmpty()}."
     }
+}
+
+/** By car also which traffic the route knows: [incidents], [jams], both or none. */
+private fun carSourceText(incidents: Boolean, jams: Boolean) = when {
+    incidents && jams ->
+        "Entfernung und Fahrzeit sind Schätzungen. Die Autobahn GmbH des Bundes meldet Staus auf Autobahnen. " +
+            "$INCIDENT_ATTRIBUTION Verkehr in der Stadt fehlt."
+    incidents -> "Entfernung und Fahrzeit sind Schätzungen ohne aktuelle Stauzeiten. $INCIDENT_ATTRIBUTION"
+    jams -> "Entfernung und Fahrzeit sind Schätzungen. Staus auf Autobahnen: $JAM_ATTRIBUTION. Baustellen und Verkehr in der Stadt fehlen."
+    else -> "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen."
 }
 
 @Composable

@@ -12,13 +12,14 @@ import de.quervia.app.transit.lineColors
 import de.quervia.app.transit.mapStops
 
 /**
- * A bicycle or car route as the map draws it: in planning ([progress] null) whole in ink; in the guidance what lies behind the
- * rider grey, and the next manoeuvre marked until the destination is reached.
+ * A bicycle, car or walking route as the map draws it, on foot as dots: in planning ([progress] null) whole in ink; in the
+ * guidance what lies behind the rider grey, and the next manoeuvre marked until the destination is reached.
  */
 internal fun BicycleRoute.mapRoute(pace: Pace, progress: NavigationProgress?): MapRoute {
     val (ahead, behind) = when (pace) {
         Pace.BICYCLE -> RouteLook.BIKE to RouteLook.RIDDEN
         Pace.CAR -> RouteLook.CAR to RouteLook.DRIVEN
+        Pace.WALK -> RouteLook.WALK to RouteLook.WALKED
     }
     return when {
         points.size < 2 -> MapRoute(emptyList())

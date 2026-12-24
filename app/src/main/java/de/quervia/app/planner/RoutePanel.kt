@@ -216,7 +216,7 @@ private fun fromBeside(
 }
 
 /**
- * Bicycle or car: the duration large with distance and arrival below it, the row with "Hinweise", which fold out in place, and
+ * Bicycle, car or on foot: the duration large with distance and arrival below it, the row with "Hinweise", which fold out in place, and
  * "Begleiten" fixed at the foot, which no note pushes away; in the column above font scale 1.3 it scrolls with the route.
  * While start or destination is [choosing], it says how to choose it instead. In the [column] beside the map the first steps of
  * the route follow the facts.
@@ -288,7 +288,7 @@ internal fun RoutePanel(
                 }
                 if (startScrolls) StartButton(navigate, inset = 0.dp, cut = cut)
                 RouteNotes(state, model, settings, cut, notesOpen, panelHeight = { panelHeight })
-                if (route != null && column) FirstStepsInView(route.steps, panelHeight)
+                if (route != null && column) FirstStepsInView(route.steps, panelHeight, onFoot = state.mode == TravelMode.WALK)
             }
             if (start == StartButtonSpot.AT_FOOT) StartButton(navigate)
         }
@@ -306,11 +306,11 @@ internal val PANEL_TOP = 14.dp
 
 /** The first steps below the facts, shown by what the panel's [panelHeight] leaves in view below where they begin. */
 @Composable
-private fun FirstStepsInView(steps: List<RouteStep>, panelHeight: Int) {
+private fun FirstStepsInView(steps: List<RouteStep>, panelHeight: Int, onFoot: Boolean) {
     var top by remember { mutableIntStateOf(0) }
     val padding = with(LocalDensity.current) { PANEL_TOP.roundToPx() }
     Box(Modifier.onPlaced { top = padding + it.positionInParent().y.roundToInt() }) {
-        FirstSteps(steps, room = panelHeight - top)
+        FirstSteps(steps, room = panelHeight - top, onFoot)
     }
 }
 

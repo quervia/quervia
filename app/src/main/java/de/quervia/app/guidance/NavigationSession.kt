@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** A started bicycle navigation; [progress] is null until the first usable fix arrives. */
+/** A started navigation; [progress] is null until the first usable fix arrives. */
 internal data class Navigation(
     val route: BicycleRoute,
     val destination: String? = null,
@@ -36,7 +36,7 @@ internal data class Navigation(
     val speechProblem: String? = null,
     /** Set while the rider is away from the route: being replanned, or why replanning failed. */
     val routeNotice: String? = null,
-    /** The connection being accompanied; null for a bicycle navigation. */
+    /** The connection being accompanied; null on a street route. */
     val connection: TransitConnection? = null,
     val transit: TransitProgress? = null,
     /** How the route is travelled; only a car navigation is shown on the car display. */
@@ -170,8 +170,8 @@ internal class NavigationSession(
         replanner = null
         transitStep = null
         output?.stop()
-        var navigator = Navigator(route, closeFollow = maxOf(Navigator.CLOSE_FOLLOW, pace.thenWithin))
-        var announcer = Announcer(clock = clock, pace = pace)
+        var navigator = Navigator(route, pace)
+        var announcer = turnAnnouncer(pace, clock = clock)
         val speaker = guidance().also { it.start() }
         output = speaker
         mutable.value = Navigation(route, destination, pace = pace)
@@ -227,7 +227,7 @@ internal class NavigationSession(
                     LocationOutcome.NoFix -> current.copy(notice = "Gerade kein Standort. Die Route bleibt sichtbar.")
                 }
                 val said = if (outcome is LocationOutcome.Fix && routeNotice == null) next.progress?.let(announcer::next) else null
-                said?.let { speaker.announce(it, speak = !mutableMuted.value) }
+                said?.let { speaker.announce(it, speak = !mutableMuted.value && !it.quiet) }
                 mutable.value = next.copy(speechProblem = speaker.problem)
                 // Launched only after this fix is stored: the main dispatcher may run a quick answer at once.
                 replanFrom?.let { fix ->
@@ -243,8 +243,8 @@ internal class NavigationSession(
                             )
                             return@launch
                         }
-                        navigator = Navigator(fresh, closeFollow = maxOf(Navigator.CLOSE_FOLLOW, pace.thenWithin))
-                        announcer = Announcer("Neue Route.", pace, announcer.speed, clock)
+                        navigator = Navigator(fresh, pace)
+                        announcer = turnAnnouncer(pace, "Neue Route.", announcer.speed, clock)
                         awaySince = null
                         val restarted = navigator.update(fix)
                         mutable.value = latest.copy(route = fresh, progress = restarted, routeNotice = null)

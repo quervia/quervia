@@ -40,14 +40,17 @@ internal enum class Turn {
     ARRIVE
 }
 
-/** The kind of way a step without a street name leads onto, as the own service tells it from the map's road class. */
-internal enum class Way { CYCLEWAY, PATH, TRACK, SERVICE, ROAD }
+/**
+ * The kind of way a step without a street name leads onto, as the own service tells it from the map's road class. On foot [STAIRS]
+ * also come with a street name.
+ */
+internal enum class Way { CYCLEWAY, PATH, TRACK, SERVICE, ROAD, STAIRS }
 
 /**
  * One manoeuvre of a route: what to do at [point], then follow [street] for [meters]. By car the step may also name the road
  * number [ref], the destinations on the signs [towards] with their road number [towardsRef], and the motorway [junction].
  * By bicycle a step without a street name may name the kind of [way] it leads onto; [sameWay] when the step before it was
- * on the same kind of unnamed way.
+ * on the same kind of unnamed way. On foot stairs are always a step of their own.
  */
 internal data class RouteStep(
     val turn: Turn,
@@ -63,55 +66,13 @@ internal data class RouteStep(
     val sameWay: Boolean = false
 )
 
+/** Whether there is nothing to do at the step: the way only goes on, and not onto stairs. */
+internal val RouteStep.goesOn get() = (turn == Turn.CONTINUE || turn == Turn.DEPART) && way != Way.STAIRS
+
 /** Marks each step that stays on the same kind of unnamed way as the step before it. */
 internal fun List<RouteStep>.withSameWays(): List<RouteStep> = mapIndexed { index, step ->
     val before = getOrNull(index - 1)
     step.copy(sameWay = step.street == null && step.way != null && before?.street == null && before?.way == step.way)
-}
-
-/**
- * Where the step leads: the street by name, else the road the signs name ("auf die A 3"), else the kind of way without a name
- * („auf den Radweg“, „auf den Weg“, and „, weiter auf dem Radweg“ when the same kind of way goes on after a turn).
- */
-internal fun RouteStep.onto(): String = street?.let { " auf $it" } ?: (towardsRef ?: ref)?.let { " auf die $it" } ?: wayName()?.let {
-    if (sameWay) ", weiter auf dem $it" else " auf den $it"
-}.orEmpty()
-
-/** The kind of way a rider can tell apart; service roads and other roads without a name are not named. */
-private fun RouteStep.wayName(): String? = when (way) {
-    Way.CYCLEWAY -> "Radweg"
-    Way.PATH, Way.TRACK -> "Weg"
-    Way.SERVICE, Way.ROAD, null -> null
-}
-
-/**
- * What to do, in one short line: the manoeuvre, where it leads and at a fork of the signs only their first place ("Links halten auf
- * die A 4 Richtung Olpe"). The junction stands on a line of its own ([junctionLabel]); further places only the voice says.
- */
-internal fun RouteStep.instruction(): String {
-    if (turn == Turn.KEEP_LEFT || turn == Turn.KEEP_RIGHT) {
-        val side = if (turn == Turn.KEEP_LEFT) "Links halten" else "Rechts halten"
-        return side + onto() + firstPlace()?.let { " Richtung $it" }.orEmpty()
-    }
-    val on = onto()
-    return when (turn) {
-        Turn.DEPART -> if (on.isEmpty()) "Losfahren" else "Los$on"
-        Turn.CONTINUE -> when {
-            on.isEmpty() -> "Geradeaus weiter"
-            sameWay && wayName() != null -> "Weiter auf dem ${wayName()}"
-            else -> "Weiter$on"
-        }
-        Turn.SLIGHT_LEFT -> "Leicht links$on"
-        Turn.LEFT -> "Links abbiegen$on"
-        Turn.SHARP_LEFT -> "Scharf links$on"
-        Turn.SLIGHT_RIGHT -> "Leicht rechts$on"
-        Turn.RIGHT -> "Rechts abbiegen$on"
-        Turn.SHARP_RIGHT -> "Scharf rechts$on"
-        Turn.UTURN -> "Wenden$on"
-        Turn.ROUNDABOUT -> (exit?.let { "Im Kreisverkehr $it. Ausfahrt" } ?: "In den Kreisverkehr") + on
-        Turn.KEEP_LEFT, Turn.KEEP_RIGHT -> error("handled above")
-        Turn.ARRIVE -> "Zum Ziel"
-    }
 }
 
 internal fun durationLabel(seconds: Double) = durationMinutes(shownMinutes(seconds))
@@ -195,7 +156,23 @@ internal data class NavigationProgress(
  * Follows a rider along one route. Fixes are placed on the nearest stretch of the route ahead; the position never jumps
  * back by more than a few metres, so one stray fix does not undo progress, and fixes less precise than [maxAccuracy] are ignored.
  */
-internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float = 50f, private val closeFollow: Double = CLOSE_FOLLOW) {
+internal class Navigator(
+    private val route: BicycleRoute,
+    val maxAccuracy: Float = 50f,
+    private val closeFollow: Double = CLOSE_FOLLOW,
+    /** A manoeuvre counts as passed this far before its point. */
+    private val passedWithin: Double = Pace.BICYCLE.reached.manoeuvre,
+    /** The rider is there this far from the end. */
+    private val arrivedWithin: Double = Pace.BICYCLE.reached.destination
+) {
+    /** For a street route travelled at [pace]. */
+    constructor(route: BicycleRoute, pace: Pace) : this(
+        route,
+        closeFollow = maxOf(CLOSE_FOLLOW, pace.thenWithin),
+        passedWithin = pace.reached.manoeuvre,
+        arrivedWithin = pace.reached.destination
+    )
+
     private val origin = route.points.first()
     private val metersPerLon = metersPerDegreeLongitude(origin.latitude)
     private val xy = route.points.map(::project)
@@ -225,7 +202,7 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
             .takeIf { it.distance <= OFF_ROUTE } ?: snap(project(fix.point), traveled - BACKTRACK, Double.MAX_VALUE)
         // Off the route a fix says nothing about progress along it.
         if (hit.distance <= OFF_ROUTE) traveled = max(traveled, hit.along)
-        val index = steps.indexOfFirst { it.second > traveled + PASSED }.let { if (it < 0) steps.lastIndex else it }
+        val index = steps.indexOfFirst { it.second > traveled + passedWithin }.let { if (it < 0) steps.lastIndex else it }
         val (next, at) = steps[index]
         val following = steps.getOrNull(index + 1)?.takeIf { it.second - at < closeFollow }
         val remaining = max(0.0, total - traveled)
@@ -245,7 +222,7 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
             ),
             then = following?.first, thenAfterMeters = following?.let { it.second - at },
             remainingMeters = remaining, remainingSeconds = remaining / speed + delayAhead(jams),
-            arrived = remaining < ARRIVED || dist(project(fix.point), xy.last()) < ARRIVED,
+            arrived = remaining < arrivedWithin || dist(project(fix.point), xy.last()) < arrivedWithin,
             jam = jams.firstOrNull()?.let(::ahead),
             nextJam = jams.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
             upcoming = steps.drop(index + 1).map { it.first to it.second - at },
@@ -315,8 +292,6 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
 
         /** How far a fix may lie from the route and still count as on it. */
         internal const val OFF_ROUTE = 40.0
-        private const val PASSED = 5.0
-        private const val ARRIVED = 25.0
 
         /** Steps after the next kept for the rows: the one after it upright, a few more across. */
     }

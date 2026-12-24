@@ -144,7 +144,9 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
     val offered = (message as? GuidanceMessage.Offer)?.let { offeredArrival(navigation) }
     return GuidanceView(
         head = top(navigation, at),
-        then = progress?.takeIf { transit == null && !it.arrived }?.let { thenSteps(it.upcoming, navigation.destination) }.orEmpty(),
+        then = progress?.takeIf {
+            transit == null && !it.arrived
+        }?.let { thenSteps(it.upcoming, navigation.destination, navigation.pace.reached.rightAfter) }.orEmpty(),
         message = message,
         warnings = warnings(navigation, muted),
         notificationsOff = notificationsOff && !arrived,

@@ -60,4 +60,11 @@ class GuidedRouteTest {
         assertEquals(points[8], route.mapRoute(Pace.BICYCLE, at(3_200.0)).turn)
         assertNull(route.mapRoute(Pace.BICYCLE, at(4_500.0)).turn)
     }
+
+    @Test fun `on foot the way is dotted, behind the walker in grey, and the next turn is marked`() {
+        assertEquals(listOf(RouteLook.WALK), route.mapRoute(Pace.WALK, null).legs.map { it.look })
+        val drawn = route.mapRoute(Pace.WALK, at(2_000.0))
+        assertEquals(listOf(RouteLook.WALKED, RouteLook.WALK), drawn.legs.map { it.look })
+        assertEquals(points[6], drawn.turn)
+    }
 }

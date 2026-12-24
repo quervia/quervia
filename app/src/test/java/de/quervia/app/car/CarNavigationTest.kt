@@ -223,6 +223,20 @@ class CarNavigationTest {
         }
     }
 
+    @Test fun aWalkStaysOnThePhone() {
+        val dispatcher = StandardTestDispatcher()
+        runTest(dispatcher) {
+            val fixes = Fixes()
+            val session = NavigationSession(TestScope(dispatcher))
+            val screen = NavigationCarScreen(carContext, session, FakeMap(), clock = { noon })
+            session.start(route, "Kölner Dom", fixes, Pace.WALK)
+            advanceUntilIdle()
+            fixes.flow.emit(fix(50.9310, 6.9300))
+            advanceUntilIdle()
+            assertEquals(NavigationCarScreen.OTHER_TITLE, (screen.template().navigationInfo as MessageInfo).title.plain)
+        }
+    }
+
     @Test fun soundAndMapAreControlledFromTheCar() {
         val session = NavigationSession(TestScope())
         val map = FakeMap()
@@ -264,6 +278,8 @@ class CarNavigationTest {
 
         link.show(Navigation(route, "Kölner Dom", pace = Pace.BICYCLE).copy(progress = first))
         assertEquals("a bicycle ride is not announced to the car", 0, manager.navigationStartedCount)
+        link.show(Navigation(route, "Kölner Dom", pace = Pace.WALK).copy(progress = first))
+        assertEquals("nor is a walk", 0, manager.navigationStartedCount)
 
         link.show(navigation)
         link.show(navigation.copy(progress = navigator.update(fix(50.9320, 6.9300))))

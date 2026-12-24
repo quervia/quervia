@@ -98,7 +98,7 @@ internal data class SearchState(
 /** Why "Früher" or "Später" added nothing; the shown connections stay. */
 internal data class PageNotice(val direction: PageDirection, val text: String)
 
-/** The bicycle or car route for the current start and destination: asked together with the other modes. */
+/** The route on the street for the current start and destination: asked together with the other modes. */
 internal data class RouteAnswer(val route: BicycleRoute? = null, val loading: Boolean = false, val error: PlanningProblem? = null)
 
 /**
@@ -152,7 +152,7 @@ internal sealed interface LocationAction {
     /** The button that centers the map on the own position. */
     data object Center : LocationAction
 
-    /** "Begleiten": the shown connection at [connection], or the bicycle or car route when null. */
+    /** "Begleiten": the shown connection at [connection], or the route on the street when null. */
     data class Guide(val connection: Int? = null) : LocationAction
 
     /** Kept while the permission dialog is open, which may outlive the process. */
@@ -185,10 +185,11 @@ internal data class PlannerState(
     val selection: PointSelection = PointSelection.DESTINATION,
     val search: SearchState? = null,
     val placeView: PlaceView? = null,
-    /** The shown mode; all three are asked at once for a start and destination, so switching shows an answer at hand. */
+    /** The shown mode; all the switch offers are asked at once for a start and destination, so switching shows an answer at hand. */
     val mode: TravelMode = TravelMode.BICYCLE,
     val bicycle: RouteAnswer = RouteAnswer(),
     val car: RouteAnswer = RouteAnswer(),
+    val walk: RouteAnswer = RouteAnswer(),
     val connections: List<TransitConnection>? = null,
     /**
      * The quickest running connection of the first page at the chosen time: its duration stands on the transit field, its row is
@@ -239,7 +240,7 @@ internal data class PlannerState(
 ) {
     fun endpoint(target: PointSelection) = if (target == PointSelection.START) start else destination
 
-    /** The bicycle or car route of the shown mode; none for transit. */
+    /** The route on the street of the shown mode; none for transit. */
     val route get() = routeAnswer(mode)?.route
 
     /** When the shown connection, or the route leaving [now], gets to the destination. */
@@ -258,6 +259,7 @@ internal data class PlannerState(
     fun routeAnswer(mode: TravelMode) = when (mode) {
         TravelMode.BICYCLE -> bicycle
         TravelMode.CAR -> car
+        TravelMode.WALK -> walk
         TravelMode.TRANSIT -> null
     }
 
@@ -374,13 +376,14 @@ internal data class PlannerState(
 
     /**
      * What the map draws: a running guidance, whatever mode is chosen, with what lies behind the rider in grey; else the planned
-     * bicycle route as a solid ink band, the car route hollow, or the shown connection.
+     * bicycle route as a solid ink band, the car route hollow, the walk dotted, or the shown connection.
      */
     val mapRoute: MapRoute get() = (if (navigation == null) plannedRoute else navigation.mapRoute()) ?: MapRoute(emptyList())
 
     private val plannedRoute: MapRoute? get() = when (mode) {
         TravelMode.BICYCLE -> route?.mapRoute(Pace.BICYCLE, null)
         TravelMode.CAR -> route?.mapRoute(Pace.CAR, null)
+        TravelMode.WALK -> route?.mapRoute(Pace.WALK, null)
         TravelMode.TRANSIT -> shownConnection?.mapRoute(null, null)
     }
 
@@ -398,9 +401,9 @@ internal data class PlannerState(
     fun isNoConnection(problem: PlanningProblem) = problem.message == noConnection
 }
 
-internal fun PlannerState.clearedResults() = clearedTransit().copy(bicycle = RouteAnswer(), car = RouteAnswer())
+internal fun PlannerState.clearedResults() = clearedTransit().copy(bicycle = RouteAnswer(), car = RouteAnswer(), walk = RouteAnswer())
 
-/** Only the transit answer goes, e.g. for a new time: the bicycle and car routes still fit. */
+/** Only the transit answer goes, e.g. for a new time: the routes on the street still fit. */
 internal fun PlannerState.clearedTransit() = copy(
     connections = null, fieldConnection = null, transitLoading = false, transitError = null, bikeAndRide = null, rental = null,
     bikeAndRideLoading = false, rentalLoading = false, requestedAt = null, expanded = null, paging = null,
@@ -410,6 +413,7 @@ internal fun PlannerState.clearedTransit() = copy(
 internal fun PlannerState.withRoute(mode: TravelMode, answer: RouteAnswer) = when (mode) {
     TravelMode.BICYCLE -> copy(bicycle = answer)
     TravelMode.CAR -> copy(car = answer)
+    TravelMode.WALK -> copy(walk = answer)
     TravelMode.TRANSIT -> this
 }
 

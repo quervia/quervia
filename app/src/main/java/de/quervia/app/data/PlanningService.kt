@@ -55,7 +55,7 @@ internal data class MapPoint(val latitude: Double, val longitude: Double) {
 }
 
 /**
- * A route on the street, by bicycle or by car. [steps] is empty when the service gives no turn-by-turn guidance; the route
+ * A route on the street, by bicycle, by car or on foot. [steps] is empty when the service gives no turn-by-turn guidance; the route
  * can still be followed on the map.
  */
 internal data class BicycleRoute(
@@ -171,6 +171,10 @@ internal interface PlanningService {
     /** By car on the own service's roads, with the motorway jams it drives through when the service knows them. */
     suspend fun carRoute(start: MapPoint, destination: MapPoint): BicycleRoute =
         throw PlanningException(NO_CAR_SERVICE, Recovery.CHANGE_MODE)
+
+    /** The whole way on foot; stairs are steps of their own. */
+    suspend fun walkRoute(start: MapPoint, destination: MapPoint): BicycleRoute =
+        throw PlanningException(NO_WALK_SERVICE, Recovery.CHANGE_MODE)
 
     /**
      * Up to three scheduled connections departing at or after [time], or with [arriveBy] arriving at or before it.
@@ -338,8 +342,10 @@ internal const val NO_RENTAL_SERVICE = "Der eigene Dienst plant gerade nicht mit
 internal const val NO_RENTAL = "Keine Verbindung mit Leihrad und ÖPNV für diese Punkte zur gewählten Zeit gefunden."
 internal const val NO_ROUTE = "Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen."
 internal const val NO_CAR_ROUTE = "Für diese Punkte wurde keine Autoroute gefunden. Start oder Ziel an einer anderen Stelle wählen."
+internal const val NO_WALK_ROUTE = "Für diese Punkte wurde kein Fußweg gefunden. Start oder Ziel an einer anderen Stelle wählen."
 internal const val NO_TRANSIT_SERVICE = "Dieser Server bietet keine Fahrpläne an. Wähle Rad oder Auto."
 internal const val NO_CAR_SERVICE = "Dieser Server bietet keine Autorouten an. Wähle Rad oder Bus und Bahn."
+internal const val NO_WALK_SERVICE = "Dieser Server bietet keine Fußwege an. Wähle Rad oder Bus und Bahn."
 
 /** The own gateway slows down one sender that asks too much in a short time; Retry-After says when the next attempt passes. */
 internal fun rateLimited(retryAfter: String?): String {
@@ -533,6 +539,9 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
                 notPlannable(answer, PlanningException(NO_CAR_ROUTE), "Autorouten planen")
             }
         }
+
+    override suspend fun walkRoute(start: MapPoint, destination: MapPoint): BicycleRoute =
+        route(start, destination, mode = "walk") { notPlannable(it, PlanningException(NO_WALK_ROUTE), "Fußwege planen") }
 
     /** [mode] as the service names it, null for its default, the bicycle; [refused] says why it plans no such route. */
     private suspend fun route(

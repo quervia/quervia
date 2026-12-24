@@ -3,6 +3,7 @@ package de.quervia.app.data
 import android.app.Application
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
+import de.quervia.app.guidance.Way
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.LineColors
 import de.quervia.app.transit.PassedStop
@@ -420,6 +421,30 @@ class GatewayAnswersTest {
         )
         answer("200 OK", """{"coordinates": [[6.93, 50.90], [6.92, 50.95]], "meters": 7000.0, "seconds": 1900.0}""")
         assertEquals(emptyList<RouteStep>(), service.bicycleRoute(MapPoint(50.90, 6.93), MapPoint(50.95, 6.92)).steps)
+    }
+
+    @Test fun walkingRoutesAskForAWalkAndNameWhatFoundNone() = runBlocking {
+        val service = HttpPlanningService("http://127.0.0.1:${socket.localPort}")
+        val castle = MapPoint(49.4106, 8.7153)
+        val square = MapPoint(49.4123, 8.7100)
+        answer(
+            "200 OK",
+            """{"coordinates": [[8.7100, 49.4123], [8.7153, 49.4106]], "meters": 609.0, "seconds": 505.0, "steps": [
+            {"turn": "DEPART", "street": "Ingrimstraße", "at": [8.7100, 49.4123], "meters": 593.0},
+            {"turn": "CONTINUE", "street": null, "at": [8.7151, 49.4115], "meters": 16.0, "way": "stairs"}]}"""
+        )
+        val route = service.walkRoute(square, castle)
+        assertTrue(requests.last(), requests.last().contains("\"mode\":\"walk\""))
+        assertEquals(
+            listOf(
+                RouteStep(Turn.DEPART, "Ingrimstraße", square, 593.0),
+                RouteStep(Turn.CONTINUE, null, MapPoint(49.4115, 8.7151), 16.0, way = Way.STAIRS)
+            ),
+            route.steps
+        )
+        answer("422 Unprocessable Content", """{"error": "no_route"}""")
+        val refused = runCatching { service.walkRoute(square, castle) }.exceptionOrNull() as PlanningException
+        assertEquals(NO_WALK_ROUTE, refused.userMessage)
     }
 
     @Test fun carRoutesAskForTheCarAndCarryTheSignsAsSent() = runBlocking {

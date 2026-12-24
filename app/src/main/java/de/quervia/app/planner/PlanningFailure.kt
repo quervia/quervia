@@ -50,6 +50,7 @@ internal fun PlanningFailure(
             val name = when (mode) {
                 TravelMode.BICYCLE -> "Mit dem Rad"
                 TravelMode.CAR -> "Mit dem Auto"
+                TravelMode.WALK -> "Zu Fuß"
                 TravelMode.TRANSIT -> "Mit Bus und Bahn"
             }
             val message = if (problem.recovery == Recovery.RETRY) "$name: ${problem.message}" else problem.message

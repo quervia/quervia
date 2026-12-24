@@ -107,7 +107,7 @@ internal fun switchMinutes(seconds: Double, transit: Boolean) =
 /** As short as the switch needs it, so that no field breaks its duration: „48 Min.“, from one hour „2:35 h“. */
 internal fun switchDuration(seconds: Double, transit: Boolean): String {
     val minutes = switchMinutes(seconds, transit)
-    if (minutes < MINUTES_PER_HOUR) return "$minutes${NBSP}Min."
+    if (minutes < MINUTES_PER_HOUR) return durationMinutes(minutes, NBSP)
     return "${minutes / MINUTES_PER_HOUR}:${"%02d".format(minutes % MINUTES_PER_HOUR)}${NBSP}h"
 }
 

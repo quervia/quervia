@@ -191,7 +191,7 @@ class NavigationFlowTest {
             compose.chooseVenloerFromGottesweg()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("startNavigation").fetchSemanticsNodes().isNotEmpty() }
             // A service that plans no cars still shows the car field, but without a duration and with its reason.
-            compose.waitForField("modeCarDuration", "entfällt")
+            compose.waitForDuration("modeCar", "entfällt")
             compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("4\u00A0Min.")
             compose.onNodeWithTag("modeCar").performClick()
             compose.onNodeWithTag("routeError").assertTextEquals(NO_CAR_SERVICE)
@@ -234,7 +234,7 @@ class NavigationFlowTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             compose.chooseVenloerFromGottesweg()
-            compose.waitForField("modeWalkDuration", "11\u00A0Min.")
+            compose.waitForDuration("modeWalk", "11\u00A0Min.")
             compose.onNodeWithTag("modeWalk").assertIsDisplayed().performClick()
             compose.onNodeWithTag("modeWalk").assertIsSelected()
             compose.onNodeWithTag("routeDuration").assertIsDisplayed().assertTextEquals("11 Min.")
@@ -270,7 +270,7 @@ class NavigationFlowTest {
         try {
             compose.chooseVenloerFromGottesweg()
             // All modes are asked at once; the car field shows its duration before it is chosen.
-            compose.waitForField("modeCarDuration", "2:05\u00A0h")
+            compose.waitForDuration("modeCar", "2:05\u00A0h")
             compose.onNodeWithTag("modeCar").performClick()
             compose.waitUntil(
                 5_000
@@ -1153,12 +1153,6 @@ private fun ComposeTestRule.keepGuidingWhenAsked(scenario: ActivityScenario<Main
     onNodeWithTag("stopNavigation").assertIsDisplayed()
     onNodeWithTag("routeDuration").assertDoesNotExist()
     assertNotNull(session.state.value)
-}
-
-/** Picks Venloer Straße as the destination and Gottesweg as the start. */
-/** Waits until the field of the switch whose duration has [tag] shows [text]. */
-private fun ComposeTestRule.waitForField(tag: String, text: String) = waitUntil(5_000) {
-    onAllNodes(hasTestTag(tag) and hasText(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 }
 
 /** Once the map is ready, picks both ends in the search. */

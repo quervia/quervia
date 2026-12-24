@@ -1,6 +1,7 @@
 package de.quervia.app
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import de.quervia.app.data.BicycleRoute
@@ -29,6 +30,14 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
+
+/** The switch's fields in their order, where the service plans ways on foot. */
+internal val MODE_FIELDS = listOf("modeTransit", "modeBicycle", "modeWalk", "modeCar")
+
+/** Waits until the field [tag] of the switch shows [text] below its name. */
+internal fun ComposeTestRule.waitForDuration(tag: String, text: String) = waitUntil(5_000) {
+    onAllNodes(hasTestTag("${tag}Duration") and hasText(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+}
 
 /**
  * What the tests of the header and the switch share, on the device and on the JVM: a trip from Bonn UN Campus to Köln Zoo whose

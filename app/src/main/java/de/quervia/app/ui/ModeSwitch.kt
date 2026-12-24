@@ -37,18 +37,13 @@ import de.quervia.app.planner.PlannerState
 import de.quervia.app.transit.TravelMode
 
 /** What a field stands for: its name and the test tag the device tests use. "Öffis" stands for bus and train; TalkBack says so. */
-private enum class ModeName(val shown: String, val spoken: String, val tag: String) {
-    TRANSIT("Öffis", "Bus und Bahn", "modeTransit"),
-    BICYCLE("Rad", "Rad", "modeBicycle"),
-    WALK("Zu Fuß", "Zu Fuß", "modeWalk"),
-    CAR("Auto", "Auto", "modeCar")
-}
+private class ModeName(val shown: String, val spoken: String, val tag: String)
 
 private val TravelMode.fieldName get() = when (this) {
-    TravelMode.TRANSIT -> ModeName.TRANSIT
-    TravelMode.BICYCLE -> ModeName.BICYCLE
-    TravelMode.WALK -> ModeName.WALK
-    TravelMode.CAR -> ModeName.CAR
+    TravelMode.TRANSIT -> ModeName("Öffis", "Bus und Bahn", "modeTransit")
+    TravelMode.BICYCLE -> ModeName("Rad", "Rad", "modeBicycle")
+    TravelMode.WALK -> ModeName("Zu Fuß", "Zu Fuß", "modeWalk")
+    TravelMode.CAR -> ModeName("Auto", "Auto", "modeCar")
 }
 
 /**

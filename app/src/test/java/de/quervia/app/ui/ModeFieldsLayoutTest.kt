@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
+import de.quervia.app.MODE_FIELDS
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.NO_CAR_ROUTE
@@ -170,12 +171,12 @@ class ModeFieldsLayoutTest {
     private fun assertEveryState(width: Int, scale: Float, column: Boolean) = states.forEach { (state, shown) ->
         look.value = Look(state, width, scale, column)
         compose.waitForIdle()
-        assertTwoWholeLines(FOUR, shown)
+        assertTwoWholeLines(MODE_FIELDS, shown)
         // A service without walks: three fields over the whole bar.
         look.value = Look(state.copy(offersWalk = false, mode = TravelMode.BICYCLE), width, scale, column)
         compose.waitForIdle()
         compose.onNodeWithTag("modeWalk").assertDoesNotExist()
-        assertTwoWholeLines(FOUR - "modeWalk", shown.filterIndexed { index, _ -> FOUR[index] != "modeWalk" })
+        assertTwoWholeLines(MODE_FIELDS - "modeWalk", shown.filterIndexed { index, _ -> MODE_FIELDS[index] != "modeWalk" })
     }
 
     @Test fun theSwitchStopsGrowingAtOnePointThree() {
@@ -197,17 +198,16 @@ class ModeFieldsLayoutTest {
         show()
         assertEquals(
             listOf("Bus und Bahn, 1 Stunde 5 Minuten", "Rad, 48 Minuten", "Zu Fuß, 2 Stunden 35 Minuten", "Auto, 27 Minuten"),
-            FOUR.map(::spoken)
+            MODE_FIELDS.map(::spoken)
         )
         compose.onNodeWithTag("modeWalk").assertIsSelected()
-        for (tag in FOUR) compose.onNodeWithTag(tag).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-        for (tag in FOUR - "modeWalk") compose.onNodeWithTag(tag).assertIsNotSelected()
+        for (tag in MODE_FIELDS) compose.onNodeWithTag(tag).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+        for (tag in MODE_FIELDS - "modeWalk") compose.onNodeWithTag(tag).assertIsNotSelected()
         look.value = look.value.copy(state = refused.copy(bicycle = RouteAnswer(loading = true)))
         compose.waitForIdle()
-        assertEquals(listOf("Bus und Bahn, keine Fahrt", "Rad, wird berechnet", "Zu Fuß, zu weit", "Auto, keine Route"), FOUR.map(::spoken))
-    }
-
-    private companion object {
-        val FOUR = listOf("modeTransit", "modeBicycle", "modeWalk", "modeCar")
+        assertEquals(
+            listOf("Bus und Bahn, keine Fahrt", "Rad, wird berechnet", "Zu Fuß, zu weit", "Auto, keine Route"),
+            MODE_FIELDS.map(::spoken)
+        )
     }
 }

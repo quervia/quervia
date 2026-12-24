@@ -2,7 +2,9 @@ import itertools
 import json
 import math
 import random
+import socket
 import sys
+import threading
 import time
 import unittest
 import urllib.request
@@ -110,12 +112,12 @@ class WalkingRouteTest(WalkingTestCase):
             [
                 ("DEPART", "Ingrimstraße", None),
                 ("RIGHT", "Zwingerstraße", None),
-                ("CONTINUE", "Burgweg", None),
+                ("SLIGHT_LEFT", "Burgweg", None),
                 ("CONTINUE", None, "stairs"),
                 ("CONTINUE", None, None),
                 ("RIGHT", None, "stairs"),
                 ("CONTINUE", None, None),
-                ("SLIGHT_LEFT", "Altan", None),
+                ("LEFT", "Altan", None),
             ],
             shown(route["steps"]),
         )
@@ -180,9 +182,10 @@ class NoWalkTest(WalkingTestCase):
 
     def test_a_failing_motis_is_a_failure_and_never_too_far_or_no_route(self):
         body = {"start": point("50.7317,7.0969"), "destination": point("50.9413,6.9583"), "mode": "walk"}
-        line = motis_line([[7.0969, 50.7317], [6.9583, 50.9413]])
-        step = {"relativeDirection": "CONTINUE", "distance": 100.0, "streetName": "", "polyline": line}
-        leg = {"mode": "WALK", "distance": 110.0, "legGeometry": line, "steps": [step, step | {"distance": 10.0}]}
+        start, corner, door = [7.0969, 50.7317], [6.96, 50.94], [6.9583, 50.9413]
+        step = {"relativeDirection": "CONTINUE", "distance": 100.0, "streetName": "", "polyline": motis_line([start, corner])}
+        last = step | {"distance": 10.0, "polyline": motis_line([corner, door])}
+        leg = {"mode": "WALK", "distance": 110.0, "legGeometry": motis_line([start, corner, door]), "steps": [step, last]}
 
         def one(**changes):
             return 200, {"direct": [{"duration": 90, "legs": [leg | changes]}]}
@@ -197,9 +200,12 @@ class NoWalkTest(WalkingTestCase):
             "a walk without legs": (200, {"direct": [{"duration": 60, "legs": []}]}),
             "something else than a walk": one(mode="BIKE"),
             "a walk without steps": one(steps=[]),
-            "a step without its line": one(steps=[step, step | {"distance": 10.0, "polyline": None}]),
+            "a step without its line": one(steps=[step, last | {"polyline": None}]),
             "a step that is none": one(steps=[step, None]),
-            "steps that do not cover the walk": one(steps=[step]),
+            "steps that are shorter than the walk": one(distance=112.0),
+            "steps that end before the walk does": one(steps=[step], distance=100.0),
+            "steps that start after the walk does": one(steps=[last], distance=10.0),
+            "steps with a gap between them": one(steps=[step, last | {"polyline": motis_line([[6.959, 50.9405], door])}]),
         }.items():
             with self.subTest(name):
                 self.motis_answer = lambda path, params, answer=answer: answer
@@ -209,6 +215,38 @@ class NoWalkTest(WalkingTestCase):
             with self.subTest(second=second):
                 self.motis_answer = lambda path, params, second=second: second if "pedestrianSpeed" in params else (200, NOTHING_FOUND)
                 self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body))
+
+    def test_a_walk_that_lost_any_of_its_steps_is_a_failure(self):
+        recording = recorded("walk_berlin_tiergarten")
+        (whole,) = recording["body"]["direct"]
+        self.assertTrue(motis.motis_walk([whole]))
+        (leg,) = whole["legs"]
+        for lost in range(len(leg["steps"])):
+            with self.subTest(lost=lost), self.assertRaises(RuntimeError):
+                motis.motis_walk([whole | {"legs": [leg | {"steps": leg["steps"][:lost] + leg["steps"][lost + 1 :]}]}])
+
+    def test_an_answer_that_trickles_in_ends_at_the_time_limit_too(self):
+        """Each piece comes well within the limit, all of them together do not."""
+        with socket.create_server(("127.0.0.1", 0)) as listener:
+
+            def trickle():
+                connection, _ = listener.accept()
+                with connection:
+                    connection.recv(65536)
+                    connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n")
+                    for _ in range(10):
+                        connection.sendall(b" " * 50)
+                        time.sleep(0.1)
+
+            upstream = threading.Thread(target=trickle)
+            upstream.start()
+            router = motis.MotisRouter(f"http://127.0.0.1:{listener.getsockname()[1]}")
+            began = time.monotonic()
+            with patch.object(motis, "WALK_BUDGET_SECONDS", 0.3), self.assertRaises(motis.TimedOut):
+                router.walk(point("50.9413,6.9583"), point("50.9364,6.9469"))
+            took = time.monotonic() - began
+            upstream.join()
+        self.assertLess(took, 0.9)
 
     def test_both_questions_together_stay_within_one_time_limit(self):
         def slow(path, params):
@@ -221,8 +259,8 @@ class NoWalkTest(WalkingTestCase):
             self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body))
         # Each question alone fits the limit, so only what the first one took can have ended the second.
         self.assertEqual(2, len(self.motis_requests))
-        # A connection may take the limit once to open and once to answer; the app waits 25 s.
-        self.assertLess(2 * motis.WALK_BUDGET_SECONDS, 25)
+        # The app waits 25 s.
+        self.assertLessEqual(motis.WALK_BUDGET_SECONDS, 15)
 
     def test_without_motis_the_bicycle_and_the_car_still_have_their_routes(self):
         self.manifest["car"] = {"bounds": [5.8, 47.2, 15.1, 55.1]}
@@ -316,6 +354,9 @@ class WalkStepsTest(unittest.TestCase):
             [("DEPART", None, None, 100), ("LEFT", None, None, 14), ("SHARP_RIGHT", None, None, 121)],
             self.walked((0, 0), (0, 100), (-14, 100), (100, 140)),
         )
+        # The same corner inside one piece of MOTIS.
+        inside = [self.step((0, 0), (0, 100)), self.step((0, 100), (-14, 100), (100, 140))]
+        self.assertEqual(["DEPART", "LEFT", "SHARP_RIGHT"], [step["turn"] for step in motis.walk_steps(inside)])
         # Straight back over the same way there is no side to name.
         self.assertEqual(
             [("DEPART", None, None, 100), ("LEFT", None, None, 14), ("UTURN", None, None, 114), ("LEFT", None, None, 40)],
@@ -423,11 +464,72 @@ class WalkStepPropertiesTest(unittest.TestCase):
         lifts = 0
         for leg in walks:
             steps = motis.walk_steps(leg["steps"])
-            raw = [piece for piece in leg["steps"] if piece["distance"] or piece["relativeDirection"] != "ELEVATOR"]
-            lifts += len(raw) < len(leg["steps"])
+            lifts += any(piece["relativeDirection"] == "ELEVATOR" and not piece["distance"] for piece in leg["steps"])
+            raw = self.at_corners(leg["steps"])
             self.assertAlmostEqual(leg["distance"], sum(step["meters"] for step in steps))
             self.assert_stairs(raw, steps, self.assert_covers(raw, steps))
         self.assertGreater(lifts, 0)
+
+    def at_corners(self, raw):
+        """MOTIS' pieces cut at each of their corners; a lift without a length covers nothing."""
+        cut = []
+        for piece in raw:
+            if piece["distance"] or piece["relativeDirection"] != "ELEVATOR":
+                line = motis.motis_geometry(piece["polyline"])
+                total = motis.meters_along(line)
+                for a, b in itertools.pairwise(line) if total else [line]:
+                    share = motis.meters_along([a, b]) / total if total else 1
+                    cut.append(piece | {"polyline": motis_line([a, b], 7), "distance": piece["distance"] * share})
+        return cut
+
+    def recut(self, raw, chance):
+        """The same way from other pieces: neighbours with the same name merged, then cut at random points."""
+        cut = []
+        for (street, direction), group in itertools.groupby(raw, key=lambda piece: (piece["streetName"], piece["relativeDirection"])):
+            line = []
+            for piece in group:
+                points = motis.motis_geometry(piece["polyline"])
+                line += points[1:] if line else points
+            pieces = [line[:1]]
+            for a, b in itertools.pairwise(line):
+                if chance.random() < 0.3:
+                    part = chance.random()
+                    middle = [round(p + (q - p) * part, 7) for p, q in zip(a, b, strict=True)]
+                    pieces[-1].append(middle)
+                    pieces.append([middle])
+                pieces[-1].append(b)
+                if chance.random() < 0.3:
+                    pieces.append([b])
+            cut += [
+                {
+                    "relativeDirection": direction,
+                    "streetName": street,
+                    "distance": motis.meters_along(points),
+                    "polyline": motis_line(points, 7),
+                }
+                for points in pieces
+                if len(points) > 1
+            ]
+        return cut
+
+    def test_the_steps_are_the_same_however_motis_cuts_the_way(self):
+        chance = random.Random(402)
+        ways = [self.at_corners(leg["steps"]) for leg in recorded_walks()]
+        for _ in range(1500):
+            legs, heading = [], 0.0
+            for _ in range(chance.randint(2, 12)):
+                heading += chance.uniform(-170, 170)
+                legs.append((heading, chance.randint(3, 60), chance.random() < 0.15, chance.choice(["", "", "", "A"])))
+            ways.append(self.way(legs))
+        for raw in ways:
+            exact = [piece | {"distance": motis.meters_along(motis.motis_geometry(piece["polyline"]))} for piece in raw]
+            steps = motis.walk_steps(exact)
+            other = motis.walk_steps(self.recut(raw, chance))
+            with self.subTest(way=[(motis.motis_geometry(piece["polyline"]), piece["streetName"]) for piece in raw]):
+                self.assertEqual(shown(steps), shown(other))
+                for one, two in zip(steps, other, strict=True):
+                    self.assertEqual(one["at"], two["at"])
+                    self.assertAlmostEqual(one["meters"], two["meters"], delta=0.1)
 
     def test_random_walks_of_any_shape(self):
         chance = random.Random(400)

@@ -35,11 +35,11 @@ OPERATORS = {
     # They cross Bonn's centre, where all service pauses around midnight on New Year's Eve.
     "RSVG": Operator("RSVG Rhein-Sieg-Verkehrsgesellschaft mbH", frozenset({"536", "537", "550", "551"})),
 }
-# Christmas Eve and New Year's Eve: a Saturday by day and a timetable of its own at night. Public holidays run a plain Sunday,
-# which DELFI has right.
-SPECIAL_DAYS = {"1224", "1231"}
-# On any other day the VRS steps in only when DELFI lost a whole line of at least this many trips, and only on the lines where it has
-# more trips than DELFI: what DELFI has beyond the VRS on a normal day really runs.
+# Christmas Eve and New Year's Eve, a Saturday by day with a timetable of its own at night, and New Year's Day. The other public
+# holidays run a plain Sunday, which DELFI has right.
+SPECIAL_DAYS = {"1224", "1231", "0101"}
+# On any other day only lines DELFI lost altogether come from the VRS, of at least this many trips: DELFI's GTFS-RT knows a trip by
+# DELFI's id, so replacing one costs it that realtime.
 LOST_LINE_TRIPS = 50
 # A VRS day with less than this share of DELFI's trips is taken for a gap in the VRS feed, not for a special timetable.
 MIN_SHARE = 0.6
@@ -211,7 +211,7 @@ def days_to_replace(delfi: Timetable, vrs: Timetable, first: str) -> tuple[dict[
             if after.total() < MIN_SHARE * before.total() or not after:
                 refused.append(f"{operator} {day}: VRS has {after.total()} trips, DELFI {before.total()}; kept DELFI's")
             else:
-                chosen[operator][day] = f"DELFI lacks line {', '.join(lost)}" if lost else SPECIAL
+                chosen[operator][day] = SPECIAL if day[4:] in SPECIAL_DAYS else f"DELFI lacks line {', '.join(lost)}"
     return chosen, refused
 
 
@@ -219,7 +219,7 @@ def differing(
     timetable: Timetable, delfi: Signatures, vrs: Signatures, chosen: dict[str, dict[str, str]], names: dict[str, str]
 ) -> dict[str, set[str]]:
     """Per operator the "<day> <line key>" to take from the VRS: those whose trips differ, and on a day that is not special only
-    those DELFI has fewer trips of. The others stay DELFI's, with its through rides from one trip into the next and its own
+    those DELFI has no trip of. The others stay DELFI's, with its through rides from one trip into the next and its own
     realtime."""
     found: dict[str, set[str]] = collections.defaultdict(set)
     per_day = timetable.per_day()
@@ -233,7 +233,7 @@ def differing(
                 continue
             ours = delfi.get((operator, day, key), collections.Counter())
             theirs = vrs.get((vrs_name, day, key), collections.Counter())
-            wanted = ours != theirs if days[day] == SPECIAL else theirs.total() > ours.total()
+            wanted = ours != theirs if days[day] == SPECIAL else not ours and theirs.total() >= LOST_LINE_TRIPS
             if wanted and not carried_by_others(per_day, operator, day, key):
                 found[operator].add(f"{day} {key}")
     return found

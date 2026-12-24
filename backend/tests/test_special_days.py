@@ -187,15 +187,17 @@ class SpecialDaysTest(unittest.TestCase):
         self.assertEqual(["Bonn Hbf"], [row["stop_name"] for row in self.table("stops.txt") if row["stop_id"] == NEW])
         self.assertEqual(len(STOPS) + 1, len(self.table("stops.txt")))
 
-    def test_a_line_delfi_lost_comes_back_but_lines_the_vrs_has_fewer_trips_of_stay(self):
-        """From 1 January DELFI lacks line 1; the VRS has it, and on line 5 only half of what runs."""
+    def test_a_line_delfi_lost_comes_back_but_on_a_normal_day_its_other_lines_keep_their_trips_and_realtime(self):
+        """From 1 January DELFI lacks line 1; the VRS has it, and on line 5 ten trips more."""
         delfi = [trip if trip[0] != f"{ONE}_0" else (trip[0], "december", *trip[2:]) for trip in DELFI["trips"]]
-        vrs = [trip if trip[0] != FIVE else (*trip[:3], trip[3][:30]) for trip in VRS["trips"]]
+        vrs = [trip if trip[0] != FIVE else (*trip[:3], every(305, 70)) for trip in VRS["trips"]]
         report = self.built({"trips": delfi, "services": {**DAILY, "december": ("20261201", "20261231")}}, {"trips": vrs})
-        self.assertEqual([60, 60], [len(self.times(day, "1")) for day in ("20261230", "20270101")])
-        self.assertEqual(60, len(self.times("20270101", "5")))
+        self.assertEqual([60, 60], [len(self.times(day, "1")) for day in ("20261230", "20270104")])
+        on_five = self.running("20270104", "5")
+        self.assertEqual((60, []), (len(on_five), [trip for *_, trip in on_five if trip.startswith("vrs-")]))
+        self.assertEqual(70, len(self.times("20270101", "5")))
         self.assertEqual(
-            ("DELFI lacks line 1", ["1"]), tuple(report["replaced"]["Kölner VB"]["20270101"][key] for key in ("reason", "lines"))
+            ("DELFI lacks line 1", ["1"]), tuple(report["replaced"]["Kölner VB"]["20270104"][key] for key in ("reason", "lines"))
         )
 
     def test_a_line_delfi_has_under_another_operator_is_not_lost_and_does_not_run_twice(self):

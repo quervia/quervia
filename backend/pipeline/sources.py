@@ -38,10 +38,18 @@ SOURCES = {
     },
     # opendata-oepnv.de's sharing link answers 303 with the newest weekly file (<YYYYMMDD>_fahrplaene_gesamtdeutschland_gtfs.zip).
     feeds.DELFI_SOURCE: {"url": DELFI_URL, "license": "CC BY 4.0, DELFI e.V."},
+    # The VRS' timetable without regional trains, renewed every night.
+    feeds.VRS_SOURCE: {
+        "url": "https://download.vrs.de/gtfs/google_transit_goR.zip",
+        "license": "Datenlizenz Deutschland Zero 2.0, Verkehrsverbund Rhein-Sieg GmbH",
+    },
     GERMANY_OSM_SOURCE: GERMANY_OSM,
 }
 # Downloads whose publisher puts an MD5 sum next to them.
 CHECKSUMMED = (SEARCH_SOURCE, GERMANY_OSM_SOURCE)
+# Downloads a release is built without when they fail, and how often they are tried.
+OPTIONAL = (feeds.VRS_SOURCE,)
+OPTIONAL_ATTEMPTS = 2
 # The download hosts sit behind Cloudflare, which turns away Python's default user agent.
 USER_AGENT = "open-maps-data-release"
 
@@ -166,7 +174,7 @@ def obtain(name, source, folder, inputs=None):
         shutil.copyfile(Path(inputs) / name, folder / name)
         return None
     print(f"Downloading public bulk data: {name}", flush=True)
-    modified = download(source["url"], folder / name)
+    modified = download(source["url"], folder / name, *([OPTIONAL_ATTEMPTS] if name in OPTIONAL else []))
     if name in CHECKSUMMED:
         expected = fetch(source["url"] + ".md5").split()[0].decode()
         if md5(folder / name) != expected:
@@ -190,7 +198,15 @@ def download_all(folder, timetable, inputs=None, base=None):
             if name in base[1]["sources"]:
                 recorded[name] = base[1]["sources"][name]
             continue
-        modified = obtain(name, source, folder, inputs)
+        try:
+            modified = obtain(name, source, folder, inputs)
+        except (OSError, http.client.HTTPException, Rejected) as error:
+            if name not in OPTIONAL:
+                raise
+            print(f"Building without {name}: {error}", flush=True)
+            for left in folder.glob(f"{name}*"):
+                left.unlink()
+            continue
         recorded[name] = described(source, folder / name, modified)
     return recorded
 

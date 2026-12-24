@@ -74,7 +74,7 @@ are listed in [docs/feature-map.md](docs/feature-map.md).
 The repository contains no map, timetable or search data. A backend downloads and builds its own from public sources:
 OpenStreetMap (ODbL), OpenMapTiles tiles from OpenFreeMap, timetables of DELFI e.V. via gtfs.de (CC BY 4.0) with
 gtfs.de realtime (CC BY-SA 4.0); releases built from DELFI's own timetable take it from opendata-oepnv.de (CC BY 4.0) with
-DELFI realtime from the Mobilithek (CC BY-SA) and keep gtfs.de for DB long-distance trains; DB-IP Lite (CC BY 4.0) for a rough start position, bike sharing from nextbike and
+DELFI realtime from the Mobilithek (CC BY-SA), keep gtfs.de for DB long-distance trains and take single days of Bonn and Cologne from the VRS (DL-DE-Zero 2.0); DB-IP Lite (CC BY 4.0) for a rough start position, bike sharing from nextbike and
 Call a Bike via MobiData BW, motorway jams of Die Autobahn GmbH and closures, roadworks and accidents of the traffic information centre NRW (VIZ.NRW) via the Mobilithek (GeoNutzV), roadworks and closures of
 the cities of Bremen (DL-DE-BY 2.0), Kassel (DL-DE-BY 2.0), Cologne (DL-DE-Zero 2.0), Leipzig, Karlsruhe, Rüsselsheim (GeoNutzV), Flensburg and of the
 Heidekreis district via the Mobilithek (licences in NOTICE), placed with the BASt's TMC location list (CC BY 4.0), and heights for bicycle routes from the Terrain Tiles of the AWS open data registry (EU-DEM, Copernicus; SRTM, USGS). Who runs an instance has to credit them where their data is shown; the app and the website

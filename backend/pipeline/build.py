@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime
 from release import Release
 from release import write as write_release_manifest
 
-from pipeline import Rejected, docker, feeds, motis_import, search, sources, store, tiles
+from pipeline import Rejected, docker, feeds, motis_import, search, sources, special_days, store, tiles
 
 # What each kind of planning covers; bicycles and cars from their graphs. MOTIS plans transit (with its walks) in all of Germany.
 PLANNING_AREAS = {"search": "Deutschland", "transit": "Deutschland"}
@@ -63,7 +63,14 @@ class Build:
 
     def prepare_timetable(self):
         with self.step("timetable"):
-            self.timetable = feeds.whole_feeds(self.folder, self.sources, self.recipe.today or date.today(), self.recipe.timetable)
+            today, patch = self.recipe.today or date.today(), None
+            if self.recipe.timetable == "delfi":
+                patch = special_days.prepare(self.folder, today, self.sources)
+                print("\n".join(special_days.report_lines(patch.report)), flush=True)
+            self.timetable = feeds.whole_feeds(self.folder, self.sources, today, self.recipe.timetable, patch)
+            if patch:
+                self.timetable["specialDays"] = patch.report
+                (self.folder / feeds.VRS_SOURCE).unlink(missing_ok=True)
 
     def import_transit(self):
         with self.step("graph"):

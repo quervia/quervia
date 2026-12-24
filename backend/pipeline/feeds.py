@@ -23,6 +23,9 @@ TRANSIT_FEEDS = ("fv", "rv", "nv")
 TIMETABLES = {"gtfs.de": TRANSIT_FEEDS, "delfi": ("fv", "delfi")}
 DEFAULT_TIMETABLE = "gtfs.de"
 DELFI_SOURCE = "delfi.zip"
+# The Cologne-Bonn association's own timetable, which replaces single days of DELFI's (special_days.py); a release does without it
+# when it cannot be had.
+VRS_SOURCE = "vrs.zip"
 # DELFI's trips of these operators are the ones gtfs.de's long-distance feed carries; left in, every ICE would run twice.
 DELFI_LEFT_OUT_AGENCIES = {"DB Fernverkehr AG", "DB Fernverkehr (Codesharing)"}
 # Most of DELFI's shapes are straight from stop to stop: the stations' points and nothing between them, each inner one twice as
@@ -44,7 +47,8 @@ GTFS_REQUIRED = ("agency.txt", "stops.txt", "routes.txt", "trips.txt", "stop_tim
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 # What a build of each timetable downloads; the other timetables' files are left alone.
 TIMETABLE_SOURCES = {
-    timetable: {DELFI_SOURCE if feed == "delfi" else f"gtfs-de-{feed}.zip" for feed in feeds} for timetable, feeds in TIMETABLES.items()
+    "gtfs.de": {f"gtfs-de-{feed}.zip" for feed in TRANSIT_FEEDS},
+    "delfi": {"gtfs-de-fv.zip", DELFI_SOURCE, VRS_SOURCE},
 }
 # The sources whose new publication renews a release of each timetable: realtime only matches the newest timetables of its
 # feed, gtfs.de's trip ids change with every publication, and gtfs.de publishes its three feeds together.
@@ -282,15 +286,16 @@ def write_rows(copy, header, rows, as_dicts=False):
     stream.detach()
 
 
-def copy_without(original, member, copy, left_out):
+def copy_without(original, member, copy, left_out, patch=None):
     """Copies one member of DELFI's feed, without the rows of a table that refer to a route or trip left out, and without the
-    shapes left out: their points go, and the trips keep no reference to them."""
+    shapes left out: their points go, and the trips keep no reference to them. patch (special_days.Patch) changes what is kept."""
     rows = csv_rows(original, member.filename) if member.filename.endswith(".txt") else None
     header = next(rows, []) if rows else []
     columns = [(index, GTFS_REFERENCES[name]) for index, name in enumerate(header) if name in GTFS_REFERENCES]
     shape = header.index("shape_id") if "shape_id" in header and left_out["shapes"] else None
     blank = member.filename == "trips.txt"
-    if not columns and shape is None:
+    patched = patch is not None and patch.touches(member.filename)
+    if not columns and shape is None and not patched:
         with original.open(member) as stream:
             shutil.copyfileobj(stream, copy, CHUNK)
         return
@@ -304,10 +309,10 @@ def copy_without(original, member, copy, left_out):
                 row[shape] = ""
             yield row
 
-    write_rows(copy, header, kept())
+    write_rows(copy, header, patch.rows(member.filename, header, kept()) if patched else kept())
 
 
-def delfi_feed(source, target):
+def delfi_feed(source, target, patch=None):
     """Copies DELFI's timetable without DELFI_LEFT_OUT_AGENCIES' routes, their trips and every row that refers to them (stop times,
     transfers, frequencies), without the shapes that run straight from stop to stop (STOP_CELL_DEGREES), and with LONG_DISTANCE_TYPE on its other long-distance routes and REGIONAL_TYPE on regional trains
     DELFI types as long distance. Returns what it left out and how many routes it marked. Rejected when it names none of those
@@ -322,9 +327,10 @@ def delfi_feed(source, target):
             for member in original.infolist():
                 with out.open(member.filename, "w", force_zip64=True) as copy:
                     if member.filename == "routes.txt":
-                        write_rows(copy, tables.route_header, routes, as_dicts=True)
+                        added = patch.added.get("routes.txt", ()) if patch else ()
+                        write_rows(copy, tables.route_header, [*routes, *added], as_dicts=True)
                     else:
-                        copy_without(original, member, copy, left_out)
+                        copy_without(original, member, copy, left_out, patch)
     return {
         "leftOut": {
             "agencies": sorted({tables.agencies[key] for key in tables.operators}),
@@ -337,13 +343,14 @@ def delfi_feed(source, target):
     }
 
 
-def whole_feeds(folder, sources, today, timetable=DEFAULT_TIMETABLE):
-    """MOTIS plans in all of Germany, so each feed of the timetable is kept whole (DELFI's without what gtfs.de brings)."""
+def whole_feeds(folder, sources, today, timetable=DEFAULT_TIMETABLE, patch=None):
+    """MOTIS plans in all of Germany, so each feed of the timetable is kept whole (DELFI's without what gtfs.de brings, and with
+    the changes of patch, a special_days.Patch)."""
     feeds = {}
     for feed in TIMETABLES[timetable]:
         kept = folder / f"{feed}.gtfs.zip"
         if feed == "delfi":
-            filtered = delfi_feed(folder / DELFI_SOURCE, kept)
+            filtered = delfi_feed(folder / DELFI_SOURCE, kept, patch)
             (folder / DELFI_SOURCE).unlink()
         elif feed in LONG_DISTANCE_FEEDS:
             filtered = {"longDistanceRoutes": mark_long_distance(folder / f"gtfs-de-{feed}.zip", kept, feed)}

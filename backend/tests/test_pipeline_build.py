@@ -2,6 +2,7 @@
 
 import gzip
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import unittest
 import urllib.error
+import zipfile
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
@@ -16,6 +18,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pipeline
 import temporary
+import test_special_days as special
 from pipeline import build, docker, feeds, graphs, motis_import, search, sources, stack, store
 from release import Release
 from release_inputs import AREA_FEED, DELFI_FEED, gtfs, pbf, pmtiles, restore, saved
@@ -161,6 +164,18 @@ class MotisBuildTest(unittest.TestCase):
             "ohne Gewähr",
             planned.status()["transitAttribution"],
         )
+
+    def test_a_delfi_release_records_what_it_took_from_the_vrs_and_keeps_no_copy_of_its_feed(self):
+        (self.inputs / "delfi.zip").write_bytes(gtfs(special.feed(**special.DELFI)))
+        (self.inputs / "vrs.zip").write_bytes(gtfs(special.feed(**special.VRS)))
+        with mock.patch.object(sys, "stdout", io.StringIO()) as log:
+            release, value = self.build(bicycle=self.bicycle, timetable="delfi")
+        self.assertEqual("Datenlizenz Deutschland Zero 2.0, Verkehrsverbund Rhein-Sieg GmbH", value["sources"]["vrs.zip"]["license"])
+        self.assertEqual(["20261231"], list(value["timetable"]["specialDays"]["replaced"]["Stadtwerke Bonn"]))
+        self.assertIn("From VRS: Stadtwerke Bonn, special timetable: 20261231 (-4 +4 trips)", log.getvalue())
+        self.assertFalse((store.RELEASES / release / "vrs.zip").exists())
+        with zipfile.ZipFile(store.RELEASES / release / "delfi.gtfs.zip") as kept:
+            self.assertIn(b"vrs-", kept.read("trips.txt"))
 
     def test_the_gateway_plans_with_what_the_build_wrote(self):
         """The manifest's format lives in release.py both ways; what build writes, the gateway reads as these capabilities."""

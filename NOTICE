@@ -26,6 +26,8 @@ instance has to credit them where their data is shown, as the app and the websit
   - Realtime: gtfs.de GTFS-RT, CC BY-SA 4.0: https://gtfs.de/de/realtime/
   - Releases built from DELFI's own timetable: DELFI e.V. timetable, CC BY 4.0: https://www.opendata-oepnv.de;
     DELFI-Realtime GTFS-RT, CC BY-SA: https://mobilithek.info/offers/858688352316981248
+  - Single days of the timetables of Bonn, Cologne and the Rhein-Sieg district in these releases: Verkehrsverbund Rhein-Sieg
+    GmbH, Datenlizenz Deutschland – Zero 2.0 (asks for no credit): https://www.vrs.de
   - Heights for bicycle routes: Terrain Tiles on the Registry of Open Data on AWS (https://registry.opendata.aws/terrain-tiles/);
     in Germany "produced using Copernicus data and information funded by the European Union - EU-DEM layers" and SRTM
     terrain data courtesy of the U.S. Geological Survey, Austria: © offene Daten Österreichs – Digitales Geländemodell (DGM)

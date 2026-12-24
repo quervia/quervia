@@ -38,10 +38,20 @@ SOURCES = {
     },
     # opendata-oepnv.de's sharing link answers 303 with the newest weekly file (<YYYYMMDD>_fahrplaene_gesamtdeutschland_gtfs.zip).
     feeds.DELFI_SOURCE: {"url": DELFI_URL, "license": "CC BY 4.0, DELFI e.V."},
+    # The VRS' timetable without regional trains, renewed every night.
+    feeds.VRS_SOURCE: {
+        "url": "https://download.vrs.de/gtfs/google_transit_goR.zip",
+        "license": "Datenlizenz Deutschland Zero 2.0, Verkehrsverbund Rhein-Sieg GmbH",
+    },
     GERMANY_OSM_SOURCE: GERMANY_OSM,
 }
 # Downloads whose publisher puts an MD5 sum next to them.
 CHECKSUMMED = (SEARCH_SOURCE, GERMANY_OSM_SOURCE)
+# Downloads a release is built without when they fail, and what each may cost at most: a server that sends slowly or without end must
+# not hold up the timetable. The VRS' feed had 38 MB in December 2026.
+OPTIONAL = {feeds.VRS_SOURCE: {"attempts": 2, "seconds": 600, "most": 200_000_000}}
+# How long such a download waits for a silent server, and any download before the next attempt.
+SILENCE, RETRY_AFTER = 60, 30
 # The download hosts sit behind Cloudflare, which turns away Python's default user agent.
 USER_AGENT = "open-maps-data-release"
 
@@ -54,11 +64,26 @@ def fetch(url):
         raise Rejected(f"{url}: {error}") from None
 
 
-def download(url, target, attempts=5):
+def receive(response, stream, url, deadline, most):
+    """Copies a response until the deadline (time.monotonic) and up to most bytes; read1 returns as soon as anything arrives, and
+    fails after SILENCE seconds without."""
+    block = None
+    while block != b"":
+        block = response.read1(1 << 20)
+        stream.write(block)
+        if time.monotonic() > deadline:
+            raise Rejected(f"{url}: too slow, {stream.tell()} bytes so far")
+        if stream.tell() > most:
+            raise Rejected(f"{url}: more than {most} bytes")
+
+
+def download(url, target, attempts=5, seconds=None, most=None):
     """A CDN may end a ~90 GB stream early without an error.
     Resume with a strong ETag or Last-Modified, otherwise restart from zero.
 
-    Returns the server's Last-Modified header, if any."""
+    With seconds and most, it is Rejected when it takes longer in all or is larger. Returns the server's Last-Modified header, if
+    any."""
+    deadline = time.monotonic() + seconds if seconds else None
     temporary = target if target.name.endswith(".download") else target.with_suffix(target.suffix + ".download")
     metadata = temporary.with_name(temporary.name + ".json")
     resume = json.loads(metadata.read_text()) if metadata.exists() else {}
@@ -71,7 +96,8 @@ def download(url, target, attempts=5):
         if offset and resume.get("validator") and (total is None or offset < total):
             headers.update({"Range": f"bytes={offset}-", "If-Range": resume["validator"]})
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=600) as response:
+            timeout = SILENCE if deadline else 600
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as response:
                 if response.status == 206:
                     span = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
                     if "Range" not in headers or not span or int(span[1]) != offset or not offset <= int(span[2]) < int(span[3]):
@@ -96,16 +122,19 @@ def download(url, target, attempts=5):
                 resume["total"] = total
                 with temporary.open(mode) as stream:
                     store.write_atomically(metadata, json.dumps(resume))
-                    shutil.copyfileobj(response, stream, 1 << 20)
+                    if deadline:
+                        receive(response, stream, url, deadline, most)
+                    else:
+                        shutil.copyfileobj(response, stream, 1 << 20)
         except (OSError, urllib.error.URLError, http.client.HTTPException) as error:
             reset_range = isinstance(error, urllib.error.HTTPError) and error.code == 416
             if reset_range:
                 resume = {}
                 metadata.unlink(missing_ok=True)
-            if attempt == attempts:
+            if attempt == attempts or (deadline and time.monotonic() + RETRY_AFTER > deadline):
                 raise
             if not reset_range:
-                time.sleep(30)
+                time.sleep(RETRY_AFTER)
             continue
         if total is None or temporary.stat().st_size == total:
             break
@@ -166,7 +195,7 @@ def obtain(name, source, folder, inputs=None):
         shutil.copyfile(Path(inputs) / name, folder / name)
         return None
     print(f"Downloading public bulk data: {name}", flush=True)
-    modified = download(source["url"], folder / name)
+    modified = download(source["url"], folder / name, **OPTIONAL.get(name, {}))
     if name in CHECKSUMMED:
         expected = fetch(source["url"] + ".md5").split()[0].decode()
         if md5(folder / name) != expected:
@@ -190,7 +219,15 @@ def download_all(folder, timetable, inputs=None, base=None):
             if name in base[1]["sources"]:
                 recorded[name] = base[1]["sources"][name]
             continue
-        modified = obtain(name, source, folder, inputs)
+        try:
+            modified = obtain(name, source, folder, inputs)
+        except Exception as error:
+            if name not in OPTIONAL:
+                raise
+            print(f"Building without {name}: {type(error).__name__}: {error}", flush=True)
+            for left in folder.glob(f"{name}*"):
+                left.unlink()
+            continue
         recorded[name] = described(source, folder / name, modified)
     return recorded
 

@@ -180,6 +180,8 @@ class Release:
             **({"planningAreas": self.areas} if self.areas else {}),
             "transitAttribution": timetable.get("attribution"),
             "regionalOnly": self.regional_only,
+            # Whether POST /route takes the mode "walk"; a gateway from before it says nothing.
+            **({"walk": True} if self.transit else {}),
             **({"rental": {"attribution": _text(_dict(value.get("rental")).get("attribution"))}} if self.rental else {}),
             # Bicycle routes say how far they climb, so the app credits the heights.
             **({"heights": True} if (self.graph("bicycle") or {}).get("elevation") else {}),

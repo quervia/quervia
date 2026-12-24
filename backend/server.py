@@ -48,7 +48,8 @@ STATE_DIR = os.environ.get("STATE_DIR", "/state")
 # A guided connection asks for its live state about once a minute; the bucket leaves room for a few riders behind one address.
 LIMITS = {
     "transit": (10, 0.2),
-    "route": (20, 0.5),
+    # One plan asks for the bicycle, the car and the walk.
+    "route": (30, 0.75),
     "search": (60, 3.0),
     "place": (60, 3.0),
     "trips": (10, 0.1),
@@ -97,7 +98,7 @@ def transit_point(value: Any) -> Location:
     return location | ({"station": True} if station else {}) | ({"stop": stop} if stop else {})
 
 
-ROUTE_MODES = ("bicycle", "car")
+ROUTE_MODES = ("bicycle", "car", "walk")
 
 
 def route(services: Services, release: Release, start: Location, destination: Location, mode: str = "bicycle") -> JSON:
@@ -111,10 +112,23 @@ def route(services: Services, release: Release, start: Location, destination: Lo
         traffic = services.traffic.on(found, motorway)
         known = {"traffic": traffic, "incidents": incidents}
         return found | {key: value for key, value in known.items() if value is not None}
+    if mode == "walk":
+        return walk(services, release, start, destination)
     # Every release has a Germany-wide bicycle graph; one without it cannot be planned with (OTP is gone).
     if not release.graph("bicycle"):
         raise Unavailable("bicycle")
     return services.bicycle.route(release, start, destination)
+
+
+def walk(services: Services, release: Release, start: Location, destination: Location) -> JSON:
+    """The way on foot, from the router that also finds the walks of a connection, so both take the same time."""
+    if not release.transit:
+        raise Unavailable("transit")
+    # MOTIS has no streets outside the area and would find nothing, as for two points without a way between them.
+    outside = [name for name, location in {"start": start, "destination": destination}.items() if release.beyond("transit", location)]
+    if outside:
+        raise NotPlannable(release.outside("transit", outside))
+    return services.transit.walk(start, destination)
 
 
 def around_closures(services: Services, release: Release, start: Location, destination: Location) -> tuple[JSON, Any, JSON | None]:

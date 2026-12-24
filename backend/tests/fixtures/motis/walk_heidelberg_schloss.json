@@ -1,0 +1,702 @@
+{
+ "request": {
+  "path": "/api/v6/plan",
+  "params": {
+   "fromPlace": "49.4113,8.7098",
+   "toPlace": "49.4106,8.7153",
+   "transitModes": "",
+   "directModes": "WALK",
+   "maxDirectTime": "21600",
+   "detailedLegs": "true"
+  }
+ },
+ "status": 200,
+ "ms": 4,
+ "body": {
+  "requestParameters": {},
+  "debugOutput": {},
+  "from": {
+   "name": "",
+   "lat": 49.4113,
+   "lon": 8.7098,
+   "vertexType": "NORMAL"
+  },
+  "to": {
+   "name": "",
+   "lat": 49.4106,
+   "lon": 8.7153,
+   "vertexType": "NORMAL"
+  },
+  "direct": [
+   {
+    "duration": 505,
+    "startTime": "2026-12-24T16:07:00Z",
+    "endTime": "2026-12-24T16:15:00Z",
+    "transfers": 0,
+    "id": "",
+    "legs": [
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "START",
+       "lat": 49.4113,
+       "lon": 8.7098,
+       "departure": "2026-12-24T16:07:00Z",
+       "scheduledDeparture": "2026-12-24T16:07:00Z",
+       "vertexType": "NORMAL"
+      },
+      "to": {
+       "name": "END",
+       "lat": 49.4106,
+       "lon": 8.7153,
+       "arrival": "2026-12-24T16:15:00Z",
+       "scheduledArrival": "2026-12-24T16:15:00Z",
+       "vertexType": "NORMAL"
+      },
+      "duration": 505,
+      "startTime": "2026-12-24T16:07:00Z",
+      "endTime": "2026-12-24T16:15:00Z",
+      "scheduledStartTime": "2026-12-24T16:07:00Z",
+      "scheduledEndTime": "2026-12-24T16:15:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 609.0,
+      "legGeometry": {
+       "points": "gmyf}AiirrOQD??y@kU??oA}]??_Fs^??a@cB??wD{R??}CoQ??[iB??~BoAfBu@p@Qh@Gj@A??TuBt@mAdAcA??BEfEwCfGkEnBqA??`EyEb@yATiATeBDoBEyA??wAaOUuC??iAeUMcB}Fad@cFi]??kHih@??Ks@??aA_G??W}AAC??y@qF??[gC`@i@??h@S??p@M??r@xA??^~@??BH??Vp@h@dAbH~HrD|D??`@UlB_BNl@??f@m@??`Ak@??xFuD??xBk@??ZaAzDaA??fAxEpHc@",
+       "precision": 6,
+       "length": 93
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "toOsmNode": 137886516,
+        "polyline": {
+         "points": "gmyf}AiirrOQD",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 26.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 14326968,
+        "fromOsmNode": 137886516,
+        "toOsmNode": 137886494,
+        "polyline": {
+         "points": "ymyf}AcirrOy@kU",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Ingrimstraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 36.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 14326968,
+        "fromOsmNode": 137886494,
+        "toOsmNode": 137863123,
+        "polyline": {
+         "points": "soyf}Ao_srOoA}]",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Ingrimstraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 39.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 14326968,
+        "fromOsmNode": 137863123,
+        "toOsmNode": 137863118,
+        "polyline": {
+         "points": "cryf}Am~srO_Fs^",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Ingrimstraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 218816883,
+        "fromOsmNode": 137863118,
+        "toOsmNode": 1743456741,
+        "polyline": {
+         "points": "cyyf}Aa~trOa@cB",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Ingrimstraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 25.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 218816883,
+        "fromOsmNode": 1743456741,
+        "toOsmNode": 138012404,
+        "polyline": {
+         "points": "ezyf}AeaurOwD{R",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Ingrimstraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 23.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 218816883,
+        "fromOsmNode": 138012404,
+        "toOsmNode": 5301337402,
+        "polyline": {
+         "points": "}_zf}AauurO}CoQ",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Ingrimstraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 218816883,
+        "fromOsmNode": 5301337402,
+        "toOsmNode": 3184585265,
+        "polyline": {
+         "points": "{dzf}AqgvrO[iB",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Ingrimstraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 21.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 44829786,
+        "fromOsmNode": 3184585265,
+        "toOsmNode": 137863171,
+        "polyline": {
+         "points": "wezf}A{jvrO~BoAfBu@p@Qh@Gj@A",
+         "precision": 6,
+         "length": 6
+        },
+        "streetName": "Zwingerstraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 13.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 14329103,
+        "fromOsmNode": 137863171,
+        "toOsmNode": 2590577923,
+        "polyline": {
+         "points": "gzyf}A}ovrOTuBt@mAdAcA",
+         "precision": 6,
+         "length": 4
+        },
+        "streetName": "Burgweg",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 36.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 14329103,
+        "fromOsmNode": 2590577923,
+        "toOsmNode": 138002132,
+        "polyline": {
+         "points": "uuyf}AexvrOBEfEwCfGkEnBqA",
+         "precision": 6,
+         "length": 5
+        },
+        "streetName": "Burgweg",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 31.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 14329103,
+        "fromOsmNode": 138002132,
+        "toOsmNode": 137997802,
+        "polyline": {
+         "points": "qcyf}AafwrO`EyEb@yATiATeBDoBEyA",
+         "precision": 6,
+         "length": 7
+        },
+        "streetName": "Burgweg",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 25.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 44829788,
+        "fromOsmNode": 137997802,
+        "toOsmNode": 137997807,
+        "polyline": {
+         "points": "_{xf}Ao{wrOwAaOUuC",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "Burgweg",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 112.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 112620184,
+        "fromOsmNode": 137997807,
+        "toOsmNode": 247696033,
+        "polyline": {
+         "points": "m~xf}AgpxrOiAeUMcB}Fad@cFi]",
+         "precision": 6,
+         "length": 5
+        },
+        "streetName": "Burgweg",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 51.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 304735883,
+        "fromOsmNode": 247696033,
+        "toOsmNode": 3093291881,
+        "polyline": {
+         "points": "gpyf}A}l{rOkHih@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 304735905,
+        "fromOsmNode": 3093291881,
+        "toOsmNode": 3093291882,
+        "polyline": {
+         "points": "syyf}Agv|rOKs@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 10.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 304735908,
+        "fromOsmNode": 3093291882,
+        "toOsmNode": 3093291883,
+        "polyline": {
+         "points": "_zyf}A{w|rOaA_G",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 4.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 304735893,
+        "fromOsmNode": 3093291883,
+        "toOsmNode": 11999490223,
+        "polyline": {
+         "points": "a|yf}A{_}rOW}AAC",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 9.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 133431653,
+        "fromOsmNode": 11999490223,
+        "toOsmNode": 1442243101,
+        "polyline": {
+         "points": "{|yf}A}b}rOy@qF",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 8.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 133431653,
+        "fromOsmNode": 1442243101,
+        "toOsmNode": 1468810864,
+        "polyline": {
+         "points": "u~yf}Aoj}rO[gC`@i@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 304735886,
+        "fromOsmNode": 1468810864,
+        "toOsmNode": 3093291884,
+        "polyline": {
+         "points": "o~yf}Aap}rOh@S",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 304735907,
+        "fromOsmNode": 3093291884,
+        "toOsmNode": 1442243125,
+        "polyline": {
+         "points": "e}yf}Aup}rOp@M",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 304735903,
+        "fromOsmNode": 1442243125,
+        "toOsmNode": 3093290202,
+        "polyline": {
+         "points": "s{yf}Acq}rOr@xA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 304735884,
+        "fromOsmNode": 3093290202,
+        "toOsmNode": 1442243134,
+        "polyline": {
+         "points": "_zyf}Ain}rO^~@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 0.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 254154184,
+        "fromOsmNode": 1442243134,
+        "toOsmNode": 6167945307,
+        "polyline": {
+         "points": "_yyf}Ail}rOBH",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 38.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 254154184,
+        "fromOsmNode": 6167945307,
+        "toOsmNode": 1442243102,
+        "polyline": {
+         "points": "{xyf}A_l}rOVp@h@dAbH~HrD|D",
+         "precision": 6,
+         "length": 5
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 11.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 24885668,
+        "fromOsmNode": 1442243102,
+        "toOsmNode": 2599659811,
+        "polyline": {
+         "points": "ahyf}Aix|rO`@UlB_BNl@",
+         "precision": 6,
+         "length": 4
+        },
+        "streetName": "Altan",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 254154180,
+        "fromOsmNode": 2599659811,
+        "toOsmNode": 2599659809,
+        "polyline": {
+         "points": "acyf}Aqz|rOf@m@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 254154183,
+        "fromOsmNode": 2599659809,
+        "toOsmNode": 2599659802,
+        "polyline": {
+         "points": "yayf}A_||rO`Ak@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 15.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 130997412,
+        "fromOsmNode": 2599659802,
+        "toOsmNode": 2599659788,
+        "polyline": {
+         "points": "w_yf}Ak}|rOxFuD",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 7.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 254288141,
+        "fromOsmNode": 2599659788,
+        "toOsmNode": 2600745712,
+        "polyline": {
+         "points": "}wxf}Aac}rOxBk@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 14.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 472353409,
+        "fromOsmNode": 2600745712,
+        "toOsmNode": 829563405,
+        "polyline": {
+         "points": "ctxf}Amd}rOZaAzDaA",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 25.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "fromOsmNode": 829563405,
+        "polyline": {
+         "points": "kmxf}Aqh}rOfAxEpHc@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "itineraries": [],
+  "previousPageCursor": "",
+  "nextPageCursor": ""
+ }
+}

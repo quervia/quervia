@@ -82,6 +82,8 @@ def requests(text: str, lat: float, lon: float) -> list[tuple[str, Body]]:
         ("/route", {"start": inside, "destination": abroad}),
         ("/route", {"start": inside, "destination": station, "mode": "car"}),
         ("/route", {"start": inside, "destination": abroad, "mode": "car"}),
+        ("/route", {"start": inside, "destination": station, "mode": "walk"}),
+        ("/route", {"start": inside, "destination": abroad, "mode": "walk"}),
         ("/transit", {"start": inside, "destination": station, "date": date.today().isoformat(), "time": "08:00"}),
         ("/transit", {"start": inside, "destination": station, "date": "2020-01-15", "time": "08:00", "arriveBy": True}),
         ("/transit", {"start": inside, "destination": station, "date": text, "time": "08:00"}),

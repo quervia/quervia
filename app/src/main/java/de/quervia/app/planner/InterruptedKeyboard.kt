@@ -1,0 +1,89 @@
+package de.quervia.app.planner
+
+import android.os.SystemClock
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.withContext
+
+/** How long the keyboard has to stay on screen to count as open, and how long after an interrupted opening its hiding can come. */
+internal const val OPEN_MILLIS = 2_500L
+private const val LATE_HIDE_MILLIS = 8_000L
+
+/** How long the keyboard has to stay gone before it is asked for again. Asked at once, it would run into the next hiding on its way. */
+private const val GONE_MILLIS = 700L
+
+/** How long a tapped field waits for its keyboard, which can be hidden again so soon that the app never sees it. */
+private const val UNSEEN_MILLIS = 3_000L
+
+/**
+ * What the fields of a window share about their keyboard: until when the hiding of an interrupted one can still come (0 when none is
+ * outstanding), and whether the focused field wants its keyboard. [pause] waits in real time, which the keyboard's process keeps to, not
+ * by the clock of the frames.
+ */
+internal class InterruptedKeyboard(val pause: suspend (Long) -> Unit = { withContext(Dispatchers.Default) { delay(it) } }) {
+    var hidesUntil = 0L
+    var wanted = false
+}
+
+internal val LocalInterruptedKeyboard = staticCompositionLocalOf { InterruptedKeyboard() }
+
+/** The window's [InterruptedKeyboard]. Once a keyboard is seen to go, no hiding is outstanding: the next to go was closed by the user. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun rememberInterruptedKeyboard(create: () -> InterruptedKeyboard = { InterruptedKeyboard() }): InterruptedKeyboard {
+    val interrupted = remember { create() }
+    val visible by rememberUpdatedState(WindowInsets.isImeVisible)
+    LaunchedEffect(interrupted) { snapshotFlow { visible }.drop(1).collect { if (!it) interrupted.hidesUntil = 0 } }
+    return interrupted
+}
+
+/**
+ * Keeps the keyboard of the [focused] field when the hiding of an earlier one arrives late. A keyboard starting cold takes a second or
+ * more to open. Dismissed meanwhile, it opens nevertheless and hides afterwards, and Android then also hides the keyboard that a field
+ * tapped in between has asked for: the field would keep the focus without one. So it is asked for again.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun KeepKeyboard(focused: Boolean) {
+    val interrupted = LocalInterruptedKeyboard.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val visible by rememberUpdatedState(WindowInsets.isImeVisible)
+    LaunchedEffect(focused) {
+        if (!focused) return@LaunchedEffect
+        val hidesUntil = interrupted.hidesUntil
+        interrupted.wanted = true
+        var shownAt: Long? = null
+        var settled = false
+        fun open() = shownAt?.let { SystemClock.uptimeMillis() - it >= OPEN_MILLIS } == true
+        try {
+            snapshotFlow { visible }.collectLatest { shown ->
+                val now = SystemClock.uptimeMillis()
+                when {
+                    shown -> shownAt = now
+                    settled -> Unit
+                    open() || now >= hidesUntil -> settled = shownAt != null
+                    else -> {
+                        interrupted.pause(if (shownAt == null) UNSEEN_MILLIS else GONE_MILLIS)
+                        shownAt = null
+                        if (interrupted.wanted) keyboard?.show()
+                    }
+                }
+            }
+        } finally {
+            if (!settled && !open()) interrupted.hidesUntil = SystemClock.uptimeMillis() + LATE_HIDE_MILLIS
+        }
+    }
+}

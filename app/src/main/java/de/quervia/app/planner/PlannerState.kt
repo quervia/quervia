@@ -14,8 +14,6 @@ import de.quervia.app.data.SavedDestinations
 import de.quervia.app.data.isOwnPosition
 import de.quervia.app.guidance.Navigation
 import de.quervia.app.guidance.Pace
-import de.quervia.app.guidance.TransitStage
-import de.quervia.app.guidance.goneRide
 import de.quervia.app.guidance.routeArrival
 import de.quervia.app.place.placeLike
 import de.quervia.app.transit.LineColors
@@ -26,7 +24,6 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitTime
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.fasterBikeAndRide
-import de.quervia.app.transit.lineColors
 import de.quervia.app.transit.mapStops
 import de.quervia.app.transit.planned
 import java.time.Instant
@@ -376,45 +373,25 @@ internal data class PlannerState(
     val live get() = connections?.takeIf { it.isNotEmpty() }?.any { it.live } ?: (dataStatus?.realtime == true)
 
     /**
-     * What the map draws: the bicycle route as a solid ink band, the car route hollow, or the shown connection; during the
-     * guidance with what lies behind the rider in grey.
+     * What the map draws: a running guidance, whatever mode is chosen, with what lies behind the rider in grey; else the planned
+     * bicycle route as a solid ink band, the car route hollow, or the shown connection.
      */
-    val mapRoute: MapRoute get() = when (mode) {
-        TravelMode.BICYCLE -> streetRoute(Pace.BICYCLE)
-        TravelMode.CAR -> streetRoute(Pace.CAR)
-        TravelMode.TRANSIT -> navigation?.connection?.mapRoute(
-            navigation.transit,
-            navigation.rider,
-            navigation.replan?.takeIf { it.pending }?.replaced?.let { Replacement(it.trips, it.ride, it.cancelled) }
-        )
-            ?: shownConnection?.mapRoute(null, null)
-            ?: MapRoute(emptyList())
-    }
+    val mapRoute: MapRoute get() = (if (navigation == null) plannedRoute else navigation.mapRoute()) ?: MapRoute(emptyList())
 
-    /** The guided route as it is travelled, else the planned one as by [planned]. */
-    private fun streetRoute(planned: Pace): MapRoute =
-        (navigation?.route ?: route)?.mapRoute(navigation?.pace ?: planned, navigation?.progress) ?: MapRoute(emptyList())
+    private val plannedRoute: MapRoute? get() = when (mode) {
+        TravelMode.BICYCLE -> route?.mapRoute(Pace.BICYCLE, null)
+        TravelMode.CAR -> route?.mapRoute(Pace.CAR, null)
+        TravelMode.TRANSIT -> shownConnection?.mapRoute(null, null)
+    }
 
     val mapLegs: List<MapLeg> get() = mapRoute.legs
 
-    /** Where the drawn connection's rides are boarded and left, and its transfers; none for bicycle and car. */
-    val mapStops: List<MapStop> get() =
-        if (mode != TravelMode.TRANSIT) {
-            emptyList()
-        } else {
-            val stage = navigation?.transit?.stage
-            val riding = stage as? TransitStage.Ride
-            val guided = navigation?.connection?.let { connection ->
-                connection.mapStops(navigation.transit?.goneRide(), stage?.let(connection::legOf) ?: -1, aboard = riding != null)
-            }
-            // The stops the vehicle has passed are grey like the track behind it.
-            (guided ?: shownConnection?.mapStops()).orEmpty() +
-                riding?.let { aboard ->
-                    aboard.ride.stops.mapIndexed { n, stop ->
-                        MapStop(stop.point, aboard.ride.lineColors(), ridden = n < aboard.nextStop, passed = true)
-                    }
-                }.orEmpty()
-        }
+    /** Where the drawn connection's rides are boarded and left, and its transfers; none for a route on the street. */
+    val mapStops: List<MapStop> get() = when {
+        navigation != null -> navigation.mapStops()
+        mode == TravelMode.TRANSIT -> shownConnection?.mapStops().orEmpty()
+        else -> emptyList()
+    }
 
     fun noConnectionProblem() = PlanningProblem(noConnection, Recovery.CHANGE_TIME)
 

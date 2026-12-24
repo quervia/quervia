@@ -1,10 +1,15 @@
 package de.quervia.app.planner
 
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.guidance.Navigation
 import de.quervia.app.guidance.NavigationProgress
 import de.quervia.app.guidance.Pace
+import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.Turn
+import de.quervia.app.guidance.goneRide
 import de.quervia.app.map.metersBetween
+import de.quervia.app.transit.lineColors
+import de.quervia.app.transit.mapStops
 
 /**
  * A bicycle or car route as the map draws it: in planning ([progress] null) whole in ink; in the guidance what lies behind the
@@ -25,4 +30,24 @@ internal fun BicycleRoute.mapRoute(pace: Pace, progress: NavigationProgress?): M
             MapRoute(listOf(MapLeg(before, street = false, look = behind), MapLeg(after, street = false, look = ahead)), turn = turn)
         }
     }
+}
+
+/** The guided route as the map draws it: the connection with its rides, else the street route as it is travelled. */
+internal fun Navigation.mapRoute(): MapRoute = connection?.mapRoute(
+    transit,
+    rider,
+    replan?.takeIf { it.pending }?.replaced?.let { Replacement(it.trips, it.ride, it.cancelled) }
+) ?: route.mapRoute(pace, progress)
+
+/** The stops of the guided connection, and on board those the vehicle passes, grey once behind it; none on a street route. */
+internal fun Navigation.mapStops(): List<MapStop> {
+    val connection = connection ?: return emptyList()
+    val stage = transit?.stage
+    val riding = stage as? TransitStage.Ride
+    val passed = riding?.let { aboard ->
+        aboard.ride.stops.mapIndexed { n, stop ->
+            MapStop(stop.point, aboard.ride.lineColors(), ridden = n < aboard.nextStop, passed = true)
+        }
+    }
+    return connection.mapStops(transit?.goneRide(), stage?.let(connection::legOf) ?: -1, aboard = riding != null) + passed.orEmpty()
 }

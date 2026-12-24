@@ -231,7 +231,9 @@ class SpecialDaysTest(unittest.TestCase):
 
     def test_a_day_with_far_fewer_trips_in_the_vrs_is_a_gap_of_its_feed_and_stays_delfis(self):
         report = self.built(vrs={"trips": [trip for trip in VRS["trips"] if trip[0] not in (ONE, FIVE)]})
-        self.assertEqual(["Kölner VB 20261231: VRS has 0 trips, DELFI 120; kept DELFI's"], report["refused"])
+        self.assertEqual(
+            [f"Kölner VB {day}: VRS has 0 trips, DELFI 120; kept DELFI's" for day in ("20261231", "20270101")], report["refused"]
+        )
         self.assertEqual(120, len(self.times("20261231", "1", "5")))
 
     def test_operators_without_a_trip_on_a_day_they_usually_run_are_reported(self):

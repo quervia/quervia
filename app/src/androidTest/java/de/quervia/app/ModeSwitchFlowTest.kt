@@ -13,7 +13,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import de.quervia.app.data.NO_CAR_ROUTE
 import de.quervia.app.ui.Palette
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
@@ -36,16 +35,12 @@ internal class ModeSwitchFlowTest : ModeSwitchTestBase() {
 
     private fun duration(tag: String) = compose.onNodeWithTag("${tag}Duration", useUnmergedTree = true)
 
-    private fun waitForDuration(tag: String, text: String) = compose.waitUntil(5_000) {
-        compose.onAllNodes(hasTestTag("${tag}Duration") and hasText(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-    }
-
     @Test fun eachFieldShowsItsOwnDurationAndSwitchingAsksNothingAgain() {
         val scenario = launchAndChoose()
         try {
-            // All three are asked at once and wait for their answers.
-            compose.waitUntil(5_000) { bicycles.size == 1 && transits.get() == 1 && cars.get() == 1 }
-            for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) {
+            // All four are asked at once and wait for their answers.
+            compose.waitUntil(5_000) { bicycles.size == 1 && transits.get() == 1 && cars.get() == 1 && walks.get() == 1 }
+            for (tag in MODE_FIELDS) {
                 compose.onNodeWithTag(tag).assertIsDisplayed()
                 duration(tag).assertTextEquals("…")
                 compose.onNodeWithTag(tag).assertContentDescriptionContains("wird berechnet", substring = true)
@@ -53,17 +48,21 @@ internal class ModeSwitchFlowTest : ModeSwitchTestBase() {
             compose.onNodeWithTag("routeLoading").assertTextContains("Route wird berechnet", substring = true)
 
             bicycleGate.complete(Unit)
-            waitForDuration("modeBicycle", "20\u00A0Min.")
+            compose.waitForDuration("modeBicycle", "20\u00A0Min.")
             compose.onNodeWithTag("routeDuration").assertIsDisplayed().assertTextEquals("20 Min.")
-            // The other two are still loading.
+            // The others are still loading.
             duration("modeTransit").assertTextEquals("…")
             duration("modeCar").assertTextEquals("…")
+            duration("modeWalk").assertTextEquals("…")
 
             transitGate.complete(Unit)
-            waitForDuration("modeTransit", "45\u00A0Min.")
+            compose.waitForDuration("modeTransit", "45\u00A0Min.")
             carGate.complete(Unit)
-            waitForDuration("modeCar", "keine Route")
-            compose.onNodeWithTag("modeCar").assertContentDescriptionContains("keine Route", substring = true)
+            compose.waitForDuration("modeCar", "außerhalb")
+            compose.onNodeWithTag("modeCar").assertContentDescriptionContains("außerhalb", substring = true)
+            walkGate.complete(Unit)
+            compose.waitForDuration("modeWalk", "zu weit")
+            compose.onNodeWithTag("modeWalk").assertContentDescriptionContains("zu weit", substring = true)
             duration("modeBicycle").assertTextEquals("20\u00A0Min.")
             duration("modeTransit").assertTextEquals("45\u00A0Min.")
 
@@ -73,7 +72,7 @@ internal class ModeSwitchFlowTest : ModeSwitchTestBase() {
             compose.onNodeWithTag("connection").assertIsDisplayed()
             compose.onNodeWithTag("routeLoading").assertDoesNotExist()
             compose.onNodeWithTag("modeCar").performClick()
-            compose.onNodeWithTag("routeError").assertIsDisplayed().assertTextEquals(NO_CAR_ROUTE)
+            compose.onNodeWithTag("routeError").assertIsDisplayed().assertTextEquals(carRefusal.userMessage)
             compose.onNodeWithTag("changeDestination").scrolledToWhere(scenario.across()).assertIsDisplayed()
             compose.onNodeWithTag("startNavigation").assertDoesNotExist()
             compose.onNodeWithTag("modeBicycle").performClick()
@@ -82,15 +81,16 @@ internal class ModeSwitchFlowTest : ModeSwitchTestBase() {
             assertEquals(1, bicycles.size)
             assertEquals(1, transits.get())
             assertEquals(1, cars.get())
+            assertEquals(1, walks.get())
 
             // The selected field is a frame in ink on the ground, not a second filled black part beside "Begleiten"; it is as
             // large as the others.
             val palette = paletteOf(scenario)
-            for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) {
+            for (tag in MODE_FIELDS) {
                 compose.onNodeWithTag(tag).performClick()
                 compose.onNodeWithTag(tag).assertIsSelected()
                 compose.assertFrame(tag, palette)
-                val sizes = listOf("modeTransit", "modeBicycle", "modeCar").map { compose.onNodeWithTag(it).getUnclippedBoundsInRoot() }
+                val sizes = MODE_FIELDS.map { compose.onNodeWithTag(it).getUnclippedBoundsInRoot() }
                 assertTrue(
                     "Felder verschieden hoch: $sizes",
                     sizes.all { abs((it.bottom - it.top - (sizes[0].bottom - sizes[0].top)).value) < 0.5f }
@@ -102,7 +102,7 @@ internal class ModeSwitchFlowTest : ModeSwitchTestBase() {
     }
 
     @Test fun theHeaderSwapsAndOpensStartAndDestinationWithoutAskingAgain() {
-        listOf(bicycleGate, transitGate, carGate).forEach { it.complete(Unit) }
+        everyModeAnswers()
         val scenario = launchAndChoose()
         try {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
@@ -114,9 +114,9 @@ internal class ModeSwitchFlowTest : ModeSwitchTestBase() {
             compose.onNodeWithTag("swapEndpoints").performClick()
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Bonn UN Campus")
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Köln Zoo/Flora")
-            compose.waitUntil(5_000) { bicycles.size == 2 && transits.get() == 2 && cars.get() == 2 }
+            compose.waitUntil(5_000) { bicycles.size == 2 && transits.get() == 2 && cars.get() == 2 && walks.get() == 2 }
             assertEquals(listOf(bonn.point to zoo.point, zoo.point to bonn.point), bicycles.toList())
-            waitForDuration("modeBicycle", "20\u00A0Min.")
+            compose.waitForDuration("modeBicycle", "20\u00A0Min.")
 
             // The header opens both fields; leaving them unchanged returns to the same route without a request.
             compose.onNodeWithTag("routeHeader").performClick()
@@ -139,6 +139,7 @@ internal class ModeSwitchFlowTest : ModeSwitchTestBase() {
             assertEquals(2, bicycles.size)
             assertEquals(2, transits.get())
             assertEquals(2, cars.get())
+            assertEquals(2, walks.get())
 
             // The back arrow closes the planning: no header and no switch remain.
             compose.onNodeWithTag("closeRoute").performClick()
@@ -151,7 +152,7 @@ internal class ModeSwitchFlowTest : ModeSwitchTestBase() {
     }
 
     @Test fun fromTheStripBackToTheLargeMapTheRouteFillsItAgain() {
-        listOf(bicycleGate, transitGate, carGate).forEach { it.complete(Unit) }
+        everyModeAnswers()
         val scenario = launchAndChoose()
         try {
             val map = compose.loadedMap(scenario)

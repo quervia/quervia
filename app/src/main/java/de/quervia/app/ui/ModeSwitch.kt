@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,129 +23,115 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import de.quervia.app.data.MINUTES_PER_HOUR
 import de.quervia.app.data.Recovery
+import de.quervia.app.data.WALK_TOO_FAR
 import de.quervia.app.guidance.spokenDuration
 import de.quervia.app.guidance.switchDuration
 import de.quervia.app.guidance.switchMinutes
 import de.quervia.app.guidance.upToLargeFont
-import de.quervia.app.planner.LARGE_TYPE
 import de.quervia.app.planner.PlannerState
 import de.quervia.app.transit.TravelMode
 
-/** One field: its mode, its name, its test tag, and whether name and duration stand side by side ([flat]). */
-private data class ModeFieldSpec(val mode: TravelMode, val name: String, val tag: String, val flat: Boolean, val column: Boolean)
+/** What a field stands for: its name and the test tag the device tests use. "Öffis" stands for bus and train; TalkBack says so. */
+private class ModeName(val shown: String, val spoken: String, val tag: String)
 
-/** The fields of the switch in their fixed order: the mode, its name, and the test tag the device tests use. */
-private val ModeFields = listOf(
-    Triple(TravelMode.TRANSIT, "Öffis", "modeTransit"),
-    Triple(TravelMode.BICYCLE, "Rad", "modeBicycle"),
-    Triple(TravelMode.CAR, "Auto", "modeCar")
-)
+private val TravelMode.fieldName get() = when (this) {
+    TravelMode.TRANSIT -> ModeName("Öffis", "Bus und Bahn", "modeTransit")
+    TravelMode.BICYCLE -> ModeName("Rad", "Rad", "modeBicycle")
+    TravelMode.WALK -> ModeName("Zu Fuß", "Zu Fuß", "modeWalk")
+    TravelMode.CAR -> ModeName("Auto", "Auto", "modeCar")
+}
 
 /**
- * The three modes at the thumb, fixed above the system's bottom edge. Each field shows its duration as soon as its answer
- * is there, "…" until then and the reason when unavailable; it stays tappable, and the view then explains why.
+ * The modes at the thumb, fixed above the system's bottom edge, all as wide: four, or three where the service plans no ways on foot. Each
+ * field shows its duration as soon as its answer is there, "…" until then and the reason when unavailable; it stays tappable, and the
+ * view then explains why.
  */
 @Composable
 internal fun ModeSwitch(state: PlannerState, select: (TravelMode) -> Unit, column: Boolean = false) {
-    // In the column the gesture bar below already gives the switch its air; the list keeps the height.
+    // In the low column the bar keeps close to its fields, and the gesture bar below already gives it its air: the list, and the
+    // first steps of a route, keep the height.
     val gestureBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() > 0.dp
     BottomBar {
         Row(
             Modifier.fillMaxWidth().height(IntrinsicSize.Min).navigationBarsPadding()
-                .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = if (column && gestureBar) 4.dp else 12.dp)
+                .padding(start = 10.dp, end = 10.dp, top = if (column) 4.dp else 8.dp, bottom = if (column && gestureBar) 4.dp else 12.dp)
                 .selectableGroup().testTag("modeSwitch"),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // In the column at the usual font name and duration stand side by side, so the switch keeps the list its rows.
-            val density = LocalDensity.current
-            val flat = column && density.fontScale <= LARGE_TYPE
-            // Large targets with two short words: in the column above 1.3 they would take a third of its height and leave the
-            // list no whole connection, so there they stay at 1.3.
-            val fields = if (column) density.upToLargeFont() else density
-            CompositionLocalProvider(LocalDensity provides fields) {
-                for ((mode, name, tag) in ModeFields) ModeField(state, ModeFieldSpec(mode, name, tag, flat, column), select)
+            // Short words in a bar stop growing at 1.3, as the system's own bars do: beyond it four durations do not fit side by side.
+            CompositionLocalProvider(LocalDensity provides LocalDensity.current.upToLargeFont()) {
+                for (mode in state.modes) ModeField(state, mode, select)
             }
         }
     }
 }
 
 /**
- * One field of the switch: the mode's name and its duration, "…" while its answer is on its way and the reason when unavailable. The
- * duration keeps its number with its unit; the row grows with the tallest field.
+ * One field of the switch: the mode's name and below it its duration, "…" while its answer is on its way and the reason when
+ * unavailable. Always two lines: a reason longer than the field is wide is set smaller instead of taking a third.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RowScope.ModeField(state: PlannerState, spec: ModeFieldSpec, select: (TravelMode) -> Unit) {
-    val (mode, name, tag) = spec
+private fun RowScope.ModeField(state: PlannerState, mode: TravelMode, select: (TravelMode) -> Unit) {
+    val name = mode.fieldName
     val colors = Quervia.colors
     val selected = state.mode == mode
     val seconds = state.seconds(mode)
     val loading = state.complete && state.loading(mode)
-    val duration = when {
-        loading -> "…"
-        seconds != null -> switchDuration(seconds, transit = mode == TravelMode.TRANSIT)
-        else -> state.missingDuration(mode)
+    val transit = mode == TravelMode.TRANSIT
+    val (duration, spoken) = when {
+        loading -> "…" to "wird berechnet"
+        seconds != null -> switchDuration(seconds, transit) to spokenDuration(switchMinutes(seconds, transit))
+        else -> state.missingDuration(mode).let { it to it }
     }
-    FlowRow(
-        Modifier.weight(1f).fillMaxHeight().heightIn(min = if (spec.flat) 44.dp else 48.dp).fieldLook(selected, colors)
-            .selectable(selected = selected, role = Role.Tab) { select(mode) }.testTag(tag)
+    Column(
+        Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).fieldLook(selected, colors)
+            .selectable(selected = selected, role = Role.Tab) { select(mode) }.testTag(name.tag)
             // The thick bottom edge of the selected field takes its room from the padding: both are as high.
-            .padding(start = 4.dp, end = 4.dp, top = if (selected) 4.dp else 6.dp, bottom = if (selected) 8.dp else 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            .padding(start = 3.dp, end = 3.dp, top = if (selected) 4.dp else 6.dp, bottom = if (selected) 8.dp else 6.dp),
         verticalArrangement = Arrangement.Center,
-        itemVerticalAlignment = Alignment.CenterVertically,
-        maxItemsInEachRow = if (spec.flat) 2 else 1
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // "Öffis" stands for bus and train; TalkBack says so.
         Text(
-            name,
+            name.shown,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1,
             color = if (selected) colors.text else colors.muted,
-            modifier = if (mode == TravelMode.TRANSIT) Modifier.semantics { contentDescription = "Bus und Bahn" } else Modifier
+            // Said beside the duration's own words, so a screen reader hears one sentence: „Zu Fuß, 2 Stunden 35 Minuten“.
+            modifier = Modifier.semantics { contentDescription = name.spoken }
         )
+        val style = MaterialTheme.typography.titleSmall
         Text(
             duration,
-            style = spec.durationStyle(seconds),
+            style = style,
             fontWeight = FontWeight.Bold,
-            maxLines = 2,
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(LEAST_REASON.asSp(), style.fontSize, stepSize = REASON_STEP.asSp()),
             textAlign = TextAlign.Center,
             color = colors.text,
-            modifier = Modifier.testTag("${tag}Duration").semantics {
-                if (loading) {
-                    contentDescription = "wird berechnet"
-                } else if (seconds == null) {
-                    contentDescription = duration
-                } else {
-                    contentDescription = spokenDuration(switchMinutes(seconds, mode == TravelMode.TRANSIT))
-                }
-            }
+            modifier = Modifier.testTag("${name.tag}Duration").semantics { contentDescription = spoken }
         )
     }
 }
 
-// Keep both units on one line in the narrow landscape column, even at the capped font scale.
+/** A size that does not grow with the font, for the least a text may shrink to. */
 @Composable
-private fun ModeFieldSpec.durationStyle(seconds: Double?): TextStyle {
-    val minutes = seconds?.let { switchMinutes(it, mode == TravelMode.TRANSIT) } ?: 0
-    val bothUnits = minutes >= MINUTES_PER_HOUR && minutes % MINUTES_PER_HOUR != 0
-    return if (column && bothUnits) Quervia.type.label else MaterialTheme.typography.titleSmall
-}
+private fun Dp.asSp() = with(LocalDensity.current) { toSp() }
 
 private fun PlannerState.missingDuration(mode: TravelMode): String {
     val problem = error(mode)
     return when {
         start == null -> "Start fehlt"
         destination == null -> "Ziel fehlt"
+        problem?.message == WALK_TOO_FAR -> "zu weit"
         problem?.recovery == Recovery.RETRY -> "Fehler"
         problem?.recovery == Recovery.CHANGE_MODE -> "entfällt"
+        problem?.recovery in setOf(Recovery.CHANGE_START, Recovery.CHANGE_DESTINATION) -> "außerhalb"
         mode == TravelMode.TRANSIT -> "keine Fahrt"
         else -> "keine Route"
     }
@@ -177,6 +164,10 @@ private fun Modifier.selectedFrame(ground: Color, ink: Color) = background(groun
     val bottom = SELECTED_BOTTOM.toPx()
     drawRect(ink, Offset(0f, size.height - bottom), Size(size.width, bottom))
 }
+
+// "keine Route" in one of four fields on a narrow phone with a large font: still the size of the smallest text of the app.
+private val LEAST_REASON = 12.dp
+private val REASON_STEP = 0.5.dp
 
 private val FIELD_CORNER = 12.dp
 private val SELECTED_EDGE = 2.dp

@@ -359,6 +359,7 @@ private fun RouteNotes(
     // The row below a hairline: facts of the way at the left where the route has them, "Hinweise" at the right.
     HorizontalDivider(Modifier.padding(top = 12.dp), color = colors.line)
     Row(Modifier.fillMaxWidth().testTag("routeFacts"), horizontalArrangement = Arrangement.End) {
+        if (state.mode == TravelMode.WALK && state.route != null) LevelTimeNote(cut, Modifier.weight(1f).align(Alignment.CenterVertically))
         TextButton(
             onClick = {
                 notesOpen = !notesOpen
@@ -390,9 +391,7 @@ private fun RouteNotes(
                         val top = if (panel == 0 || 2 * toggleHeight <= panel) -toggleHeight else 0
                         val bottom = if (panel == 0) notes.size.height else minOf(notes.size.height, top + panel)
                         scope.launch {
-                            notesView.bringIntoView(
-                                Rect(0f, top.toFloat(), notes.size.width.toFloat(), bottom.toFloat())
-                            )
+                            notesView.bringIntoView(Rect(0f, top.toFloat(), notes.size.width.toFloat(), bottom.toFloat()))
                         }
                     }
                 }

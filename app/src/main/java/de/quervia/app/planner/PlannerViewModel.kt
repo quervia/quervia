@@ -13,6 +13,7 @@ import de.quervia.app.data.MAINTENANCE
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.MemoryDestinationStore
 import de.quervia.app.data.MemoryTransitPreferences
+import de.quervia.app.data.NO_WALK_SERVICE
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.PlanningProblem
@@ -97,7 +98,24 @@ internal class PlannerViewModel(
     }
 
     private fun refreshStatus() {
-        statusRequest.launch({ service.dataStatus() }) { result -> mutableState.value = state.value.copy(dataStatus = result.getOrNull()) }
+        statusRequest.launch({ service.dataStatus() }) { result ->
+            val status = result.getOrNull()
+            mutableState.value = state.value.copy(dataStatus = status)
+            if (status != null) offerWalk(status.walk)
+        }
+    }
+
+    /** The field for walking comes with a service that plans them, also after the other modes were asked, and goes with it. */
+    private fun offerWalk(offered: Boolean) {
+        val current = state.value
+        if (offered == current.offersWalk) return
+        if (offered) {
+            mutableState.value = current.copy(offersWalk = true)
+            ask(TravelMode.WALK)
+        } else {
+            walkRequest.cancel()
+            mutableState.value = current.withoutWalk()
+        }
     }
 
     fun select(selection: PointSelection) {
@@ -446,13 +464,13 @@ internal class PlannerViewModel(
         this.service = service
         cancelPlanning()
         placeSearch.cancel()
-        mutableState.value = state.value.clearedResults().copy(search = null, dataStatus = null)
+        mutableState.value = state.value.clearedResults().withoutWalk().copy(search = null, dataStatus = null)
         refreshStatus()
         plan()
     }
 
     /**
-     * Switching only shows another answer: all three modes were asked for together, so nothing is asked again. The Bike & Ride
+     * Switching only shows another answer: all modes were asked for together, so nothing is asked again. The Bike & Ride
      * and rental suggestions belong to the transit list and are asked for once it is shown.
      */
     fun selectMode(mode: TravelMode) {
@@ -539,9 +557,11 @@ internal class PlannerViewModel(
     /** Asks all modes of the switch at once for the chosen start and destination; each answer arrives on its own. */
     fun plan() {
         if (!state.value.complete) return
+        // Not known when the app started without a network: only the status says whether there are ways on foot.
+        if (state.value.dataStatus == null && !statusRequest.running) refreshStatus()
         // The shown mode first, so its answer is not queued behind the others.
         val mode = state.value.mode
-        (listOf(mode) + OFFERED_MODES.filter { it != mode }).forEach(::ask)
+        (listOf(mode) + state.value.modes.filter { it != mode }).forEach(::ask)
     }
 
     /** "Erneut versuchen" and "Route neu berechnen" / "Verbindungen aktualisieren": only the shown mode is asked again. */
@@ -634,8 +654,8 @@ internal class PlannerViewModel(
             current.withRoute(mode, RouteAnswer(error = problem))
         }
         mutableState.value = answered.copy(selection = selection)
-        // Maintenance ends with a data switch; the shown data stand must follow it.
-        if (problem.message == MAINTENANCE) refreshStatus()
+        // Maintenance ends with a data switch; the shown data stand must follow it. A service that no longer knows walks says so there.
+        if (problem.message == MAINTENANCE || problem.message == NO_WALK_SERVICE) refreshStatus()
     }
 
     private fun setEndpoint(target: PointSelection, endpoint: Endpoint, current: PlannerState, bicycleAtHand: Boolean = true) {
@@ -671,9 +691,6 @@ internal class PlannerViewModel(
         if (destinationWithoutStart && location.access() != LocationAccess.NONE) useLocation()
     }
 }
-
-/** The modes planned for every start and destination: those the switch has a field for, so not yet the way on foot. */
-private val OFFERED_MODES = listOf(TravelMode.BICYCLE, TravelMode.TRANSIT, TravelMode.CAR)
 
 /** [PlannerState.expanded] and the guided connection when it is the Bike & Ride suggestion. */
 internal const val SUGGESTION = -1

@@ -170,12 +170,12 @@ internal class AccessibilityFlowTest : AccessibilityTestBase() {
             compose.onNodeWithTag("transitTime").performScrollTo().assert(hasContentDescription("Abfahrt Do 19.11.", substring = true))
             compose.assertFavoriteSays("Ziel merken")
             compose.onNodeWithTag("swapEndpoints").assertIsDisplayed()
-            // The switch grows with the font instead of cutting the durations.
+            // The switch cuts no duration.
             for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) compose.onNodeWithTag(tag).assertIsDisplayed()
             compose.onNodeWithTag(
                 "modeBicycleDuration",
                 useUnmergedTree = true
-            ).assertTextEquals("1\u00A0Std. 34\u00A0Min.").assert(hasContentDescription("1 Stunde 34 Minuten"))
+            ).assertTextEquals("1:34\u00A0h").assert(hasContentDescription("1 Stunde 34 Minuten"))
             assertStartNotCut()
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.onNodeWithTag("startNavigation").assertIsDisplayed()
@@ -208,7 +208,7 @@ internal class AccessibilityFlowTest : AccessibilityTestBase() {
                 ).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("modeCar").assertContentDescriptionContains("entfällt", substring = true)
-            compose.onNodeWithTag("modeBicycle").assertIsSelected().assertTextContains("1\u00A0Std. 34\u00A0Min.", substring = true)
+            compose.onNodeWithTag("modeBicycle").assertIsSelected().assertTextContains("1:34\u00A0h", substring = true)
             val notes = compose.onNodeWithTag("routeNotes")
             notes.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zugeklappt"))
             if (scenario.lowColumn()) compose.inView(notes)

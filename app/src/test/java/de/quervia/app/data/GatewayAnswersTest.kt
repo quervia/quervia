@@ -447,6 +447,35 @@ class GatewayAnswersTest {
         assertEquals(NO_WALK_ROUTE, refused.userMessage)
     }
 
+    @Test fun aRefusedWalkSaysWhetherItIsTooFarOutsideOrNotOffered() = runBlocking {
+        val service = HttpPlanningService("http://127.0.0.1:${socket.localPort}")
+        suspend fun refusal(status: String, body: String): PlanningProblem {
+            answer(status, body)
+            val refused = runCatching { service.walkRoute(MapPoint(50.7317, 7.0969), MapPoint(50.9413, 6.9583)) }.exceptionOrNull()
+            return (refused as PlanningException).problem
+        }
+        assertEquals(PlanningProblem(WALK_TOO_FAR, Recovery.CHANGE_MODE), refusal("422 Unprocessable Content", """{"error": "too_far"}"""))
+        assertEquals(
+            PlanningProblem(
+                "Das Ziel liegt außerhalb des Gebiets Deutschland, in dem der eigene Dienst bisher Fußwege planen kann. " +
+                    "Ziel im Planungsgebiet suchen oder auf der Karte antippen.",
+                Recovery.CHANGE_DESTINATION
+            ),
+            refusal("422 Unprocessable Content", """{"error": "outside_area", "points": ["destination"], "area": "Deutschland"}""")
+        )
+        // A gateway from before walks does not know the mode.
+        assertEquals(PlanningProblem(NO_WALK_SERVICE, Recovery.CHANGE_MODE), refusal("400 Bad Request", """{"error": "invalid_request"}"""))
+        assertEquals(Recovery.RETRY, refusal("502 Bad Gateway", """{"error": "routing_unavailable"}""").recovery)
+    }
+
+    @Test fun theStatusSaysWhetherTheServicePlansWalks() = runBlocking {
+        val service = HttpPlanningService("http://127.0.0.1:${socket.localPort}")
+        answer("200 OK", """{"maintenance": false, "release": {"id": "r", "planningArea": "Deutschland", "walk": true}}""")
+        assertTrue(service.dataStatus()!!.walk)
+        answer("200 OK", """{"maintenance": false, "release": {"id": "r", "planningArea": "Deutschland"}}""")
+        assertFalse(service.dataStatus()!!.walk)
+    }
+
     @Test fun carRoutesAskForTheCarAndCarryTheSignsAsSent() = runBlocking {
         val service = HttpPlanningService("http://127.0.0.1:${socket.localPort}")
         answer(

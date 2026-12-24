@@ -1,5 +1,6 @@
 package de.quervia.app.data
 
+import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
 import de.quervia.app.guidance.Way
@@ -272,7 +273,9 @@ internal data class DataStatus(
     val rental: Boolean = false,
     val rentalAttribution: String? = null,
     /** The bicycle routes know heights and say how far they climb. */
-    val heights: Boolean = false
+    val heights: Boolean = false,
+    /** The service plans whole ways on foot, over the area of [transitArea]; without it the app offers no such mode. */
+    val walk: Boolean = false
 ) {
     /** The day of the map data: the release's own date, else the day of its OpenStreetMap extract. */
     val mapDay: LocalDate? get() = mapDate ?: osmTimestamp?.atZone(PlanningZone)?.toLocalDate()
@@ -283,13 +286,15 @@ internal fun coverageText(status: DataStatus?): String {
     val search = status?.searchArea
     val bicycle = status?.bicycleArea
     val transit = status?.transitArea
+    val onFoot = status?.walk == true
     return when {
         search == null || bicycle == null || transit == null ->
             "Karte: ganze Welt. Suche und Routing bisher nur ${status?.planningArea ?: "im Planungsgebiet des eigenen Dienstes"}."
         search == bicycle && bicycle == transit -> "Karte: ganze Welt. Suche und Routing bisher nur $search."
-        search == bicycle -> "Karte: ganze Welt. Suche und Fahrrad: $search. ÖPNV bisher nur $transit."
-        bicycle == transit -> "Karte: ganze Welt. Suche: $search. Fahrrad und ÖPNV bisher nur $transit."
-        else -> "Karte: ganze Welt. Suche: $search. Fahrrad: $bicycle. ÖPNV: $transit."
+        search == bicycle -> "Karte: ganze Welt. Suche und Fahrrad: $search. ÖPNV${if (onFoot) " und Fußwege" else ""} bisher nur $transit."
+        bicycle == transit ->
+            "Karte: ganze Welt. Suche: $search. ${if (onFoot) "Fahrrad, ÖPNV und Fußwege" else "Fahrrad und ÖPNV"} bisher nur $transit."
+        else -> "Karte: ganze Welt. Suche: $search. Fahrrad: $bicycle. ÖPNV${if (onFoot) " und Fußwege" else ""}: $transit."
     }
 }
 
@@ -343,6 +348,7 @@ internal const val NO_RENTAL = "Keine Verbindung mit Leihrad und ÖPNV für dies
 internal const val NO_ROUTE = "Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen."
 internal const val NO_CAR_ROUTE = "Für diese Punkte wurde keine Autoroute gefunden. Start oder Ziel an einer anderen Stelle wählen."
 internal const val NO_WALK_ROUTE = "Für diese Punkte wurde kein Fußweg gefunden. Start oder Ziel an einer anderen Stelle wählen."
+internal const val WALK_TOO_FAR = "Zu Fuß ist das zu weit: Fußwege gibt es bis 6${NBSP}Stunden, das sind etwa 25${NBSP}km."
 internal const val NO_TRANSIT_SERVICE = "Dieser Server bietet keine Fahrpläne an. Wähle Rad oder Auto."
 internal const val NO_CAR_SERVICE = "Dieser Server bietet keine Autorouten an. Wähle Rad oder Bus und Bahn."
 internal const val NO_WALK_SERVICE = "Dieser Server bietet keine Fußwege an. Wähle Rad oder Bus und Bahn."
@@ -541,18 +547,32 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         }
 
     override suspend fun walkRoute(start: MapPoint, destination: MapPoint): BicycleRoute =
-        route(start, destination, mode = "walk") { notPlannable(it, PlanningException(NO_WALK_ROUTE), "Fußwege planen") }
+        route(start, destination, mode = "walk", unknownMode = PlanningException(NO_WALK_SERVICE, Recovery.CHANGE_MODE)) { answer ->
+            if (answer?.optString("error") == "too_far") {
+                PlanningException(WALK_TOO_FAR, Recovery.CHANGE_MODE)
+            } else {
+                notPlannable(answer, PlanningException(NO_WALK_ROUTE), "Fußwege planen")
+            }
+        }
 
-    /** [mode] as the service names it, null for its default, the bicycle; [refused] says why it plans no such route. */
+    /**
+     * [mode] as the service names it, null for its default, the bicycle; [refused] says why it plans no such route, [unknownMode] what
+     * a service means that does not know the mode at all and answers 400.
+     */
     private suspend fun route(
         start: MapPoint,
         destination: MapPoint,
         mode: String?,
+        unknownMode: PlanningException? = null,
         refused: (JSONObject?) -> PlanningException
     ): BicycleRoute {
         val body = JSONObject().put("start", start.json()).put("destination", destination.json()).putOpt("mode", mode)
         val json = post("/route", body, readTimeout = 25_000, "Die Routenplanung") { status, answer ->
-            if (status == HTTP_UNPROCESSABLE) refused(answer) else null
+            when (status) {
+                HTTP_UNPROCESSABLE -> refused(answer)
+                HttpURLConnection.HTTP_BAD_REQUEST -> unknownMode
+                else -> null
+            }
         }
         val route = planningResult { parseRoute(json) }.getOrNull()
         return route?.takeIf {
@@ -909,7 +929,8 @@ internal fun parseDataStatus(json: JSONObject): DataStatus {
         regionalOnly = release?.optBoolean("regionalOnly", false) == true,
         rental = release?.optJSONObject("rental") != null,
         rentalAttribution = release?.optJSONObject("rental")?.text("attribution"),
-        heights = release?.optBoolean("heights", false) == true
+        heights = release?.optBoolean("heights", false) == true,
+        walk = release?.optBoolean("walk", false) == true
     )
 }
 

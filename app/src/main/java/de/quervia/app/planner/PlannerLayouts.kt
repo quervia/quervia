@@ -255,8 +255,8 @@ private fun ColumnScope.UprightMap(planner: Planner, style: String, frame: MapFr
 }
 
 /**
- * The quick choices and the notes on walking and on the own position over the map. They scroll within the map, so large system fonts never push
- * hits or hints under the panel below it.
+ * The quick choices and the notes on walking and on the own position over the map. They scroll within the map, so large system
+ * fonts never push hits or hints under the panel below it.
  */
 @Composable
 private fun MapHints(planner: Planner, frame: MapFrame, bottomInset: Dp) {

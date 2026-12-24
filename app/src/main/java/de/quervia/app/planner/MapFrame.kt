@@ -45,7 +45,8 @@ internal class MapFrame {
 
     /**
      * What of the map the controls cover; null until they are measured. Upright the quick choices and the notice about walking cover
-     * its top while they are shown ([topCovered]), and "Zur Position" stands over the full map only, not over the strip above the connections.
+     * its top while they are shown ([topCovered]), and "Zur Position" stands over the full map only, not over the strip above the
+     * connections.
      */
     fun cover(beside: BesideColumn?, listShown: Boolean, topCovered: Boolean): MapCover? {
         val map = map

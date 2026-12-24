@@ -111,6 +111,18 @@ class Patch:
     added: dict[str, list[dict[str, str]]] = field(default_factory=lambda: collections.defaultdict(list))
     report: dict[str, Any] = field(default_factory=dict)
 
+    def changes(self) -> bool:
+        return bool(self.services or any(self.added.values()))
+
+    def give_up(self, error: Exception) -> None:
+        """Leaves DELFI's timetable as it is, and says why."""
+        if not isinstance(error, Rejected):
+            traceback.print_exception(error)
+        self.services.clear()
+        self.added.clear()
+        problem = f"{type(error).__name__}: {error}; every operator keeps DELFI's timetable"
+        self.report = {"problem": problem, "vanished": self.report.get("vanished", {})}
+
     def touches(self, name: str) -> bool:
         return bool(self.added.get(name)) or (name == "trips.txt" and bool(self.services))
 
@@ -221,6 +233,14 @@ def midnight(day: str) -> int:
     return int(feeds.gtfs_day(day).toordinal()) * 1440
 
 
+# When, in minutes since the calendar began, and along which stations a trip runs.
+Moment = tuple[int, tuple[tuple[str, int, int], ...]]
+
+
+def at(day: str, ride: Ride) -> Moment:
+    return midnight(day) + ride.start, ride.calls
+
+
 @dataclass
 class Side:
     """One feed's trips around the days in question."""
@@ -238,11 +258,8 @@ class Side:
 
     def lacking(self, other: "Side", agency: str, day: str, lines: Container[str] | None) -> list[str]:
         """The operator's trips on the day whose ride the other feed does not have."""
-        there = {
-            (midnight(each) + other.rides[trip].start, other.rides[trip].calls) for each in next_to(day) for trip in other.on.get(each, ())
-        }
-        mine = self.of(agency, day, lines)
-        return [trip for trip in mine if (midnight(day) + self.rides[trip].start, self.rides[trip].calls) not in there]
+        there = {at(each, other.rides[trip]) for each in next_to(day) for trip in other.on.get(each, ())}
+        return [trip for trip in self.of(agency, day, lines) if at(day, self.rides[trip]) not in there]
 
 
 def side(feed: zipfile.ZipFile, timetable: Timetable, days: set[str]) -> Side:
@@ -263,6 +280,9 @@ Trips = dict[tuple[str, str], list[str]]
 def days_to_replace(delfi: Timetable, vrs: Timetable, first: str) -> tuple[Chosen, list[str]]:
     """The days whose service comes from the VRS, and why a due day was left with DELFI."""
     ours, theirs = delfi.per_day("line"), vrs.per_day("line")
+    # A trip lost from the file with its stop times leaves at most its service behind: whose it was, nobody knows.
+    used = {service for _, service in vrs.counts}
+    empty = {day: service for service, days in sorted(vrs.services.items()) if service not in used for day in days}
     chosen: Chosen = {}
     refused = []
     for operator, (vrs_name, lines) in OPERATORS.items():
@@ -275,6 +295,8 @@ def days_to_replace(delfi: Timetable, vrs: Timetable, first: str) -> tuple[Chose
                 continue
             if after.total() < MIN_SHARE * before.total():
                 refused.append(kept(operator, day, f"VRS has {after.total()} trips, DELFI {before.total()}"))
+            elif day in empty:
+                refused.append(kept(operator, day, f"the VRS feed has no trips for service {empty[day]} of that day"))
             else:
                 chosen[operator][day] = None if special else lost
     return chosen, refused
@@ -386,8 +408,8 @@ def missing_stops(delfi_feed: zipfile.ZipFile, vrs_feed: zipfile.ZipFile, used: 
 
 def faults(delfi: Side, vrs: Side, patch: Patch, chosen: Chosen, days: list[date]) -> dict[tuple[str, str], str]:
     """What is wrong with the timetable the patch leaves, per operator and day, read from the patch's own rows and not from how
-    trips were chosen: a line leaves a stop in one direction more often at one time than in either feed, or a line of DELFI's has
-    no trip left."""
+    trips were chosen: a line leaves a stop in one direction more often at one time than in either feed, a line of DELFI's has no
+    trip left, trips of the VRS are missing, or on a special day trips are left that it does not have."""
 
     def table(name: str, wanted: Iterable[str]) -> Iterator[list[str]]:
         return ([row.get(column, "") for column in wanted] for row in patch.added.get(name, ()))
@@ -434,7 +456,30 @@ def faults(delfi: Side, vrs: Side, patch: Patch, chosen: Chosen, days: list[date
         for day in chosen_days:
             if gone := before[operator, day] - remaining[operator, day]:
                 found[operator, day] = f"line {', '.join(sorted(gone))} would have no trip"
+    result: dict[str, list[tuple[str, str, Moment]]] = collections.defaultdict(list)
+    for trip, (agency, line, service) in left.items():
+        for day in services.get(service, ()):
+            result[day].append((agency, line, at(day, after[trip])))
+    for operator, chosen_days in chosen.items():
+        vrs_name, lines = OPERATORS[operator]
+        for day, lost in chosen_days.items():
+            runs = {moment for each in next_to(day) for *_, moment in result[each]}
+            promised = {at(each, vrs.rides[trip]) for each in next_to(day) for trip in vrs.on.get(each, ())}
+            missing = sum(at(day, vrs.rides[trip]) not in runs for trip in vrs.of(vrs_name, day, lines if lost is None else lost))
+            others = [moment for agency, line, moment in result[day] if agency == operator and (lines is None or line in lines)]
+            surplus = sum(moment not in promised for moment in others) if lost is None else 0
+            if missing or surplus:
+                found.setdefault((operator, day), f"{missing} trips of the VRS are missing and {surplus} it does not have are left")
     return found
+
+
+def check_whole(feed: zipfile.ZipFile, routes: Container[str]) -> None:
+    """Rejects a feed that lost rows: each trip with stop times and each route with trips must be listed."""
+    trips = dict(columns(feed, "trips.txt", "trip_id", "route_id"))
+    if homeless := sum(route not in routes for route in trips.values()):
+        raise Rejected(f"{homeless} trips run on routes missing in routes.txt")
+    if unknown := {trip for (trip,) in columns(feed, "stop_times.txt", "trip_id")} - trips.keys():
+        raise Rejected(f"{len(unknown)} trips with stop times are missing in trips.txt")
 
 
 def from_vrs(delfi_feed: zipfile.ZipFile, delfi: Timetable, path: Path, days: list[date], first: str) -> Patch:
@@ -442,6 +487,7 @@ def from_vrs(delfi_feed: zipfile.ZipFile, delfi: Timetable, path: Path, days: li
         if sum(member.file_size for member in vrs_feed.infolist()) > VRS_MAX_BYTES:
             raise Rejected(f"it unpacks to more than {VRS_MAX_BYTES} bytes")
         vrs = read(vrs_feed, days)
+        check_whole(vrs_feed, vrs.routes)
         chosen, refused = days_to_replace(delfi, vrs, first)
         around = {each for by_day in chosen.values() for day in by_day for each in next_to(day)}
         patch = Patch()
@@ -552,9 +598,8 @@ def prepare(folder: Path, today: date, sources: dict[str, Any]) -> Patch:
                 raise Rejected(f"the VRS feed of {published} is too old")
             patch = from_vrs(delfi_feed, delfi, path, days, first)
     except Exception as error:
-        if not isinstance(error, Rejected):
-            traceback.print_exc()
-        patch = Patch(report={"problem": f"{type(error).__name__}: {error}; every operator keeps DELFI's timetable"})
+        patch = Patch()
+        patch.give_up(error)
     patch.report["vanished"] = gaps
     return patch
 

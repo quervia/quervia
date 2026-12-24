@@ -348,14 +348,26 @@ def delfi_feed(source, target, patch=None):
     }
 
 
+def changed_delfi_feed(source, target, today, patch):
+    """delfi_feed with the changes of patch, and the service days of the result. Whatever DELFI's feed or its changes are like: where
+    these do not go in, the feed is made without them."""
+    try:
+        return delfi_feed(source, target, patch), inspect_gtfs(target, today)
+    except Exception as error:
+        if patch is None or not patch.changes():
+            raise
+        patch.give_up(error)
+        return delfi_feed(source, target), inspect_gtfs(target, today)
+
+
 def whole_feeds(folder, sources, today, timetable=DEFAULT_TIMETABLE, patch=None):
     """MOTIS plans in all of Germany, so each feed of the timetable is kept whole (DELFI's without what gtfs.de brings, and with
     the changes of patch, a special_days.Patch)."""
     feeds = {}
     for feed in TIMETABLES[timetable]:
-        kept = folder / f"{feed}.gtfs.zip"
+        kept, inspected = folder / f"{feed}.gtfs.zip", None
         if feed == "delfi":
-            filtered = delfi_feed(folder / DELFI_SOURCE, kept, patch)
+            filtered, inspected = changed_delfi_feed(folder / DELFI_SOURCE, kept, today, patch)
             (folder / DELFI_SOURCE).unlink()
         elif feed in LONG_DISTANCE_FEEDS:
             filtered = {"longDistanceRoutes": mark_long_distance(folder / f"gtfs-de-{feed}.zip", kept, feed)}
@@ -363,7 +375,7 @@ def whole_feeds(folder, sources, today, timetable=DEFAULT_TIMETABLE, patch=None)
         else:
             filtered = {"longDistanceRoutes": 0}
             (folder / f"gtfs-de-{feed}.zip").rename(kept)
-        feeds[feed] = {**inspect_gtfs(kept, today), **filtered}
+        feeds[feed] = {**(inspected or inspect_gtfs(kept, today)), **filtered}
     return timetable_summary(feeds, sources, timetable)
 
 

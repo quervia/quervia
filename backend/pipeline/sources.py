@@ -50,6 +50,8 @@ CHECKSUMMED = (SEARCH_SOURCE, GERMANY_OSM_SOURCE)
 # Downloads a release is built without when they fail, and what each may cost at most: a server that sends slowly or without end must
 # not hold up the timetable. The VRS' feed had 38 MB in December 2026.
 OPTIONAL = {feeds.VRS_SOURCE: {"attempts": 2, "seconds": 600, "most": 200_000_000}}
+# How long such a download waits for a silent server, and any download before the next attempt.
+SILENCE, RETRY_AFTER = 60, 30
 # The download hosts sit behind Cloudflare, which turns away Python's default user agent.
 USER_AGENT = "open-maps-data-release"
 
@@ -63,8 +65,11 @@ def fetch(url):
 
 
 def receive(response, stream, url, deadline, most):
-    """Copies a response until the deadline (time.monotonic) and up to most bytes; read1 returns as soon as anything arrives."""
-    while block := response.read1(1 << 20):
+    """Copies a response until the deadline (time.monotonic) and up to most bytes; read1 returns as soon as anything arrives, and
+    fails after SILENCE seconds without."""
+    block = None
+    while block != b"":
+        block = response.read1(1 << 20)
         stream.write(block)
         if time.monotonic() > deadline:
             raise Rejected(f"{url}: too slow, {stream.tell()} bytes so far")
@@ -91,7 +96,7 @@ def download(url, target, attempts=5, seconds=None, most=None):
         if offset and resume.get("validator") and (total is None or offset < total):
             headers.update({"Range": f"bytes={offset}-", "If-Range": resume["validator"]})
         try:
-            timeout = max(1, min(600, deadline - time.monotonic())) if deadline else 600
+            timeout = SILENCE if deadline else 600
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as response:
                 if response.status == 206:
                     span = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
@@ -126,10 +131,10 @@ def download(url, target, attempts=5, seconds=None, most=None):
             if reset_range:
                 resume = {}
                 metadata.unlink(missing_ok=True)
-            if attempt == attempts:
+            if attempt == attempts or (deadline and time.monotonic() + RETRY_AFTER > deadline):
                 raise
             if not reset_range:
-                time.sleep(30)
+                time.sleep(RETRY_AFTER)
             continue
         if total is None or temporary.stat().st_size == total:
             break

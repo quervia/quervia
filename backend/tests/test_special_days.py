@@ -4,6 +4,7 @@ import contextlib
 import csv
 import io
 import re
+import shutil
 import sys
 import threading
 import time
@@ -146,9 +147,20 @@ class SpecialDaysTest(unittest.TestCase):
         (self.folder / "vrs.zip").unlink(missing_ok=True)
         if vrs is not False:
             (self.folder / "vrs.zip").write_bytes(raw or gtfs(feed(**{**VRS, **(vrs or {})})))
-        patch = special_days.prepare(self.folder, TODAY, {"vrs.zip": {"lastModified": modified}})
-        feeds.delfi_feed(self.folder / "delfi.zip", self.folder / "delfi.gtfs.zip", patch)
+        return self.release({"vrs.zip": {"lastModified": modified}})
+
+    def release(self, sources):
+        patch = special_days.prepare(self.folder, TODAY, sources)
+        with zipfile.ZipFile(self.folder / "delfi.zip") as delfi:
+            shutil.copyfile(self.folder / "delfi.zip", self.folder / "source.zip")
+            (self.folder / "gtfs-de-fv.zip").write_bytes(gtfs({name: delfi.read(name) for name in delfi.namelist()}))
+        feeds.whole_feeds(self.folder, sources, TODAY, "delfi", patch)
         return patch.report
+
+    def assert_plain_delfi(self):
+        feeds.delfi_feed(self.folder / "source.zip", self.folder / "plain.zip")
+        with zipfile.ZipFile(self.folder / "delfi.gtfs.zip") as built, zipfile.ZipFile(self.folder / "plain.zip") as plain:
+            self.assertEqual({name: plain.read(name) for name in plain.namelist()}, {name: built.read(name) for name in built.namelist()})
 
     def table(self, name):
         with zipfile.ZipFile(self.folder / "delfi.gtfs.zip") as kept:
@@ -277,11 +289,56 @@ class SpecialDaysTest(unittest.TestCase):
                 report = self.built(**options)
                 self.assertRegex(report["problem"], reason)
                 self.assertIn(f"Timetable check: {report['problem']}", special_days.report_lines(report))
-                feeds.delfi_feed(self.folder / "delfi.zip", self.folder / "plain.zip")
-                with zipfile.ZipFile(self.folder / "delfi.gtfs.zip") as built, zipfile.ZipFile(self.folder / "plain.zip") as plain:
-                    self.assertEqual(
-                        {name: plain.read(name) for name in plain.namelist()}, {name: built.read(name) for name in built.namelist()}
-                    )
+                self.assert_plain_delfi()
+
+    def test_a_delfi_feed_that_cannot_take_the_changes_is_built_without_them(self):
+        """DELFI names its lines in route_long_name alone, which the planner accepts."""
+        routes = table("route_id,agency_id,route_long_name,route_type", DELFI["routes"])
+        (self.folder / "delfi.zip").write_bytes(gtfs({**feed(**DELFI), "routes.txt": routes}))
+        (self.folder / "vrs.zip").write_bytes(gtfs(feed(**VRS)))
+        report = self.release({})
+        self.assertRegex(report["problem"], "route_short_name.*every operator keeps DELFI's timetable")
+        self.assertNotIn("replaced", report)
+        self.assert_plain_delfi()
+
+    def test_a_vrs_feed_that_lost_trips_or_routes_is_not_used(self):
+        whole = feed(**VRS)
+        lost_trip = re.sub(r"[^\n]*,eve-de:vrs:1:N3-[^\n]*\n", "", whole["trips.txt"])
+        lost_route = re.sub(r"de:vrs:1:N3,[^\n]*\n", "", whole["routes.txt"])
+        for name, text, reason in (
+            ("trips.txt", lost_trip, "1 trips with stop times are missing in trips.txt"),
+            ("routes.txt", lost_route, "1 trips run on routes missing in routes.txt"),
+        ):
+            with self.subTest(name):
+                self.assertNotEqual(whole[name], text)
+                self.assertRegex(self.built(raw=gtfs({**whole, name: text}))["problem"], reason)
+                self.assert_plain_delfi()
+
+    def test_a_day_with_a_service_that_has_no_trip_in_the_vrs_feed_stays_delfis(self):
+        """The night line is gone from every table but the calendar. The other days are not in doubt."""
+        report = self.built(vrs={"dates": [*VRS["dates"], ("night", "20261231", 1)]})
+        reason = "the VRS feed has no trips for service night of that day; kept DELFI's"
+        self.assertEqual([f"{operator} 20261231: {reason}" for operator in ("Stadtwerke Bonn", "Kölner VB")], report["refused"])
+        self.assertIn(f"Timetable check: Stadtwerke Bonn 20261231: {reason}", special_days.report_lines(report))
+        self.assertEqual([("61", "08:00"), ("61", "08:10"), ("61", "08:20"), ("61", "24:30")], self.times("20261231", "61", "N3"))
+
+    def test_a_result_that_lacks_trips_of_the_vrs_or_keeps_others_stays_delfis(self):
+        exchange = special_days.exchange
+
+        def forgetful(kept):
+            """The exchange, but the first trip of Bonn's day is forgotten among those that go (0) or come (1)."""
+
+            def changed(*sides):
+                trips = exchange(*sides)
+                trips[kept].get(("Stadtwerke Bonn", "20261231"), [None]).pop(0)
+                return trips
+
+            return changed
+
+        for kept, reason in ((0, "0 trips of the VRS are missing and 1 it does not have are left"), (1, "1 trips of the VRS are missing")):
+            with self.subTest(reason), mock.patch.object(special_days, "exchange", forgetful(kept)):
+                self.assertRegex("\n".join(self.built()["refused"]), f"Stadtwerke Bonn 20261231: {reason}")
+                self.assertEqual([("61", "08:00"), ("61", "08:10"), ("61", "08:20"), ("61", "24:30")], self.times("20261231", "61", "N3"))
 
     def test_a_feed_that_unpacks_to_more_than_expected_is_not_read(self):
         with mock.patch.object(special_days, "VRS_MAX_BYTES", 1000):
@@ -422,28 +479,59 @@ class OptionalDownloadTest(unittest.TestCase):
             with self.assertRaises(Rejected):
                 sources.download_all(folder, "delfi")
 
-    def test_a_server_that_sends_slowly_or_without_end_does_not_hold_up_the_build(self):
-        class Endless(BaseHTTPRequestHandler):
+    def served(self, send):
+        """The address of a server that answers with what send(write) writes."""
+
+        class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 self.send_response(200)
                 self.end_headers()
                 with contextlib.suppress(OSError):
-                    while True:
-                        self.wfile.write(b"x" * 100)
-                        time.sleep(0.01)
+                    send(self.wfile.write)
 
             def log_message(self, *_):
                 pass
 
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Endless)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        source = {"url": f"http://127.0.0.1:{server.server_port}/vrs.zip"}
-        folder = temporary.folder(self)
+        return {"url": f"http://127.0.0.1:{server.server_port}/vrs.zip"}
+
+    def test_a_server_that_sends_slowly_or_without_end_does_not_hold_up_the_build(self):
+        def endless(write):
+            while True:
+                write(b"x" * 100)
+                time.sleep(0.01)
+
+        source, folder = self.served(endless), temporary.folder(self)
         for limits, reason in (({"seconds": 0.3, "most": 10**9}, "too slow"), ({"seconds": 60, "most": 1000}, "more than 1000 bytes")):
             with mock.patch.dict(sources.OPTIONAL, {"vrs.zip": limits}), self.assertRaisesRegex(Rejected, reason):
                 sources.obtain("vrs.zip", source, folder)
+
+    def test_a_server_that_falls_silent_does_not_hold_up_the_build(self):
+        over = threading.Event()
+        self.addCleanup(over.set)
+
+        def silent(write):
+            write(b"x" * 100)
+            over.wait(60)
+
+        source = self.served(silent)
+        started = time.monotonic()
+        with (
+            mock.patch.dict(sources.OPTIONAL, {"vrs.zip": {"attempts": 2, "seconds": 60, "most": 1000}}),
+            mock.patch.object(sources, "SILENCE", 0.2),
+        ):
+            with mock.patch.object(sources, "RETRY_AFTER", 0.1), self.assertRaises(TimeoutError):
+                sources.obtain("vrs.zip", source, temporary.folder(self))
+        self.assertLess(time.monotonic() - started, 30)
+
+    def test_a_download_that_ends_after_its_time_is_too_slow(self):
+        clock = iter((1, 11))
+        response = mock.Mock(read1=mock.Mock(side_effect=[b"whole", b""]))
+        with mock.patch.object(sources.time, "monotonic", lambda: next(clock)), self.assertRaisesRegex(Rejected, "too slow, 5 bytes"):
+            sources.receive(response, io.BytesIO(), "vrs.zip", 10, 100)
 
 
 if __name__ == "__main__":

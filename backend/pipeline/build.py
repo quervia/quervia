@@ -66,9 +66,9 @@ class Build:
             today, patch = self.recipe.today or date.today(), None
             if self.recipe.timetable == "delfi":
                 patch = special_days.prepare(self.folder, today, self.sources)
-                print("\n".join(special_days.report_lines(patch.report)), flush=True)
             self.timetable = feeds.whole_feeds(self.folder, self.sources, today, self.recipe.timetable, patch)
             if patch:
+                print("\n".join(special_days.report_lines(patch.report)), flush=True)
                 self.timetable["specialDays"] = patch.report
                 (self.folder / feeds.VRS_SOURCE).unlink(missing_ok=True)
 

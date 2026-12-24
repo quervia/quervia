@@ -172,7 +172,7 @@ class MotisBuildTest(unittest.TestCase):
             release, value = self.build(bicycle=self.bicycle, timetable="delfi")
         self.assertEqual("Datenlizenz Deutschland Zero 2.0, Verkehrsverbund Rhein-Sieg GmbH", value["sources"]["vrs.zip"]["license"])
         self.assertEqual(["20261231"], list(value["timetable"]["specialDays"]["replaced"]["Stadtwerke Bonn"]))
-        self.assertIn("From VRS: Stadtwerke Bonn, special timetable: 20261231 (4 -> 4 trips)", log.getvalue())
+        self.assertIn("From VRS: Stadtwerke Bonn, special timetable: 20261231 (-4 +4 trips)", log.getvalue())
         self.assertFalse((store.RELEASES / release / "vrs.zip").exists())
         with zipfile.ZipFile(store.RELEASES / release / "delfi.gtfs.zip") as kept:
             self.assertIn(b"vrs-", kept.read("trips.txt"))

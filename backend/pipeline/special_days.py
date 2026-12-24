@@ -2,12 +2,11 @@
 service of these days is taken from the VRS feed, and what still looks wrong is reported. Nothing here ever stops an update."""
 
 import collections
-import csv
-import itertools
+import functools
 import re
 import statistics
+import traceback
 import zipfile
-import zlib
 from collections.abc import Container, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -21,11 +20,13 @@ from pipeline import Rejected, feeds
 
 # The VRS publishes every night; an older file may lack the special timetables just as DELFI does.
 VRS_MAX_AGE = timedelta(days=7)
+# Unpacked, twice what it was in December 2026: what is read of it stays in memory.
+VRS_MAX_BYTES = 1_000_000_000
 
 
 class Operator(NamedTuple):
     vrs: str
-    # Only these lines, where the VRS names or covers the operator's other lines differently; None: all of them.
+    # Only these lines, where the VRS lacks other lines of the operator; None: all of them.
     lines: frozenset[str] | None = None
 
 
@@ -52,7 +53,9 @@ DAYS_BACK, DAYS_AHEAD = 8, 60
 REPORT_TRIPS = 100
 REPORT_SHARE = 0.1
 SPECIAL = "special timetable"
-UNREADABLE = (OSError, EOFError, KeyError, ValueError, IndexError, csv.Error, zipfile.BadZipFile, zlib.error, Rejected)
+# Of every id made here.
+PREFIX = "vrs-"
+REGION = "de:vrs:"
 
 
 class Route(NamedTuple):
@@ -68,35 +71,43 @@ class Trip(NamedTuple):
     headsign: str
 
 
+class Ride(NamedTuple):
+    """When a trip starts, in minutes of its service day, and its stations, each with the minutes from the start to its arrival
+    and departure. Two trips with the same ride on the same day are one, whatever their ids, lines and operators."""
+
+    start: int
+    calls: tuple[tuple[str, int, int], ...]
+
+
 @dataclass
 class Timetable:
-    """What the comparison needs of a feed: its routes, on which days of the window each service runs, how many trips each route
-    has per service, and the trips of the operators in question."""
+    """What the comparison needs of a feed: its operators and routes, on which days of the window each service runs, how many trips each route
+    has per service, and the region's trips."""
 
+    agencies: dict[str, str]
     routes: dict[str, Route]
     services: dict[str, frozenset[str]]
     counts: collections.Counter[tuple[str, str]]
     trips: dict[str, Trip]
 
-    def per_day(self) -> dict[str, dict[str, collections.Counter[str]]]:
-        """Trips per operator, day and line key, without on-demand ones."""
+    def per_day(self, by: str) -> dict[str, dict[str, collections.Counter[str]]]:
+        """Trips per operator, day and "line" or line "key", without on-demand ones."""
         found: dict[str, dict[str, collections.Counter[str]]] = collections.defaultdict(
             lambda: collections.defaultdict(collections.Counter)
         )
         for (route, service), count in self.counts.items():
-            agency, key, _, kind = self.routes[route]
-            if kind != ON_DEMAND:
+            if self.routes[route].kind != ON_DEMAND:
                 for day in self.services.get(service, ()):
-                    found[agency][day][key] += count
+                    found[self.routes[route].agency][day][getattr(self.routes[route], by)] += count
         return found
 
 
 @dataclass
 class Patch:
-    """What delfi_feed changes while it copies DELFI's tables: another service for trips by route and service, and rows to append
-    per table, as dicts by column."""
+    """What delfi_feed changes while it copies DELFI's tables: another service for single trips, and rows to append per table, as
+    dicts by column."""
 
-    services: dict[tuple[str, str], str] = field(default_factory=dict)
+    services: dict[str, str] = field(default_factory=dict)
     added: dict[str, list[dict[str, str]]] = field(default_factory=lambda: collections.defaultdict(list))
     report: dict[str, Any] = field(default_factory=dict)
 
@@ -105,10 +116,10 @@ class Patch:
 
     def rows(self, name: str, header: list[str], rows: Iterable[list[str]]) -> Iterator[list[str]]:
         if name == "trips.txt" and self.services:
-            route, service = header.index("route_id"), header.index("service_id")
+            trip, service = header.index("trip_id"), header.index("service_id")
             for row in rows:
-                if len(row) > max(route, service):
-                    row[service] = self.services.get((row[route], row[service]), row[service])
+                if len(row) > max(trip, service):
+                    row[service] = self.services.get(row[trip], row[service])
                 yield row
         else:
             yield from rows
@@ -118,6 +129,15 @@ class Patch:
 
 def day_name(day: date) -> str:
     return day.strftime("%Y%m%d")
+
+
+def next_to(day: str) -> list[str]:
+    """The day with the one before and after: a trip at 24:30 may be one at 00:30 of the next service day in the other feed."""
+    return [day_name(feeds.gtfs_day(day) + timedelta(days=offset)) for offset in (-1, 0, 1)]
+
+
+def station(stop: str) -> str:
+    return ":".join(stop.split(":")[:3])
 
 
 def columns(feed: zipfile.ZipFile, name: str, *wanted: str, only: Container[str] | None = None) -> Iterator[list[str]]:
@@ -132,118 +152,157 @@ def columns(feed: zipfile.ZipFile, name: str, *wanted: str, only: Container[str]
         yield ["" if place is None or place >= len(row) else row[place] for place in places]
 
 
-def running_days(feed: zipfile.ZipFile, days: list[date]) -> dict[str, frozenset[str]]:
+CALENDAR = ("service_id", "start_date", "end_date", *feeds.WEEKDAYS)
+CALENDAR_DATES = ("service_id", "date", "exception_type")
+
+
+def running_days(calendar: Iterable[list[str]], exceptions: Iterable[list[str]], days: list[date]) -> dict[str, frozenset[str]]:
     found: dict[str, set[str]] = collections.defaultdict(set)
     names = {day_name(day): day.weekday() for day in days}
-    if "calendar.txt" in feed.namelist():
-        for service, first, last, *weekdays in columns(feed, "calendar.txt", "service_id", "start_date", "end_date", *feeds.WEEKDAYS):
-            found[service].update(day for day, weekday in names.items() if first <= day <= last and weekdays[weekday] == "1")
-    if "calendar_dates.txt" in feed.namelist():
-        for service, day, kind in columns(feed, "calendar_dates.txt", "service_id", "date", "exception_type"):
-            if day in names:
-                (found[service].add if kind == "1" else found[service].discard)(day)
+    for service, first, last, *weekdays in calendar:
+        found[service].update(day for day, weekday in names.items() if first <= day <= last and weekdays[weekday] == "1")
+    for service, day, kind in exceptions:
+        if day in names:
+            (found[service].add if kind == "1" else found[service].discard)(day)
     return {service: frozenset(running) for service, running in found.items()}
 
 
-def read(feed: zipfile.ZipFile, days: list[date], operators: set[str]) -> Timetable:
+def read(feed: zipfile.ZipFile, days: list[date]) -> Timetable:
     agencies = dict(columns(feed, "agency.txt", "agency_id", "agency_name"))
     routes = {
         # DELFI's route ids of the VRS region are the VRS' own with the route type appended.
-        route: Route(agencies.get(agency, ""), re.sub(r"_\w+$", "", route) if route.startswith("de:vrs:") else route, line, kind)
+        route: Route(agencies.get(agency, ""), re.sub(r"_\w+$", "", route) if route.startswith(REGION) else route, line, kind)
         for route, agency, line, kind in columns(feed, "routes.txt", "route_id", "agency_id", "route_short_name", "route_type")
     }
+    region = {route for route, value in routes.items() if route.startswith(REGION) or value.agency in OPERATORS}
     counts: collections.Counter[tuple[str, str]] = collections.Counter()
     trips = {}
     for trip, route, service, headsign in columns(feed, "trips.txt", "trip_id", "route_id", "service_id", "trip_headsign"):
+        if any(value.startswith(PREFIX) for value in (trip, route, service)):
+            raise Rejected(f"the feed has ids that start with {PREFIX}")
         if route in routes:
             counts[route, service] += 1
-            if routes[route].agency in operators and routes[route].kind != ON_DEMAND:
+            if route in region and routes[route].kind != ON_DEMAND:
                 trips[trip] = Trip(route, service, headsign)
-    return Timetable(routes, running_days(feed, days), counts, trips)
+    names = feed.namelist()
+    calendar = columns(feed, "calendar.txt", *CALENDAR) if "calendar.txt" in names else ()
+    exceptions = columns(feed, "calendar_dates.txt", *CALENDAR_DATES) if "calendar_dates.txt" in names else ()
+    return Timetable(agencies, routes, running_days(calendar, exceptions, days), counts, trips)
 
 
-Times = dict[str, tuple[int, int]]
+STOP_TIME = ("trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence", "stop_headsign", "pickup_type", "drop_off_type")
 
 
-def times(rows: Iterable[list[str]]) -> Times:
-    """First departure and last arrival of each trip from rows of (trip, arrival, departure, …)."""
-    found: Times = {}
-    for trip, arrival, departure, *_ in rows:
-        if arrival and departure:
-            first, last = found.get(trip, (1 << 30, -1))
-            found[trip] = min(first, minutes(departure)), max(last, minutes(arrival))
+def rides(rows: Iterable[list[str]], trips: Iterable[str]) -> dict[str, Ride]:
+    """The ride of each trip from rows of STOP_TIME; Rejected when a trip has none that a planner could follow."""
+    calls: dict[str, list[tuple[str, int, int]]] = collections.defaultdict(list)
+    last: dict[str, int] = {}
+    for trip, arrival, departure, stop, sequence, *_ in rows:
+        times = minutes(arrival), minutes(departure)
+        if (calls[trip] and (int(sequence) <= last[trip] or times[0] < calls[trip][-1][2])) or times[1] < times[0]:
+            raise Rejected(f"the stop times of trip {trip} are out of order")
+        last[trip] = int(sequence)
+        calls[trip].append((station(stop), *times))
+    # Thousands of trips share a few courses.
+    shared: dict[Any, Any] = {}
+    found = {}
+    for trip in trips:
+        if len(calls.get(trip, ())) < 2:
+            raise Rejected(f"trip {trip} has no two stops")
+        start = calls[trip][0][2]
+        course = tuple((place, arrival - start, departure - start) for place, arrival, departure in calls.pop(trip))
+        found[trip] = Ride(start, shared.setdefault(course, course))
     return found
 
 
-Signatures = dict[tuple[str, str, str], collections.Counter[tuple[int, int]]]
+@functools.cache
+def midnight(day: str) -> int:
+    """In minutes since the calendar began, so that 24:30 is 00:30 of the next service day."""
+    return int(feeds.gtfs_day(day).toordinal()) * 1440
 
 
-def signatures(timetable: Timetable, clock: Times, days: set[str]) -> Signatures:
-    """Per operator, day and line key when its trips start and end."""
-    found: Signatures = collections.defaultdict(collections.Counter)
-    for trip, (route, service, _) in timetable.trips.items():
-        agency, key, _, _ = timetable.routes[route]
-        for day in timetable.services.get(service, frozenset()) & days if trip in clock else ():
-            found[agency, day, key][clock[trip]] += 1
-    return found
+@dataclass
+class Side:
+    """One feed's trips around the days in question."""
+
+    timetable: Timetable
+    rides: dict[str, Ride]
+    on: dict[str, list[str]]
+
+    def route(self, trip: str) -> Route:
+        return self.timetable.routes[self.timetable.trips[trip].route]
+
+    def of(self, agency: str, day: str, lines: Container[str] | None) -> list[str]:
+        routes = ((trip, self.route(trip)) for trip in self.on.get(day, ()))
+        return [trip for trip, route in routes if route.agency == agency and (lines is None or route.line in lines)]
+
+    def lacking(self, other: "Side", agency: str, day: str, lines: Container[str] | None) -> list[str]:
+        """The operator's trips on the day whose ride the other feed does not have."""
+        there = {
+            (midnight(each) + other.rides[trip].start, other.rides[trip].calls) for each in next_to(day) for trip in other.on.get(each, ())
+        }
+        mine = self.of(agency, day, lines)
+        return [trip for trip in mine if (midnight(day) + self.rides[trip].start, self.rides[trip].calls) not in there]
 
 
-def carried_by_others(per_day: dict[str, dict[str, collections.Counter[str]]], operator: str, day: str, key: str) -> bool:
-    """Whether DELFI has the line that day under another operator's name: it is not lost, and the VRS' trips would double it."""
-    return any(key in days[day] for agency, days in per_day.items() if agency != operator and day in days)
+def side(feed: zipfile.ZipFile, timetable: Timetable, days: set[str]) -> Side:
+    on = collections.defaultdict(list)
+    for trip, value in timetable.trips.items():
+        for day in timetable.services.get(value.service, frozenset()) & days:
+            on[day].append(trip)
+    wanted = {trip for trips in on.values() for trip in trips}
+    return Side(timetable, rides(columns(feed, "stop_times.txt", *STOP_TIME, only=wanted), wanted), on)
 
 
-# Per operator and day to take from the VRS the line keys DELFI lost, or None on a special day.
+# Per operator and day to take from the VRS the lines DELFI lost, or None on a special day.
 Chosen = dict[str, dict[str, set[str] | None]]
-Taken = dict[str, set[tuple[str, str]]]
+# Per operator and day the trips.
+Trips = dict[tuple[str, str], list[str]]
 
 
 def days_to_replace(delfi: Timetable, vrs: Timetable, first: str) -> tuple[Chosen, list[str]]:
     """The days whose service comes from the VRS, and why a due day was left with DELFI."""
-    ours, theirs = delfi.per_day(), vrs.per_day()
+    ours, theirs = delfi.per_day("line"), vrs.per_day("line")
     chosen: Chosen = {}
     refused = []
     for operator, (vrs_name, lines) in OPERATORS.items():
         chosen[operator] = {}
         for day in sorted(set(ours[operator]) | set(theirs[vrs_name])):
             before, after = ours[operator][day], theirs[vrs_name][day]
-            gone = {key for key, count in after.items() if count >= LOST_LINE_TRIPS and not before[key]}
-            lost = set() if lines else {key for key in gone if not carried_by_others(ours, operator, day, key)}
+            lost = set() if lines else {line for line, count in after.items() if count >= LOST_LINE_TRIPS and not before[line]}
             special = day[4:] in SPECIAL_DAYS
             if day < first or not (special or lost):
                 continue
             if after.total() < MIN_SHARE * before.total():
-                refused.append(f"{operator} {day}: VRS has {after.total()} trips, DELFI {before.total()}; kept DELFI's")
+                refused.append(kept(operator, day, f"VRS has {after.total()} trips, DELFI {before.total()}"))
             else:
                 chosen[operator][day] = None if special else lost
     return chosen, refused
 
 
-def differing(timetable: Timetable, delfi: Signatures, vrs: Signatures, chosen: Chosen, names: dict[str, str]) -> Taken:
-    """Per operator the days and line keys to take from the VRS: on a special day those whose trips differ, else the lost ones.
-    The others stay DELFI's, with its through rides from one trip into the next and its own realtime."""
-    found: Taken = collections.defaultdict(set)
-    per_day = timetable.per_day()
+def kept(operator: str, day: str, reason: str) -> str:
+    return f"{operator} {day}: {reason}; kept DELFI's"
+
+
+def exchange(delfi: Side, vrs: Side, chosen: Chosen) -> tuple[Trips, Trips]:
+    """DELFI's trips that go, on special days only, and the VRS' trips that come: those whose ride the other feed lacks. All others
+    stay DELFI's, with its realtime and its through rides from one trip into the next."""
+    going, coming = {}, {}
     for operator, days in chosen.items():
         vrs_name, lines = OPERATORS[operator]
-        keys = {(day, key) for agency, day, key in delfi if agency == operator} | {
-            (day, key) for agency, day, key in vrs if agency == vrs_name
-        }
-        for day, key in keys:
-            if day not in days:
-                continue
-            lost = days[day]
-            if lost is None:
-                wanted = (
-                    (lines is None or names[key] in lines)
-                    and delfi.get((operator, day, key)) != vrs.get((vrs_name, day, key))
-                    and not carried_by_others(per_day, operator, day, key)
-                )
-            else:
-                wanted = key in lost
-            if wanted:
-                found[operator].add((day, key))
-    return found
+        for day, lost in days.items():
+            going[operator, day] = delfi.lacking(vrs, operator, day, lines) if lost is None else []
+            coming[operator, day] = vrs.lacking(delfi, vrs_name, day, lines if lost is None else lost)
+    return going, coming
+
+
+def per_trip(trips: Trips) -> dict[str, frozenset[str]]:
+    """The days of each trip."""
+    found = collections.defaultdict(set)
+    for (_, day), each in trips.items():
+        for trip in each:
+            found[trip].add(day)
+    return {trip: frozenset(days) for trip, days in found.items()}
 
 
 class Services:
@@ -257,14 +316,11 @@ class Services:
         return self.ids.setdefault(value, f"{self.prefix}{len(self.ids) + 1}")
 
 
-def without(delfi_feed: zipfile.ZipFile, delfi: Timetable, taken: Taken, patch: Patch) -> None:
-    """DELFI's trips of the lines and days taken from the VRS get a copy of their service that leaves these days out."""
-    copies = Services("without-vrs-")
-    for route, service in delfi.counts:
-        agency, key, _, kind = delfi.routes[route]
-        days = frozenset(day for day in delfi.services.get(service, ()) if (day, key) in taken.get(agency, ()))
-        if days and kind != ON_DEMAND:
-            patch.services[route, service] = copies.of((service, days))
+def without(delfi_feed: zipfile.ZipFile, delfi: Timetable, going: Trips, patch: Patch) -> None:
+    """DELFI's trips that go on some days get a copy of their service that leaves these days out."""
+    copies = Services(f"{PREFIX}without-")
+    for trip, days in per_trip(going).items():
+        patch.services[trip] = copies.of((delfi.trips[trip].service, days))
     originals = collections.defaultdict(list)
     for (service, days), copy in copies.ids.items():
         originals[service].append((days, copy))
@@ -280,40 +336,30 @@ def without(delfi_feed: zipfile.ZipFile, delfi: Timetable, taken: Taken, patch: 
         patch.added["calendar_dates.txt"] += [{"service_id": copy, "date": day, "exception_type": "2"} for day in sorted(days)]
 
 
-STOP_TIME = ("trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence", "stop_headsign", "pickup_type", "drop_off_type")
-
-
-def take(
-    delfi_feed: zipfile.ZipFile,
-    vrs_feed: zipfile.ZipFile,
-    delfi: Timetable,
-    vrs: Timetable,
-    stop_times: dict[str, list[list[str]]],
-    taken: Taken,
-    patch: Patch,
-) -> None:
-    """The VRS' trips of the lines and days taken, on DELFI's routes and stops: one line stays one line, and changes at a stop
-    stay the same."""
+def take(delfi_feed: zipfile.ZipFile, vrs_feed: zipfile.ZipFile, delfi: Timetable, vrs: Timetable, coming: Trips, patch: Patch) -> None:
+    """The VRS' trips that come, on DELFI's routes and stops: one line stays one line, and changes at a stop stay the same."""
     operators = {operator.vrs: name for name, operator in OPERATORS.items()}
-    agency_ids = {name: key for key, name in columns(delfi_feed, "agency.txt", "agency_id", "agency_name")}
-    known = {(route.agency, route.key, route.kind): name for name, route in delfi.routes.items()}
-    services, routes, used = Services("vrs-"), {}, set()
-    for number, (trip, (route, service, headsign)) in enumerate(vrs.trips.items(), 1):
+    agency_ids = {name: key for key, name in delfi.agencies.items()}
+    known = {(route.agency, route.line, route.kind): name for name, route in delfi.routes.items()}
+    known |= {(route.agency, route.key, route.kind): name for name, route in delfi.routes.items()}
+    services, names, used = Services(f"{PREFIX}on-"), {}, set()
+    for number, (trip, days) in enumerate(per_trip(coming).items(), 1):
+        route, _, headsign = vrs.trips[trip]
         agency, key, line, kind = vrs.routes[route]
         operator = operators[agency]
-        days = frozenset(day for day in vrs.services.get(service, ()) if (day, key) in taken.get(operator, ()))
-        if not days:
-            continue
-        ours = known.get((operator, key, kind))
+        ours = known.get((operator, key, kind)) or known.get((operator, line, kind))
         if ours is None:
-            ours = f"{key}_{kind}"
-            routes[ours] = {"route_id": ours, "agency_id": agency_ids[operator], "route_short_name": line, "route_type": kind}
-        name = f"vrs-{number}"
-        patch.added["trips.txt"].append({"route_id": ours, "service_id": services.of(days), "trip_id": name, "trip_headsign": headsign})
-        for row in stop_times[trip]:
-            patch.added["stop_times.txt"].append({**dict(zip(STOP_TIME, row)), "trip_id": name})
-            used.add(row[STOP_TIME.index("stop_id")])
-    patch.added["routes.txt"] += routes.values()
+            ours = known[operator, line, kind] = f"{PREFIX}{key}_{kind}"
+            patch.added["routes.txt"].append(
+                {"route_id": ours, "agency_id": agency_ids[operator], "route_short_name": line, "route_type": kind}
+            )
+        names[trip] = f"{PREFIX}{number}"
+        patch.added["trips.txt"].append(
+            {"route_id": ours, "service_id": services.of(days), "trip_id": names[trip], "trip_headsign": headsign}
+        )
+    for row in columns(vrs_feed, "stop_times.txt", *STOP_TIME, only=names):
+        patch.added["stop_times.txt"].append({**dict(zip(STOP_TIME, row)), "trip_id": names[row[0]]})
+        used.add(row[STOP_TIME.index("stop_id")])
     patch.added["calendar_dates.txt"] += [
         {"service_id": service, "date": day, "exception_type": "1"} for days, service in services.ids.items() for day in sorted(days)
     ]
@@ -322,56 +368,111 @@ def take(
 
 def missing_stops(delfi_feed: zipfile.ZipFile, vrs_feed: zipfile.ZipFile, used: set[str]) -> list[dict[str, str]]:
     """The few platforms DELFI does not list, named like DELFI's other stops of their station so that MOTIS groups them."""
-
-    def station(stop: str) -> str:
-        return ":".join(stop.split(":")[:3])
-
     listed = dict(columns(delfi_feed, "stops.txt", "stop_id", "stop_name"))
     missing = used - set(listed)
     stations = {station(stop) for stop in missing}
     names = {station(stop): name for stop, name in listed.items() if station(stop) in stations}
-    added = [
-        {"stop_id": stop, "stop_name": names.get(station(stop), name), "stop_lat": lat, "stop_lon": lon, "location_type": "0"}
-        for stop, name, lat, lon in columns(vrs_feed, "stops.txt", "stop_id", "stop_name", "stop_lat", "stop_lon")
-        if stop in missing
-    ]
+    added = []
+    for stop, name, lat, lon, platform in columns(vrs_feed, "stops.txt", "stop_id", "stop_name", "stop_lat", "stop_lon", "platform_code"):
+        if stop in missing:
+            if not (-90 <= float(lat) <= 90 and -180 <= float(lon) <= 180):
+                raise Rejected(f"stop {stop} lies nowhere")
+            place = {"stop_lat": lat, "stop_lon": lon, "location_type": "0", "platform_code": platform}
+            added.append({"stop_id": stop, "stop_name": names.get(station(stop), name), **place})
     if len(added) < len(missing):
         raise Rejected("VRS trips call at stops the VRS does not list")
     return added
 
 
-def replace(delfi_feed: zipfile.ZipFile, vrs_feed: zipfile.ZipFile, delfi: Timetable, vrs: Timetable, first: str) -> Patch:
-    chosen, refused = days_to_replace(delfi, vrs, first)
-    days = {day for each in chosen.values() for day in each}
-    patch = Patch(report={"replaced": {}, "refused": refused})
-    if not days:
-        return patch
-    if "calendar_dates.txt" not in delfi_feed.namelist():
-        raise Rejected("DELFI has no calendar_dates.txt to change")
-    stop_times: dict[str, list[list[str]]] = collections.defaultdict(list)
-    for row in columns(vrs_feed, "stop_times.txt", *STOP_TIME, only=vrs.trips):
-        stop_times[row[0]].append(row)
-    rows = columns(delfi_feed, "stop_times.txt", "trip_id", "arrival_time", "departure_time", only=delfi.trips)
-    ours = signatures(delfi, times(rows), days)
-    clock = times(itertools.chain.from_iterable(stop_times.values()))
-    if len(clock) < len(vrs.trips):
-        raise Rejected(f"{len(vrs.trips) - len(clock)} VRS trips have no times")
-    theirs = signatures(vrs, clock, days)
-    names = {route.key: route.line for timetable in (vrs, delfi) for route in timetable.routes.values()}
-    taken = differing(delfi, ours, theirs, chosen, names)
-    without(delfi_feed, delfi, taken, patch)
-    take(delfi_feed, vrs_feed, delfi, vrs, stop_times, taken, patch)
-    vrs_lines = {route.key: route.line for route in vrs.routes.values()}
-    for operator, lost_by_day in chosen.items():
-        for day, lost in lost_by_day.items():
-            keys = {key for each, key in taken.get(operator, ()) if each == day}
-            if keys:
-                patch.report["replaced"].setdefault(operator, {})[day] = {
-                    "reason": SPECIAL if lost is None else f"DELFI lacks line {', '.join(sorted(vrs_lines[key] for key in lost))}",
-                    "lines": sorted({names[key] for key in keys}),
-                    "delfiTrips": sum(ours.get((operator, day, key), collections.Counter()).total() for key in keys),
-                    "vrsTrips": sum(theirs.get((OPERATORS[operator].vrs, day, key), collections.Counter()).total() for key in keys),
-                }
+def faults(delfi: Side, vrs: Side, patch: Patch, chosen: Chosen, days: list[date]) -> dict[tuple[str, str], str]:
+    """What is wrong with the timetable the patch leaves, per operator and day, read from the patch's own rows and not from how
+    trips were chosen: a line leaves a stop in one direction more often at one time than in either feed, or a line of DELFI's has
+    no trip left."""
+
+    def table(name: str, wanted: Iterable[str]) -> Iterator[list[str]]:
+        return ([row.get(column, "") for column in wanted] for row in patch.added.get(name, ()))
+
+    timetable = delfi.timetable
+    routes = {name: (route.agency, route.line) for name, route in timetable.routes.items()}
+    for route, agency, line in table("routes.txt", ("route_id", "agency_id", "route_short_name")):
+        routes[route] = timetable.agencies[agency], line
+    services = timetable.services | running_days(table("calendar.txt", CALENDAR), table("calendar_dates.txt", CALENDAR_DATES), days)
+    old = {trip: (*routes[value.route], value.service) for trip, value in timetable.trips.items() if trip in delfi.rides}
+    new = {trip: (*routes[route], service) for trip, route, service in table("trips.txt", ("trip_id", "route_id", "service_id"))}
+    left = {trip: (agency, line, patch.services.get(trip, service)) for trip, (agency, line, service) in old.items()} | new
+    after = delfi.rides | rides(table("stop_times.txt", STOP_TIME), new)
+
+    def leaving(line: str, day: str, ride: Ride) -> tuple[str, str, str, int]:
+        return line, ride.calls[0][0], ride.calls[1][0], midnight(day) + ride.start
+
+    suspects = {
+        leaving(line, day, after[trip]): (agency, day) for trip, (agency, line, service) in new.items() for day in services[service]
+    }
+
+    def often(trips: dict[str, tuple[str, str, str]], of: dict[str, Ride], running: dict[str, frozenset[str]]) -> Any:
+        return collections.Counter(
+            key
+            for trip, (_, line, service) in trips.items()
+            for day in running.get(service, ())
+            if (key := leaving(line, day, of[trip])) in suspects
+        )
+
+    theirs = {trip: ("", vrs.route(trip).line, vrs.timetable.trips[trip].service) for trip in vrs.rides}
+    in_delfi, in_vrs = often(old, delfi.rides, timetable.services), often(theirs, vrs.rides, vrs.timetable.services)
+    found = {}
+    for key, count in often(left, after, services).items():
+        if count > max(in_delfi[key], in_vrs[key]):
+            line, stop, _, start = key
+            found[suspects[key]] = f"line {line} would leave {stop} {count} times at {start % 1440 // 60:02}:{start % 60:02}"
+    before: dict[tuple[str, str], set[str]] = collections.defaultdict(set)
+    remaining: dict[tuple[str, str], set[str]] = collections.defaultdict(set)
+    for trips, running, lines in ((old, timetable.services, before), (left, services, remaining)):
+        for agency, line, service in trips.values():
+            for day in running.get(service, ()):
+                lines[agency, day].add(line)
+    for operator, chosen_days in chosen.items():
+        for day in chosen_days:
+            if gone := before[operator, day] - remaining[operator, day]:
+                found[operator, day] = f"line {', '.join(sorted(gone))} would have no trip"
+    return found
+
+
+def from_vrs(delfi_feed: zipfile.ZipFile, delfi: Timetable, path: Path, days: list[date], first: str) -> Patch:
+    with zipfile.ZipFile(path) as vrs_feed:
+        if sum(member.file_size for member in vrs_feed.infolist()) > VRS_MAX_BYTES:
+            raise Rejected(f"it unpacks to more than {VRS_MAX_BYTES} bytes")
+        vrs = read(vrs_feed, days)
+        chosen, refused = days_to_replace(delfi, vrs, first)
+        around = {each for by_day in chosen.values() for day in by_day for each in next_to(day)}
+        patch = Patch()
+        going: Trips = {}
+        coming: Trips = {}
+        if around:
+            if "calendar_dates.txt" not in delfi_feed.namelist():
+                raise Rejected("DELFI has no calendar_dates.txt to change")
+            ours, theirs = side(delfi_feed, delfi, around), side(vrs_feed, vrs, around)
+            wrong = None
+            while wrong is None or wrong:
+                patch = Patch()
+                going, coming = exchange(ours, theirs, chosen)
+                without(delfi_feed, delfi, going, patch)
+                take(delfi_feed, vrs_feed, delfi, vrs, coming, patch)
+                wrong = faults(ours, theirs, patch, chosen, days)
+                for (operator, day), reason in wrong.items():
+                    refused.append(kept(operator, day, reason))
+                    del chosen[operator][day]
+    replaced: dict[str, dict[str, Any]] = {}
+    for operator, day in going:
+        gone, come = going[operator, day], coming[operator, day]
+        if gone or come:
+            lost = chosen[operator][day]
+            replaced.setdefault(operator, {})[day] = {
+                "reason": SPECIAL if lost is None else f"DELFI lacks line {', '.join(sorted(lost))}",
+                "lines": sorted({ours.route(trip).line for trip in gone} | {theirs.route(trip).line for trip in come}),
+                "removed": len(gone),
+                "added": len(come),
+            }
+    patch.report = {"replaced": replaced, "refused": refused, "deviating": deviating(delfi, vrs, replaced, first)}
     return patch
 
 
@@ -407,9 +508,9 @@ def vanished(delfi: Timetable, first: str) -> dict[str, list[str]]:
 def deviating(delfi: Timetable, vrs: Timetable, replaced: dict[str, dict[str, Any]], first: str) -> dict[str, dict[str, list[int]]]:
     """Per operator the days on which its trips in DELFI and VRS differ much more than they usually do, with both numbers. The usual
     difference counts as known: the VRS leaves out some lines of some operators."""
-    ours = delfi.per_day()
+    ours = delfi.per_day("key")
     theirs: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
-    for days in vrs.per_day().values():
+    for days in vrs.per_day("key").values():
         for day, lines in days.items():
             theirs[day].update(lines)
     shared = set().union(*theirs.values()) if theirs else set()
@@ -433,39 +534,28 @@ def deviating(delfi: Timetable, vrs: Timetable, replaced: dict[str, dict[str, An
     return found
 
 
-def vrs_problem(path: Path, modified: str | None, today: date) -> str | None:
-    if not path.exists():
-        return "not downloaded"
-    published = parsedate_to_datetime(modified).date() if modified else today
-    return f"published {published}, too old" if today - published > VRS_MAX_AGE else None
-
-
 def prepare(folder: Path, today: date, sources: dict[str, Any]) -> Patch:
-    """The changes for the DELFI feed in folder, and the report, also printed: what was replaced and what looks wrong. Without a
-    usable VRS feed DELFI's timetable stays as it is."""
+    """The changes for the DELFI feed in folder, and the report: what was replaced and what looks wrong. Whatever goes wrong here,
+    DELFI's timetable stays as it is and the report names it; a broken DELFI feed is rejected by delfi_feed, which reads it next."""
     days = [today + timedelta(days=offset) for offset in range(-DAYS_BACK, DAYS_AHEAD)]
     # Yesterday's service day still runs in the night.
     first = day_name(today - timedelta(days=1))
-    patch, vrs, problem = Patch(), None, None
+    gaps: dict[str, list[str]] = {}
     try:
         with zipfile.ZipFile(folder / feeds.DELFI_SOURCE) as delfi_feed:
-            delfi = read(delfi_feed, days, set(OPERATORS))
-            try:
-                problem = vrs_problem(folder / feeds.VRS_SOURCE, sources.get(feeds.VRS_SOURCE, {}).get("lastModified"), today)
-                if not problem:
-                    with zipfile.ZipFile(folder / feeds.VRS_SOURCE) as vrs_feed:
-                        vrs = read(vrs_feed, days, {operator.vrs for operator in OPERATORS.values()})
-                        patch = replace(delfi_feed, vrs_feed, delfi, vrs, first)
-            except UNREADABLE as error:
-                patch, vrs, problem = Patch(), None, f"unreadable: {error}"
-            patch.report["vanished"] = vanished(delfi, first)
-            if vrs:
-                patch.report["deviating"] = deviating(delfi, vrs, patch.report["replaced"], first)
-    except UNREADABLE as error:
-        # delfi_feed reads the same file next and rejects the release if it is broken.
-        return Patch(report={"problem": f"timetable check failed: {error}"})
-    if problem:
-        patch.report["problem"] = f"VRS feed {problem}; every operator keeps DELFI's timetable"
+            delfi = read(delfi_feed, days)
+            gaps = vanished(delfi, first)
+            path, modified = folder / feeds.VRS_SOURCE, sources.get(feeds.VRS_SOURCE, {}).get("lastModified")
+            if not path.exists():
+                raise Rejected("the VRS feed was not downloaded")
+            if modified and today - (published := parsedate_to_datetime(modified).date()) > VRS_MAX_AGE:
+                raise Rejected(f"the VRS feed of {published} is too old")
+            patch = from_vrs(delfi_feed, delfi, path, days, first)
+    except Exception as error:
+        if not isinstance(error, Rejected):
+            traceback.print_exc()
+        patch = Patch(report={"problem": f"{type(error).__name__}: {error}; every operator keeps DELFI's timetable"})
+    patch.report["vanished"] = gaps
     return patch
 
 
@@ -475,7 +565,7 @@ def report_lines(report: dict[str, Any]) -> list[str]:
     for operator, days in report.get("replaced", {}).items():
         reasons: dict[str, list[str]] = collections.defaultdict(list)
         for day, value in days.items():
-            reasons[value["reason"]].append(f"{day} ({value['delfiTrips']} -> {value['vrsTrips']} trips)")
+            reasons[value["reason"]].append(f"{day} (-{value['removed']} +{value['added']} trips)")
         lines += [f"From VRS: {operator}, {reason}: {', '.join(each)}" for reason, each in reasons.items()]
     lines += [f"Timetable check: {operator} has no trips on {', '.join(days)}" for operator, days in report.get("vanished", {}).items()]
     for operator, days in report.get("deviating", {}).items():

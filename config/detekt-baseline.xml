@@ -57,7 +57,6 @@
     <ID>NestedBlockDepth:TransitGuidanceHeadTest.kt$TransitGuidanceHeadTest$@Test fun theStopColumnFoldsStopsBeforeTheExitWhereTheyDoNotFit()</ID>
     <ID>NestedBlockDepth:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
     <ID>ReturnCount:CarMap.kt$CarMap$fun preview(route: BicycleRoute?)</ID>
-    <ID>ReturnCount:CarMap.kt$CarMap$private fun follow(animate: Boolean)</ID>
     <ID>ReturnCount:CarPlanner.kt$CarPlanner$suspend fun plan(destination: Endpoint): CarPlan</ID>
     <ID>ReturnCount:CarPlanner.kt$internal fun carTarget(uri: String?): CarTarget?</ID>
     <ID>ReturnCount:CarPlanner.kt$private fun point(text: String, label: String?): CarTarget.Point?</ID>

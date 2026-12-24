@@ -272,7 +272,8 @@ private fun MapRefitEffects(
         }
     }
     // The position moves: the names and pills keep clear of its halo, though a name changes its side at most once a second, and
-    // a stop beside its disc loses its mark. While the camera follows the rider, each fix moves it and its rest fits them already.
+    // a stop beside its disc loses its mark. While the camera follows the rider, each move of theirs that shows moves it, and its rest
+    // fits them already.
     val lastDotFit = remember { longArrayOf(0L) }
     LaunchedEffect(readyStyle.value, map, ownDot, following) {
         val style = readyStyle.value ?: return@LaunchedEffect

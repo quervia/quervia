@@ -7,6 +7,16 @@
 	header Content-Type application/json
 	header Cache-Control no-store
 	respond /tiles/14/0/0 `{"error": "rate_limited"}` 429
+	respond /tiles/14/0/1 204
+	respond /tiles/14/0/2 `{"error": "tiles_unavailable"}` 502
+	respond /tiles/14/0/3 `{"error": "maintenance"}` 503
+	respond /tiles/14/0/4 `{"error": "not_found"}` 404
+	# Not really compressed: the checks compare what arrives with what was sent.
+	handle /tiles/14/0/5 {
+		header Content-Encoding gzip
+		header Content-Type application/x-protobuf
+		respond "compressed for {header.Accept-Encoding}" 200
+	}
 	respond /tiles/* `{"path": "{path}"}` 200
 	respond /search `{"places": [{"name": "Stub-Ort", "locality": "Köln", "category": "place", "type": "square", "lat": 50.94, "lon": 6.96}]}` 200
 	@route {

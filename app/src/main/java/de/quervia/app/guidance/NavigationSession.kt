@@ -230,8 +230,7 @@ internal class NavigationSession(
                     )
                     LocationOutcome.NoFix -> current.copy(notice = "Gerade kein Standort. Die Route bleibt sichtbar.")
                 }
-                val said = if (outcome is LocationOutcome.Fix && routeNotice == null) next.progress?.let(announcer::next) else null
-                said?.let { speaker.announce(it, speak = !mutableMuted.value && !it.quiet) }
+                if (outcome is LocationOutcome.Fix && routeNotice == null) next.progress?.let { speaker.guide(announcer, it) }
                 mutable.value = next.copy(speechProblem = speaker.problem)
                 // Launched only after this fix is stored: the main dispatcher may run a quick answer at once.
                 replanFrom?.let { fix ->
@@ -255,7 +254,7 @@ internal class NavigationSession(
                         ensureActive()
                         onRoute(fresh)
                         ensureActive()
-                        restarted?.let(announcer::next)?.let { speaker.announce(it, speak = !mutableMuted.value) }
+                        restarted?.let { speaker.guide(announcer, it) }
                     }
                 }
                 if (next.arrived) job?.cancel()
@@ -267,6 +266,11 @@ internal class NavigationSession(
     /** Names the chosen place the guidance just started leads to; the route may end a little beside it, at the street. */
     fun leadsTo(goal: Endpoint) {
         mutable.value = mutable.value?.copy(goal = goal)
+    }
+
+    private fun Guidance.guide(announcer: TurnAnnouncer, progress: NavigationProgress) {
+        val heard = !mutableMuted.value
+        announcer.next(progress, heard)?.let { announce(it, speak = heard && !it.quiet) }
     }
 
     /**

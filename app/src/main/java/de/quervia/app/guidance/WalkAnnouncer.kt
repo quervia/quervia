@@ -4,57 +4,56 @@ import de.quervia.app.data.MILLIS_PER_SECOND
 
 /**
  * What to say on foot. As on a bicycle each manoeuvre gets a heads-up and "Jetzt …", but on foot a few seconds are a few metres and
- * manoeuvres often lie closer together than their announcements take to say:
- * - One that follows closely is named with the one before it ("Jetzt links abbiegen, dann in 20 Metern rechts abbiegen"). Right
- *   behind it, it is then only felt.
- * - "Jetzt …" waits for the walker to be past the manoeuvre before, and for the words before to end, but never so long that it
- *   comes too late.
+ * manoeuvres often lie closer together than their announcements take to say. So what has to hold for any steps at any speed is that
+ * each manoeuvre is named before it is reached, in its order, and that no words cut off others without need:
+ * - One that follows closely is named with the one before it ("Jetzt links abbiegen, dann in 20 Metern rechts abbiegen"), and so is
+ *   every further one that would have no time for words of its own ([WalkSentences]). Right behind another it is then only felt.
+ * - "Jetzt …" waits for the walker to be past the manoeuvre before, and for the words before to end. It cuts them off only where a
+ *   manoeuvre would else be reached without having been named.
  * - A heads-up is left out where "Jetzt …" follows soon.
- * - "Ziel erreicht." waits for nothing, as it ends the guidance.
+ * - The arrival ends the guidance, so it waits for nothing. What is still to do before the destination is said with it.
  * - Going straight on is passed over: what comes after it is announced as early as anything else. Stairs are always said.
+ * - Words nobody heard, as the sound was off, do not count as said.
  */
 internal class WalkAnnouncer(private val intro: String, initialSpeed: Double?, private val clock: () -> Long) : TurnAnnouncer {
     private val distances = Pace.WALK.announcing
     private val meter = SpeedMeter(Pace.WALK, initialSpeed, clock)
+    private val sentences = WalkSentences(distances.thenWithin)
     override val speed get() = meter.speed
 
-    /** Manoeuvres whose heads-up was given or is not needed, those said as "Jetzt …", and those named as right behind another. */
+    /** Manoeuvres that were named or need no heads-up, those said as "Jetzt …" or settled with another, and those felt. */
     private val prepared = mutableSetOf<RouteStep>()
     private val said = mutableSetOf<RouteStep>()
     private val rightBehind = mutableSetOf<RouteStep>()
+    private val felt = mutableSetOf<RouteStep>()
     private var started = false
     private var arrived = false
+
+    /** The words being said name the destination, so the arrival need not cut them off. */
+    private var destinationNamed = false
 
     /** The manoeuvre ahead with its distance from the end of the route, and how far it lies behind the one before it. */
     private var current: Pair<RouteStep, Double>? = null
     private var gap = Double.MAX_VALUE
     private var talkingUntil = 0L
 
-    /** A manoeuvre and how far ahead it is. */
-    private data class Ahead(val step: RouteStep, val meters: Double)
+    private val pace = FastestPace(initialSpeed, clock)
+    private val hurry get() = maxOf(speed, pace.fastest)
 
-    override fun next(progress: NavigationProgress): Announcement? {
+    override fun next(progress: NavigationProgress, heard: Boolean): Announcement? {
         meter.measure(progress.remainingMeters)
-        if (progress.arrived) return if (arrived) null else Announcement("Ziel erreicht.", Haptic.ARRIVE).also { arrived = true }
-        val ahead = manoeuvres(progress)
-        return ahead.firstOrNull()?.let { say(it, ahead.getOrNull(1), progress.remainingMeters) }
-    }
-
-    private fun say(next: Ahead, then: Ahead?, remaining: Double): Announcement? {
-        follow(next, remaining)
+        pace.measure(progress.remainingMeters)
+        val ahead = progress.ahead.filter { (step, _) -> !step.goesOn }.map { (step, meters) -> Ahead(step, meters) }
+        follow(ahead.first(), progress.remainingMeters)
         val announcement = when {
-            !started -> opening(next, then)
-            next.step.turn == Turn.ARRIVE -> null
-            else -> now(next, then) ?: headsUp(next)
+            progress.arrived -> arrival(ahead)
+            !started -> opening(ahead, heard)
+            else -> now(ahead, "", heard) ?: headsUp(ahead.first(), heard)
         }
         started = true
-        if (announcement?.quiet == false) talkingUntil = clock() + (speechSeconds(announcement.text) * MILLIS_PER_SECOND).toLong()
+        if (heard && announcement?.quiet == false) talkingUntil = clock() + (speechSeconds(announcement.text) * MILLIS_PER_SECOND).toLong()
         return announcement
     }
-
-    /** All that is still to do, the destination last. */
-    private fun manoeuvres(progress: NavigationProgress): List<Ahead> =
-        progress.ahead.filter { (step, _) -> !step.goesOn }.map { (step, meters) -> Ahead(step, meters) }
 
     private fun follow(next: Ahead, remaining: Double) {
         if (current?.first == next.step) return
@@ -63,63 +62,104 @@ internal class WalkAnnouncer(private val intro: String, initialSpeed: Double?, p
         current = next.step to fromEnd
     }
 
-    private fun opening(next: Ahead, then: Ahead?): Announcement {
-        if (next.step.turn == Turn.ARRIVE) return Announcement("$intro Dem Weg zum Ziel folgen.", null)
-        return now(next, then)?.let { it.copy(text = "$intro ${it.text}") }
-            ?: Announcement("$intro In ${spokenDistance(next.meters)} ${spoken(next.step)}.", null).also {
-                // The same words again a few steps later would say nothing new.
-                if (next.meters <= 2 * early) prepared += next.step
-            }
-    }
-
-    private fun now(next: Ahead, then: Ahead?): Announcement? {
-        val step = next.step
+    /** With "Ziel erreicht." the guidance ends, so what is not said yet or would be cut off is said with it. */
+    private fun arrival(ahead: List<Ahead>): Announcement? {
+        if (arrived) return null
+        arrived = true
+        val left = ahead.dropLast(1)
+        val talking = clock() < talkingUntil
+        val settled = left.all { it.step in said || it.step in rightBehind }
         return when {
-            step in said || next.meters > nowFrom(step) -> null
-            step in rightBehind -> Announcement("Jetzt ${spoken(step)}.", haptic(step.turn), quiet = true).also { said += step }
-            clock() < talkingUntil && next.meters > LATEST_NOW -> null
-            else -> {
-                said += step
-                prepared += step
-                Announcement("Jetzt ${spoken(step)}${then?.let { following(next, it) }.orEmpty()}.", haptic(step.turn))
-            }
+            talking && destinationNamed -> Announcement(ARRIVED, Haptic.ARRIVE, quiet = true)
+            left.isEmpty() || (settled && !talking) -> Announcement(ARRIVED, Haptic.ARRIVE)
+            else -> Announcement(lastSentence(left, distances.now.endInclusive), Haptic.ARRIVE)
         }
     }
 
-    /**
-     * What follows closely behind [next], as the end of its words. The destination is not named there: it is reached a few steps
-     * before its point, and "Ziel erreicht." would cut the words off.
-     */
-    private fun following(next: Ahead, then: Ahead): String {
-        val after = then.meters - next.meters
-        if (after > distances.thenWithin || then.step.turn == Turn.ARRIVE) return ""
-        prepared += then.step
-        if (after <= RIGHT_BEHIND) rightBehind += then.step
-        return ", dann ${if (after > SAME_CORNER) "in ${spokenDistance(after)} " else ""}${spoken(then.step)}"
+    private fun opening(ahead: List<Ahead>, heard: Boolean): Announcement {
+        val next = ahead.first()
+        if (next.step.turn == Turn.ARRIVE) return Announcement("$intro Dem Weg zum Ziel folgen.", null)
+        return now(ahead, "$intro ", heard) ?: run {
+            val named = sentences.opening(ahead, intro, hurry)
+            // The same words again a few steps later would say nothing new.
+            if (heard) prepared += named.drop(1).map { it.step } + listOfNotNull(next.step.takeIf { next.meters <= 2 * early })
+            Announcement("$intro ${headsUpSentence(named)}", null)
+        }
     }
 
-    private fun headsUp(next: Ahead): Announcement? {
+    private fun now(ahead: List<Ahead>, lead: String, heard: Boolean): Announcement? {
+        val next = ahead.first()
         val step = next.step
-        val due = step !in prepared && next.meters <= early && next.meters >= nowFrom(step) + BEFORE_NOW
+        if (step.turn == Turn.ARRIVE || step in said || next.meters > nowFrom(step)) return null
+        val chain = sentences.chain(ahead, lead, hurry)
+        // Not so where others behind this one would be reached unnamed if it were not said again.
+        val named = step in prepared && chain.wordless.all { it in prepared }
+        return when {
+            waits(next, named) -> null
+            named && (step in rightBehind || clock() < talkingUntil) -> felt(step, quiet = true).also { said += step }
+            !heard && step in felt -> null
+            else -> say(chain, lead, heard)
+        }
+    }
+
+    /** Whether the words before may go on; what is right behind another needs no words and so need not wait. */
+    private fun waits(next: Ahead, named: Boolean): Boolean {
+        val latest = if (named) LATEST_NOW else maxOf(LATEST_NOW, hurry * LATEST_SECONDS)
+        return clock() < talkingUntil && next.meters > latest && !(named && next.step in rightBehind)
+    }
+
+    private fun say(chain: Chain, lead: String, heard: Boolean): Announcement {
+        val step = chain.steps.first().step
+        val reached = Pace.WALK.reached.destination + STRAIGHTER + hurry * speechSeconds(lead + nowSentence(chain.steps, chain.short))
+        val destination = chain.destination?.let { it <= reached } == true
+        if (heard) {
+            said += step
+            prepared += chain.steps.map { it.step }
+            rightBehind += chain.rightBehind
+            destinationNamed = destination
+        }
+        return felt(step, quiet = false).copy(text = lead + nowSentence(chain.steps, chain.short, destination))
+    }
+
+    /** The announcement of [step] alone; it is felt only once, also when it has to be said again. */
+    private fun felt(step: RouteStep, quiet: Boolean) =
+        Announcement("Jetzt ${spoken(step)}.", haptic(step.turn).takeIf { felt.add(step) }, quiet)
+
+    private fun headsUp(next: Ahead, heard: Boolean): Announcement? {
+        val step = next.step
+        val due = heard &&
+            step.turn != Turn.ARRIVE &&
+            step !in prepared &&
+            next.meters <= early &&
+            next.meters >= nowFrom(step) + BEFORE_NOW
         if (!due || clock() < talkingUntil) return null
         prepared += step
-        return Announcement("In ${spokenDistance(next.meters)} ${spoken(step)}.", null)
+        return Announcement(headsUpSentence(listOf(next)), null)
     }
 
     private val early get() = distances.earlyAt(speed)
 
-    /** How far before [step] its "Jetzt …" is due: past the manoeuvre before it, where "Jetzt rechts" would send the walker wrong. */
-    private fun nowFrom(step: RouteStep) = minOf(if (step in rightBehind) LATEST_NOW else distances.nowAt(speed), gap * SHARE_OF_GAP)
+    /**
+     * How far before [step] its "Jetzt …" is due: past the manoeuvre before it, where "Jetzt rechts" would send the walker wrong,
+     * and not so late that the next position is already behind it.
+     */
+    private fun nowFrom(step: RouteStep) = if (step in rightBehind) {
+        minOf(LATEST_NOW, maxOf(gap * SHARE_OF_GAP, hurry))
+    } else {
+        minOf(distances.nowAt(speed), maxOf(gap * SHARE_OF_GAP, hurry * LATEST_SECONDS))
+    }
 
     private companion object {
-        /** Closer than this, "Jetzt …" no longer waits for the words before it. */
+        const val ARRIVED = "Ziel erreicht."
+
+        /** Closer than this a manoeuvre named before is only felt when the words before it are still being said. */
         const val LATEST_NOW = 5.0
 
-        /** A manoeuvre this close behind another needs no words of its own: they would follow the other's without a pause. */
-        const val RIGHT_BEHIND = 10.0
+        /** A manoeuvre not named yet is named at least this long before it: until the next position, and "Jetzt rechts abbiegen". */
+        const val LATEST_SECONDS = 2.5
 
-        /** Up to here two manoeuvres look like one corner; farther apart the distance keeps the walker from turning too early. */
-        const val SAME_CORNER = 15.0
+        /** About so much shorter than the way left is the straight line to the destination, which may end the walk as well. */
+        const val STRAIGHTER = 5.0
 
         /** "Jetzt …" comes on this last share of the way from the manoeuvre before. */
         const val SHARE_OF_GAP = .6
@@ -129,8 +169,25 @@ internal class WalkAnnouncer(private val intro: String, initialSpeed: Double?, p
     }
 }
 
-/** About how long a German voice takes to say [text]. */
-internal fun speechSeconds(text: String) = SPEECH_START_SECONDS + text.length / LETTERS_PER_SECOND
+/**
+ * How fast the walker may be at most now, in metres per second: as between the last two positions, not evened out, so a runner is
+ * known with the second one. Before that a brisk walk.
+ */
+private class FastestPace(initial: Double?, private val clock: () -> Long) {
+    private var last: Pair<Long, Double>? = null
+    var fastest = initial ?: BRISK
+        private set
 
-private const val SPEECH_START_SECONDS = .5
-private const val LETTERS_PER_SECOND = 14.0
+    fun measure(remaining: Double) {
+        val time = clock()
+        val (then, before) = last ?: (time to remaining).also { last = it }
+        val seconds = (time - then) / MILLIS_PER_SECOND.toDouble()
+        if (seconds < 1) return
+        fastest = ((before - remaining) / seconds).coerceAtMost(Pace.WALK.speeds.max)
+        last = time to remaining
+    }
+
+    private companion object {
+        const val BRISK = 2.0
+    }
+}

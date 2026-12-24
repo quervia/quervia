@@ -60,8 +60,9 @@ class WalkAnnouncerTest {
         assertTrue("$where: ${now.size} of ${todo.size}", now.size >= todo.count { (_, at) -> at < told.last().along })
         now.forEachIndexed { index, said ->
             val (step, at) = todo[index]
-            val words = "Jetzt ${spoken(step)}"
-            assertTrue("$where: „${said.text}“ instead of „$words“", said.text.startsWith(words))
+            val words = "Jetzt ${step.toDo()}"
+            // Of three and more in one sentence only the last is said in full.
+            assertTrue("$where: „${said.text}“ instead of „${spoken(step)}“", step.toDo() in said.text.substringBefore(", dann "))
             val before = todo.getOrNull(index - 1)?.second ?: 0.0
             assertTrue(
                 "$where: „${said.text}“ ${at - said.along} m ahead",
@@ -69,10 +70,11 @@ class WalkAnnouncerTest {
             )
             if (said.spoken) {
                 // What to do has to be heard by then; the street's name may follow.
-                val heard = said.along + speechSeconds("Jetzt ${spoken(step.copy(street = null))}") * speed
+                val heard = said.along + speechSeconds(words) * speed
                 assertTrue("$where: „${said.text}“ is heard ${heard - at} m past it", heard <= at + 1)
             } else {
-                assertTrue("$where: „${said.text}“ was not said before", now[index - 1].text.endsWith(", dann ${spoken(step)}."))
+                val named = now.take(index).last { it.spoken }
+                assertTrue("$where: „${said.text}“ was not said before", step.toDo() in named.text.substringAfter(", dann "))
             }
         }
     }
@@ -82,7 +84,7 @@ class WalkAnnouncerTest {
         for ((stairs, at) in manoeuvres(walk.route).filter { (step, _) -> step.way == Way.STAIRS }) {
             assertTrue(
                 "$where: stairs at ${at.toInt()} m",
-                aloud.any { it.along in at - 60..at && spoken(stairs) in it.text && "Treppe" in it.text.replace("treppe", "Treppe") }
+                aloud.any { it.along in at - 60..at && stairs.toDo() in it.text }
             )
         }
     }
@@ -97,9 +99,15 @@ class WalkAnnouncerTest {
                 // Every five minutes the walker looks at a shop window for one.
                 val told = walk(walk.route, { if (it % 300 >= 240) 0.0 else steps[it] }, { aside[it] })
                 assertNothingCutOff(where, told)
-                val now = told.filter { it.text.startsWith("Jetzt ") }
-                assertTrue("$where: ${now.map { it.text }}", now.size <= manoeuvres(walk.route).size)
-                assertEquals(where, "Ziel erreicht.", told.last().text)
+                val now = told.filter { it.spoken && "Jetzt " in it.text }.map { it.text }
+                val todo = manoeuvres(walk.route)
+                assertTrue("$where: $now", now.size <= todo.size)
+                // Each one is named by the time the walker is there, however the position wanders.
+                for ((step, at) in todo) {
+                    val named = told.any { it.spoken && it.along in at - 70..at + WANDERS && step.toDo() in it.text }
+                    assertTrue("$where: ${spoken(step)} at $at m is missing in ${told.map { it.along.toInt() to it.text }}", named)
+                }
+                assertTrue("$where: ${told.last().text}", told.last().text.endsWith("Ziel erreicht."))
             }
         }
     }
@@ -127,7 +135,18 @@ class WalkAnnouncerTest {
         assertEquals(1.7, announcer.speed, 0.0)
     }
 
+    /** The least that is said of a step. */
+    private fun RouteStep.toDo() = when (turn) {
+        Turn.LEFT -> "links"
+        Turn.RIGHT -> "rechts"
+        Turn.CONTINUE -> "reppe"
+        else -> instruction().lowercase().substringBefore(" auf ")
+    }
+
     private companion object {
+        /** A position this far beside the way may be this far ahead on it at a corner. */
+        const val WANDERS = 8.0
+
         /** The test measures the route on a flat map, the guidance on the sphere. */
         const val ROUNDING = .1
     }

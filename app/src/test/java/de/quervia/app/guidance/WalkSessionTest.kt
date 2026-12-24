@@ -17,53 +17,87 @@ import org.junit.Test
 class WalkSessionTest {
     private val start = MapPoint(50.9300, 6.9300)
 
-    @Test fun aTurnJustSaidWithTheOneBeforeIsOnlyFeltOnFoot() {
+    // Right after 100 metres, eight metres on left again.
+    private val first = MapPoint(50.9300 + 100 / 111_195.0, 6.9300)
+    private val second = MapPoint(first.latitude, 6.9300 + 8 / 70_080.0)
+    private val way = MapPoint(first.latitude + 200 / 111_195.0, second.longitude).let { end ->
+        BicycleRoute(
+            listOf(start, first, second, end),
+            308.0,
+            257.0,
+            listOf(
+                RouteStep(Turn.DEPART, null, start, 100.0),
+                RouteStep(Turn.RIGHT, null, first, 8.0),
+                RouteStep(Turn.LEFT, null, second, 200.0)
+            )
+        )
+    }
+
+    /** What is told, and whether aloud, with a fix every [every] milliseconds at [alongs]; [before] each fix. */
+    private fun told(
+        alongs: List<Double>,
+        every: Long,
+        before: NavigationSession.(Double) -> Unit = {}
+    ): List<Pair<Announcement, Boolean>> {
         val dispatcher = StandardTestDispatcher()
+        val told = mutableListOf<Pair<Announcement, Boolean>>()
         runTest(dispatcher) {
             val fixes = MutableSharedFlow<LocationOutcome>()
             var now = 0L
-            val told = mutableListOf<Pair<Announcement, Boolean>>()
             val recorder = object : Guidance {
                 override fun announce(announcement: Announcement, speak: Boolean) {
                     told += announcement to speak
                 }
             }
-            // Right after 100 metres, eight metres on left again.
-            val first = MapPoint(50.9300 + 100 / 111_195.0, 6.9300)
-            val second = MapPoint(first.latitude, 6.9300 + 8 / 70_080.0)
-            val end = MapPoint(first.latitude + 200 / 111_195.0, second.longitude)
-            val way = BicycleRoute(
-                listOf(start, first, second, end),
-                308.0,
-                257.0,
-                listOf(
-                    RouteStep(Turn.DEPART, null, start, 100.0),
-                    RouteStep(Turn.RIGHT, null, first, 8.0),
-                    RouteStep(Turn.LEFT, null, second, 200.0)
-                )
-            )
             val session = NavigationSession(TestScope(dispatcher), guidance = { recorder }, clock = { now })
-            session.start(way, "Venloer Straße", preciseSource(fixes), Pace.WALK)
-            advanceUntilIdle()
-            for (along in listOf(0.0, 90.0, 97.0, 104.0)) {
-                val point = if (along <= 100) {
-                    MapPoint(50.9300 + along / 111_195.0, 6.9300)
-                } else {
-                    MapPoint(first.latitude, 6.9300 + (along - 100) / 70_080.0)
-                }
-                fixes.emit(LocationOutcome.Fix(point, 5f, false))
+            try {
+                session.start(way, "Venloer Straße", preciseSource(fixes), Pace.WALK)
                 advanceUntilIdle()
-                now += 10_000
+                for (along in alongs) {
+                    session.before(along)
+                    fixes.emit(LocationOutcome.Fix(WalkLine(way).at(along), 5f, false))
+                    advanceUntilIdle()
+                    now += every
+                }
+            } finally {
+                session.stop()
             }
-            assertEquals(
-                listOf(
-                    Announcement("Navigation gestartet. In 100 Metern rechts abbiegen.", null) to true,
-                    Announcement("Jetzt rechts abbiegen, dann links abbiegen.", Haptic.RIGHT) to true,
-                    Announcement("Jetzt links abbiegen.", Haptic.LEFT, quiet = true) to false
-                ),
-                told
-            )
-            session.stop()
         }
+        return told
     }
+
+    @Test fun aTurnJustSaidWithTheOneBeforeIsOnlyFeltOnFoot() = assertEquals(
+        listOf(
+            Announcement("Navigation gestartet. In 100 Metern rechts abbiegen.", null) to true,
+            Announcement("Jetzt rechts abbiegen, dann links abbiegen.", Haptic.RIGHT) to true,
+            Announcement("Jetzt links abbiegen.", Haptic.LEFT, quiet = true) to false
+        ),
+        told(listOf(0.0, 90.0, 97.0, 104.0), every = 10_000)
+    )
+
+    @Test fun aTurnNamedWhileTheSoundWasOffIsSaidOnceItIsOnAgain() {
+        val told = told(WAITING + listOf(88.0, 89.0, 98.0, 101.0, 104.0, 105.0), every = 1_000) { along ->
+            if (along == 88.0 || along == 101.0) toggleMute()
+        }
+        assertEquals(listOf("Navigation gestartet. In 100 Metern rechts abbiegen.", "Jetzt links abbiegen."), told.aloud())
+        assertEquals("each turn is felt once", listOf(Haptic.RIGHT, Haptic.LEFT), told.mapNotNull { (said, _) -> said.haptic })
+    }
+
+    @Test fun aTurnStillAheadIsSaidWhenTheSoundComesBack() {
+        val told = told(WAITING + listOf(88.0, 89.0, 91.0, 92.0, 104.0), every = 1_000) { along ->
+            if (along == 88.0 || along == 91.0) toggleMute()
+        }
+        assertEquals(
+            listOf("Navigation gestartet. In 100 Metern rechts abbiegen.", "Jetzt rechts abbiegen, dann links abbiegen."),
+            told.aloud()
+        )
+        assertEquals("each turn is felt once", listOf(Haptic.RIGHT, Haptic.LEFT), told.mapNotNull { (said, _) -> said.haptic })
+    }
+
+    private companion object {
+        /** The walker sets off when the first words are over. */
+        val WAITING = List(6) { 0.0 }
+    }
+
+    private fun List<Pair<Announcement, Boolean>>.aloud() = filter { (_, speak) -> speak }.map { (said, _) -> said.text }
 }

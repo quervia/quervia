@@ -83,6 +83,23 @@ class WalkStepsTest {
         assertEquals("a rider prepares for the next one", berlin.steps[2], progress(Navigator(berlin, Pace.BICYCLE), 30.0).next)
     }
 
+    @Test fun stairsAtTheStartAreTheFirstThingInTheHeadUntilTheWalkerIsOnThem() {
+        val up = MapPoint(at.latitude + 20 / 111_195.0, at.longitude)
+        val route = BicycleRoute(
+            listOf(at, up, MapPoint(up.latitude, at.longitude + .001)),
+            93.0,
+            78.0,
+            listOf(RouteStep(Turn.DEPART, null, at, 20.0, way = Way.STAIRS), RouteStep(Turn.RIGHT, "Hauptstraße", up, 73.0))
+        )
+        val navigator = Navigator(route, Pace.WALK)
+        fun head(along: Double): GuidanceTop {
+            val progress = navigator.update(LocationOutcome.Fix(WalkLine(route).at(along), 5f, false))
+            return guidanceView(Navigation(route, progress = progress, pace = Pace.WALK), false, false, Instant.EPOCH).head
+        }
+        assertEquals(GuidanceTop.Step("Start", Turn.DEPART, "Los auf die Treppe", null), head(3.0))
+        assertEquals(GuidanceTop.Step("10 m", Turn.RIGHT, "Rechts abbiegen auf Hauptstraße", null), head(11.0))
+    }
+
     @Test fun theDestinationIsReachedCloserToItThanByBicycle() {
         val straight = BicycleRoute(listOf(at, MapPoint(at.latitude + 100 / 111_195.0, at.longitude)), 100.0, 83.0)
         fun arrived(along: Double, pace: Pace) =

@@ -53,7 +53,7 @@ internal enum class Pace(val speeds: Speeds, val announcing: Announcing, val rea
         Speeds(default = 1.2, min = .7, max = 4.0),
         Announcing(early = 30.0..60.0, now = 10.0..15.0, nowSeconds = 10.0, thenWithin = 40.0),
         // Five metres are four seconds on foot: the head would show the next turn while the walker still looks for this one.
-        Reached(manoeuvre = 0.0, destination = 15.0, rightAfter = 50.0)
+        Reached(manoeuvre = 0.0, destination = 15.0, rightAfter = 50.0, destinationWayLeft = 30.0, farthestStep = 40.0)
     )
 }
 
@@ -82,15 +82,25 @@ internal class Announcing(
 
 /**
  * How far before its point a [manoeuvre] is passed, and how far before the end the [destination] is reached. A manoeuvre less
- * than [rightAfter] behind another one is listed as „direkt danach“.
+ * than [rightAfter] behind another one is listed as „direkt danach“. Beside the destination it is only reached with less than
+ * [destinationWayLeft] of the way left: on foot it may lie behind the wall of a building the way leads around. A place more than
+ * [farthestStep] ahead has to fit a position clearly better than one close by; null where any may be right.
  */
-internal class Reached(val manoeuvre: Double = 5.0, val destination: Double = 25.0, val rightAfter: Double = 100.0)
+internal class Reached(
+    val manoeuvre: Double = 5.0,
+    val destination: Double = 25.0,
+    val rightAfter: Double = 100.0,
+    val destinationWayLeft: Double = Double.MAX_VALUE,
+    val farthestStep: Double? = null
+)
 
 /** Decides what to say along a street route, at most one thing per position. */
 internal interface TurnAnnouncer {
     /** The speed measured so far, in metres per second. */
     val speed: Double
-    fun next(progress: NavigationProgress): Announcement?
+
+    /** [heard]: the sound is on, so what is said now can count as said. */
+    fun next(progress: NavigationProgress, heard: Boolean = true): Announcement?
 }
 
 /** The announcer for a street route travelled at [pace]; the other parameters as in [Announcer]. */
@@ -152,7 +162,7 @@ internal class Announcer(
     private val early get() = ahead.earlyAt(speed)
     private val now get() = ahead.nowAt(speed)
 
-    override fun next(progress: NavigationProgress): Announcement? {
+    override fun next(progress: NavigationProgress, heard: Boolean): Announcement? {
         meter.measure(progress.remainingMeters)
         return when {
             progress.arrived -> if (arrived) null else Announcement("Ziel erreicht.", Haptic.ARRIVE).also { arrived = true }

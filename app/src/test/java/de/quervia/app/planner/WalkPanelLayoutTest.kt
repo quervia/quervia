@@ -118,8 +118,8 @@ class WalkPanelLayoutTest {
             look.value = shown
             compose.waitForIdle()
             val walker = hasContentDescription("Zu Fuß") and hasAnyAncestor(hasTestTag("routePanel"))
-            compose.onNode(walker, useUnmergedTree = true).assertExists()
             inView("routeDuration").assertTextEquals("19 Min.").assertContentDescriptionEquals("19 Minuten")
+            compose.onNode(walker, useUnmergedTree = true).assertIsDisplayed()
             inView("routeDistance").assertTextEquals("1,3 km")
             inView("routeArrival").assertTextContains("an 14:19", substring = true)
             inView("routeTimeLevel").assertTextEquals("Zeit ohne Steigungen")

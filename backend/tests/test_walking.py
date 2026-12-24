@@ -227,29 +227,31 @@ class NoWalkTest(WalkingTestCase):
                 motis.motis_walk([whole | {"legs": [leg | {"steps": leg["steps"][:lost] + leg["steps"][lost + 1 :]}]}])
 
     def test_an_answer_that_trickles_in_ends_at_the_time_limit_too(self):
-        """Each piece comes well within the limit, all of them together do not."""
+        """Each piece comes well within the limit, all of them together do not. MOTIS sends no length and closes after the answer."""
         with socket.create_server(("127.0.0.1", 0)) as listener:
 
             def trickle():
                 connection, _ = listener.accept()
                 with connection:
                     connection.recv(65536)
-                    connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 5000\r\n\r\n")
+                    connection.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n")
                     # Until the gateway hangs up, which is what frees its thread.
                     with contextlib.suppress(OSError):
-                        for _ in range(100):
+                        for pause in (0.25, 0.25, 5):
                             connection.sendall(b" " * 50)
-                            time.sleep(0.05)
+                            connection.settimeout(pause)
+                            with contextlib.suppress(TimeoutError):
+                                connection.recv(1)
 
             upstream = threading.Thread(target=trickle)
             upstream.start()
             router = motis.MotisRouter(f"http://127.0.0.1:{listener.getsockname()[1]}")
             began = time.monotonic()
-            with patch.object(motis, "WALK_BUDGET_SECONDS", 0.3), self.assertRaises(motis.TimedOut):
+            with patch.object(motis, "WALK_BUDGET_SECONDS", 0.6), self.assertRaises(motis.TimedOut):
                 router.walk(point("50.9413,6.9583"), point("50.9364,6.9469"))
             upstream.join()
             took = time.monotonic() - began
-        self.assertLess(took, 0.9)
+        self.assertLess(took, 0.95)
 
     def test_both_questions_together_stay_within_one_time_limit(self):
         def slow(path, params):

@@ -13,6 +13,7 @@ import json
 import math
 import queue
 import re
+import socket
 import time
 import unicodedata
 import urllib.parse
@@ -84,7 +85,7 @@ class HttpPool:
                 conn.close()
 
     @staticmethod
-    def _read(conn: http.client.HTTPConnection, response: http.client.HTTPResponse, deadline: float) -> bytes:
+    def _read(sock: socket.socket, response: http.client.HTTPResponse, deadline: float) -> bytes:
         """The whole body by the deadline. The socket's own timeout starts anew with every piece, so one that trickles in never ends."""
         pieces = []
         while piece := response.read1(65536):
@@ -92,8 +93,8 @@ class HttpPool:
             left = deadline - time.monotonic()
             if left <= 0:
                 raise TimeoutError("timeout")
-            if conn.sock is not None:
-                conn.sock.settimeout(left)
+            if not response.isclosed():
+                sock.settimeout(left)
         if response.length:
             raise http.client.IncompleteRead(b"".join(pieces), response.length)
         response.close()
@@ -130,8 +131,9 @@ class HttpPool:
                     conn.sock.settimeout(timeout)
             try:
                 conn.request(method, target, body=body, headers=request_headers)
+                sock = conn.sock  # The connection lets go of it when MOTIS closes after the answer, but the body still comes from it.
                 response = conn.getresponse()
-                data = self._read(conn, response, deadline)
+                data = self._read(sock, response, deadline)
                 status = response.status
                 response_headers = {key.lower(): value for key, value in response.getheaders()}
                 keep = not response.will_close and conn.sock is not None

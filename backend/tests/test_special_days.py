@@ -319,6 +319,24 @@ class SpecialDaysTest(unittest.TestCase):
                 self.assertRegex(self.built(raw=gtfs({**whole, name: text}))["problem"], reason)
                 self.assert_plain_delfi()
 
+    def test_a_vrs_feed_with_trips_of_a_service_its_calendar_lost_is_not_used(self):
+        """What is left of the service: nothing, or only the days it does not run on."""
+        whole = feed(**VRS)
+        for service in ("daily", "normal"):
+            with self.subTest(service):
+                calendar = re.sub(rf"\n{service},[^\n]*", "", whole["calendar.txt"])
+                self.assertNotEqual(whole["calendar.txt"], calendar)
+                report = self.built(raw=gtfs({**whole, "calendar.txt": calendar}))
+                self.assertRegex(report["problem"], "1 services with trips are missing in the calendar")
+                self.assert_plain_delfi()
+
+    def test_a_vrs_feed_with_an_impossible_span_in_its_calendar_is_not_used(self):
+        for first, last in (("20261301", "20270331"), ("20261201", "2027-03-31"), ("20270331", "20261201")):
+            with self.subTest(first=first, last=last):
+                report = self.built(vrs={"services": {**VRS["services"], "daily": (first, last)}})
+                self.assertRegex(report["problem"], f"calendar.txt has service daily run from '{first}' to '{last}'")
+                self.assert_plain_delfi()
+
     def test_a_day_with_a_service_that_has_no_trip_in_the_vrs_feed_stays_delfis(self):
         """The night line is gone from every table but the calendar. The other days are not in doubt."""
         report = self.built(vrs={"dates": [*VRS["dates"], ("night", "20261231", 1)]})

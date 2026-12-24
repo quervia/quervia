@@ -143,6 +143,13 @@ def day_name(day: date) -> str:
     return day.strftime("%Y%m%d")
 
 
+def is_day(value: str) -> bool:
+    try:
+        return day_name(feeds.gtfs_day(value)) == value
+    except ValueError:
+        return False
+
+
 def next_to(day: str) -> list[str]:
     """The day with the one before and after: a trip at 24:30 may be one at 00:30 of the next service day in the other feed."""
     return [day_name(feeds.gtfs_day(day) + timedelta(days=offset)) for offset in (-1, 0, 1)]
@@ -481,7 +488,18 @@ def faults(delfi: Side, vrs: Side, patch: Patch, chosen: Chosen, days: list[date
 
 
 def check_whole(feed: zipfile.ZipFile, routes: Container[str]) -> None:
-    """Rejects a feed that lost rows: each trip with stop times and each route with trips must be listed."""
+    """Rejects a feed that lost rows: each trip with stop times, and each route and service with trips must be listed. A service that
+    calendar_dates.txt only takes days from has lost its row in calendar.txt."""
+    names = feed.namelist()
+    services = set()
+    for service, first, last in columns(feed, "calendar.txt", *CALENDAR[:3]) if "calendar.txt" in names else ():
+        if not (is_day(first) and is_day(last) and first <= last):
+            raise Rejected(f"calendar.txt has service {service} run from {first!r} to {last!r}")
+        services.add(service)
+    if "calendar_dates.txt" in names:
+        services |= {service for service, _, kind in columns(feed, "calendar_dates.txt", *CALENDAR_DATES) if kind == "1"}
+    if undefined := {service for (service,) in columns(feed, "trips.txt", "service_id")} - services:
+        raise Rejected(f"{len(undefined)} services with trips are missing in the calendar")
     trips = dict(columns(feed, "trips.txt", "trip_id", "route_id"))
     if homeless := sum(route not in routes for route in trips.values()):
         raise Rejected(f"{homeless} trips run on routes missing in routes.txt")

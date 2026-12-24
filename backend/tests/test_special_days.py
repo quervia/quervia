@@ -297,6 +297,17 @@ class SpecialDaysTest(unittest.TestCase):
         new = next(trip for _, start, trip in self.running("20261231", "1") if start == "05:01")
         self.assertEqual([f"{ONE}_0"], [row["route_id"] for row in self.table("trips.txt") if row["trip_id"] == new])
 
+    def test_trips_from_the_vrs_keep_their_line_name_where_delfi_gives_the_same_route_another(self):
+        routes = [*DELFI["routes"], ("de:vrs:1:N3_3", "swb", "E", "3")]
+        self.built(
+            {"routes": routes, "trips": [*DELFI["trips"], ("de:vrs:1:N3_3", "daily", (HBF, MARKT), [900])]},
+            {
+                "routes": [*VRS["routes"], ("de:vrs:1:E", "swb", "E", "3")],
+                "trips": [*VRS["trips"], ("de:vrs:1:E", "daily", (HBF, MARKT), [900])],
+            },
+        )
+        self.assertEqual([("E", "15:00"), ("N3", "25:10")], self.times("20261231", "E", "N3"))
+
     def test_a_line_the_vrs_has_no_trip_of_that_day_keeps_the_operators_day_with_delfi(self):
         report = self.built(
             vrs={

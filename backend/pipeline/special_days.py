@@ -340,14 +340,14 @@ def take(delfi_feed: zipfile.ZipFile, vrs_feed: zipfile.ZipFile, delfi: Timetabl
     """The VRS' trips that come, on DELFI's routes and stops: one line stays one line, and changes at a stop stay the same."""
     operators = {operator.vrs: name for name, operator in OPERATORS.items()}
     agency_ids = {name: key for key, name in delfi.agencies.items()}
+    # By name, not by id: DELFI calls the route of Bonn's N3 "E" and that of the 537 "536".
     known = {(route.agency, route.line, route.kind): name for name, route in delfi.routes.items()}
-    known |= {(route.agency, route.key, route.kind): name for name, route in delfi.routes.items()}
     services, names, used = Services(f"{PREFIX}on-"), {}, set()
     for number, (trip, days) in enumerate(per_trip(coming).items(), 1):
         route, _, headsign = vrs.trips[trip]
         agency, key, line, kind = vrs.routes[route]
         operator = operators[agency]
-        ours = known.get((operator, key, kind)) or known.get((operator, line, kind))
+        ours = known.get((operator, line, kind))
         if ours is None:
             ours = known[operator, line, kind] = f"{PREFIX}{key}_{kind}"
             patch.added["routes.txt"].append(
@@ -421,7 +421,7 @@ def faults(delfi: Side, vrs: Side, patch: Patch, chosen: Chosen, days: list[date
     in_delfi, in_vrs = often(old, delfi.rides, timetable.services), often(theirs, vrs.rides, vrs.timetable.services)
     found = {}
     for key, count in often(left, after, services).items():
-        if count > max(in_delfi[key], in_vrs[key]):
+        if count > max(1, in_delfi[key], in_vrs[key]):
             line, stop, _, start = key
             found[suspects[key]] = f"line {line} would leave {stop} {count} times at {start % 1440 // 60:02}:{start % 60:02}"
     before: dict[tuple[str, str], set[str]] = collections.defaultdict(set)

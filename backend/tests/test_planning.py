@@ -78,7 +78,7 @@ class GatewayTestCase(unittest.TestCase):
                     return
                 if self.kind == "transit":
                     path, _, query = self.path.partition("?")
-                    params = dict(urllib.parse.parse_qsl(query))
+                    params = dict(urllib.parse.parse_qsl(query, keep_blank_values=True))
                     test.motis_requests.append((path, params))
                     status, answer = test.motis_answer(path, params)
                     body = json.dumps(answer).encode()

@@ -2,8 +2,8 @@
 
 MotisRouter turns a Query into MOTIS' plan parameters, asks the timetable as planned, as it runs or annotated, falls back to the
 point where MOTIS no longer knows a stop the client named, reads MOTIS' error for a time outside the loaded timetable, and turns
-its itineraries into connections in the shape the app reads. It also places a chosen station on its nearest train stop and reads
-how one trip runs. Whatever MOTIS answers that cannot be read becomes transit.Unavailable.
+its itineraries into connections in the shape the app reads. It also places a chosen station on its nearest train stop, reads
+how one trip runs and finds the whole way on foot. Whatever MOTIS answers that cannot be read becomes transit.Unavailable.
 """
 
 import contextlib
@@ -13,9 +13,12 @@ import json
 import math
 import queue
 import re
+import socket
+import time
 import unicodedata
 import urllib.parse
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import date as date_type
 from datetime import datetime, timedelta
 from typing import Any, TypeGuard
@@ -81,6 +84,22 @@ class HttpPool:
             with contextlib.suppress(OSError):
                 conn.close()
 
+    @staticmethod
+    def _read(sock: socket.socket, response: http.client.HTTPResponse, deadline: float) -> bytes:
+        """The whole body by the deadline. The socket's own timeout starts anew with every piece, so one that trickles in never ends."""
+        pieces: list[bytes] = []
+        while not pieces or pieces[-1]:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("timeout")
+            if not response.isclosed():
+                sock.settimeout(left)
+            pieces.append(response.read1(65536))
+        if response.length:
+            raise http.client.IncompleteRead(b"".join(pieces), response.length)
+        response.close()
+        return b"".join(pieces)
+
     def request(
         self,
         method: str,
@@ -93,6 +112,7 @@ class HttpPool:
     ) -> tuple[int, bytes, dict[str, str]]:
         if timeout <= 0:
             raise TimeoutError("timeout")
+        deadline = time.monotonic() + timeout
         target = f"{self.base_path}{path}"
         request_headers = dict(headers) if headers else {}
         can_retry = (method == "GET") if retry_stale is None else retry_stale
@@ -111,8 +131,9 @@ class HttpPool:
                     conn.sock.settimeout(timeout)
             try:
                 conn.request(method, target, body=body, headers=request_headers)
+                sock = conn.sock  # The connection lets go of it when MOTIS closes after the answer, but the body still comes from it.
                 response = conn.getresponse()
-                data = response.read()
+                data = self._read(sock, response, deadline)
                 status = response.status
                 response_headers = {key.lower(): value for key, value in response.getheaders()}
                 keep = not response.will_close and conn.sock is not None
@@ -247,6 +268,32 @@ MOTIS_ITINERARIES = 6
 MOTIS_ACCESS_SECONDS = 1800
 # Unnamed walking steps shorter than this are no manoeuvre of their own.
 MOTIS_JOG_METERS = 15
+# The whole way on foot: MOTIS searches at most this long, and cuts a longer wish to it.
+WALK_LIMIT_SECONDS = 21_600
+# At MOTIS' 1.2 m/s no walk gets further than this in that time, so points further apart as the crow flies are not asked for.
+WALK_LIMIT_METERS = 26_000
+# MOTIS answers a walk over its limit like one that does not exist: with nothing. At this speed (m/s) the same time reaches 65 km,
+# enough for any likely detour within WALK_LIMIT_METERS; a longer one counts as no route. MOTIS 2.11.4 ignores 10 m/s and more.
+WALK_PROBE_SPEED = "3"
+# Shared by both questions to MOTIS about one walk, well below the 25 s the app waits.
+WALK_BUDGET_SECONDS = 10.0
+# How far MOTIS' steps, in whole metres, may be from joining up into the whole way. On 424 recorded legs they do so exactly.
+WALK_GAP_METERS = 0.5
+# Flights of stairs with at most this much level way between them, all of it straight on, are one: a landing is no way of its own.
+WALK_LANDING_METERS = 30
+# A bend on foot is measured between the directions over this much way on either side; single segments of a pavement jitter.
+WALK_BEND_METERS = 15
+# From this bend (degrees) a turn onto a way without a name is announced; below it the way itself winds.
+WALK_UNNAMED_BEND = 45
+# ... and from this one a turn along the same street.
+WALK_SAME_STREET_BEND = 60
+# A name the way carries for less than this while going straight on is a street passed or crossed, not one to follow.
+WALK_NAME_METERS = 50
+# Two bends that together turn this far round stay two turns; as one they would read as turning round.
+WALK_ROUND_BEND = 135
+# Places closer than this are one to somebody walking: a turn may be told at either, and at the start and the destination, which
+# lie beside the way, this much way to them is no turn.
+WALK_SPOT_METERS = 5
 # MOTIS' answer to a time outside the loaded timetable, e.g. "... outside of loaded timetable window [2026-11-25 00:00, 2027-01-05 00:00[".
 MOTIS_WINDOW = re.compile(r"outside of loaded timetable window \[(\d{4}-\d{2}-\d{2}) [\d:]+, (\d{4}-\d{2}-\d{2}) ([\d:]+)\[")
 
@@ -313,9 +360,14 @@ def bearing(a: list[float], b: list[float]) -> float:
     return math.degrees(math.atan2(x, math.radians(b[1] - a[1])))
 
 
+def signed_angle(coming: float, going: float) -> float:
+    """The change from one compass direction into the next, from -180 to 180 degrees, to the right positive."""
+    return (going - coming + 540) % 360 - 180
+
+
 def turn_between(coming: float, going: float) -> str:
     """The turn from one direction into the next; MOTIS 2.11 names only stairs and lifts, every other step goes straight on."""
-    angle = (going - coming + 540) % 360 - 180
+    angle = signed_angle(coming, going)
     side = "RIGHT" if angle > 0 else "LEFT"
     size = abs(angle)
     return (
@@ -331,19 +383,24 @@ def heading(line: list[list[float]], backwards: bool = False) -> float | None:
     return bearing(other, points[0]) if backwards else bearing(points[0], other)
 
 
+def readable_steps(values: Any) -> Iterator[tuple[JSON, list[list[float]], float]]:
+    """MOTIS' steps that have a line and a length, each with both."""
+    for value in values if isinstance(values, list) else []:
+        if not isinstance(value, dict):
+            continue
+        line = motis_geometry(value.get("polyline"))
+        meters: Any = value.get("distance")
+        if line and finite_non_negative(meters):
+            yield value, line, meters
+
+
 def motis_steps(values: Any) -> list[JSON]:
     """The manoeuvres of a walk or ride; MOTIS gives each step its own line, which starts where the manoeuvre is.
     The turn comes from the bend between the steps. Steps straight on along the same street are one, and short unnamed
     jogs, such as across a station hall, go into the step before, so the turn after them is the whole bend."""
     steps: list[JSON] = []
     previous: list[list[float]] = []
-    for value in values if isinstance(values, list) else []:
-        if not isinstance(value, dict):
-            continue
-        line = motis_geometry(value.get("polyline"))
-        meters: Any = value.get("distance")
-        if not line or not finite_non_negative(meters):
-            continue
+    for value, line, meters in readable_steps(values):
         street = text(value.get("streetName"))
         exit_number: Any = value.get("exit")
         exit_number = exit_number if isinstance(exit_number, str) and exit_number.isdigit() else None
@@ -368,6 +425,263 @@ def motis_steps(values: Any) -> list[JSON]:
         steps.append({"turn": turn, "street": street, "at": line[0], "meters": meters, **({"exit": exit_number} if exit_number else {})})
         previous = line
     return steps
+
+
+@dataclass
+class Stretch:
+    """The part of a walk from one manoeuvre to the next, starting at at. lines are its main course, which gives the directions
+    before and after a turn, interrupted where a jog is left out of it. pieces are the lengths of all its lines in order, each with
+    whether it is such a jog. named is how much of it carries the street's name. meters are MOTIS' whole metres, only to be told:
+    what they round to depends on where MOTIS cuts the way."""
+
+    at: list[float]
+    lines: list[list[list[float]]]
+    pieces: list[tuple[float, bool]]
+    street: str | None
+    named: float
+    stairs: bool
+    meters: float
+
+    @property
+    def length(self) -> float:
+        return sum(meters for meters, _ in self.pieces)
+
+    @property
+    def short(self) -> bool:
+        return not self.stairs and self.length < MOTIS_JOG_METERS
+
+    def extend(self, after: "Stretch") -> None:
+        if self.pieces[-1][1] or after.pieces[0][1]:
+            self.lines = self.lines + after.lines
+        else:
+            self.lines = [*self.lines[:-1], self.lines[-1] + after.lines[0], *after.lines[1:]]
+        self.pieces, self.meters = self.pieces + after.pieces, self.meters + after.meters
+        self.street, self.named = self.street or after.street, self.named + after.named
+
+    def loose(self, backwards: bool = False) -> float:
+        """How much of it are jogs at its start, or with backwards at its end, before it settles into its line. Jogs that follow each
+        other closely add up, or a flight of them would hide a whole change of direction."""
+        settled = found = 0.0
+        for meters, jog in reversed(self.pieces) if backwards else self.pieces:
+            settled, found = (0.0, found + meters) if jog else (settled + meters, found)
+            if settled >= MOTIS_JOG_METERS:
+                break
+        return found
+
+
+def direction(line: list[list[float]], backwards: bool = False) -> float | None:
+    """The compass direction a line starts in over WALK_BEND_METERS, or with backwards the one it ends in; None without length."""
+    here = there = line[-1] if backwards else line[0]
+    left = float(WALK_BEND_METERS)
+    for point in reversed(line) if backwards else line:
+        meters = meters_along([there, point])
+        if meters >= left:
+            there = [a + (b - a) * left / meters for a, b in zip(there, point, strict=True)]
+            break
+        there, left = point, left - meters
+    if there == here:
+        return None
+    return bearing(there, here) if backwards else bearing(here, there)
+
+
+def bend(before: Stretch, after: Stretch) -> float:
+    """The change of direction from one stretch into the next, as signed_angle gives it; 0 where either has no direction."""
+    coming, going = direction(before.lines[-1], backwards=True), direction(after.lines[0])
+    return 0.0 if coming is None or going is None else signed_angle(coming, going)
+
+
+def goes_on(before: Stretch, after: Stretch) -> bool:
+    """Whether the next stretch needs no announcement: the same street or a way without a name, more or less ahead."""
+    if before.stairs or after.stairs or after.street not in (None, before.street):
+        return False
+    return abs(bend(before, after)) < (WALK_SAME_STREET_BEND if after.street else WALK_UNNAMED_BEND)
+
+
+def is_landing(before: Stretch, level: list[Stretch], after: Stretch) -> bool:
+    """Whether the level way between two flights of stairs belongs to them: without another street's name, and either no longer
+    than a jog or straight on."""
+    meters = sum(part.length for part in level)
+    if meters > WALK_LANDING_METERS or any(part.street not in (None, before.street, after.street) for part in level):
+        return False
+    return meters < MOTIS_JOG_METERS or all(abs(bend(before, part)) < WALK_UNNAMED_BEND for part in [*level, after])
+
+
+def join_flights(stretches: list[Stretch]) -> list[Stretch]:
+    """Flights of stairs with only a landing between them become one."""
+    joined: list[Stretch] = []
+    level: list[Stretch] = []
+    for stretch in stretches:
+        if not stretch.stairs:
+            level.append(stretch)
+            continue
+        if joined and is_landing(joined[-1], level, stretch):
+            for part in [*level, stretch]:
+                joined[-1].extend(part)
+        else:
+            joined += [*level, stretch]
+        level = []
+    return joined + level
+
+
+def join_ahead(stretches: list[Stretch]) -> list[Stretch]:
+    """Stretches that only go on become one."""
+    joined = stretches[:1]
+    for stretch in stretches[1:]:
+        if goes_on(joined[-1], stretch):
+            joined[-1].extend(stretch)
+        else:
+            joined.append(stretch)
+    return joined
+
+
+def is_sidestep(stretches: list[Stretch], index: int) -> bool:
+    """Whether the way goes on after the stretch at index as it did before it, only beside itself."""
+    if not 0 < index < len(stretches) - 1:
+        return False
+    before, jog, after = stretches[index - 1 : index + 2]
+    return turn_between(0, bend(before, jog) + bend(jog, after)) == "CONTINUE"
+
+
+def take_in(stretches: list[Stretch], index: int) -> bool:
+    """Gives the short stretch at index to a neighbour, if that hides nothing: the way goes on beside itself, as on the other
+    pavement, or both its bends make one turn, told where the way bends more. False where it has to stay a step of its own, such
+    as a step to the left before a turn to the right. Stairs take in no level way."""
+    jog = stretches[index]
+    spot = jog.length < WALK_SPOT_METERS
+    before = stretches[index - 1] if index else None
+    after = stretches[index + 1] if index + 1 < len(stretches) else None
+    if before and after:
+        if before.loose(backwards=True) + jog.length + after.loose() >= MOTIS_JOG_METERS:
+            return False
+        first, second = bend(before, jog), bend(jog, after)
+        sidestep = is_sidestep(stretches, index)
+        one_turn = first * second >= 0 or min(abs(first), abs(second)) < WALK_UNNAMED_BEND
+        if abs(first + second) >= WALK_ROUND_BEND or not (sidestep or one_turn):
+            return False
+        ahead = abs(first) >= abs(second)
+        if (sidestep or spot) and (after if ahead else before).stairs:
+            ahead = not ahead
+    else:
+        ahead = before is None
+        turned = bend(before, jog) if before else bend(jog, after) if after else 0.0
+        if not spot and abs(turned) >= WALK_UNNAMED_BEND:
+            return False
+    taker = after if ahead else before
+    if taker is None or taker.stairs:
+        return False
+    if ahead:
+        taker.at, taker.pieces = jog.at, [(jog.length, True), *taker.pieces]
+    else:
+        taker.pieces = [*taker.pieces, (jog.length, True)]
+    taker.meters += jog.meters
+    del stretches[index]
+    return True
+
+
+def condense(stretches: list[Stretch]) -> list[Stretch]:
+    """Joins what only goes on and takes in the short jogs until neither is left: sidesteps first, as the way before and after them
+    is the same, then the shortest."""
+    stretches = join_ahead(stretches)
+    while any(
+        take_in(stretches, index)
+        for index in sorted(range(len(stretches)), key=lambda index: (not is_sidestep(stretches, index), stretches[index].length))
+        if stretches[index].short
+    ):
+        stretches = join_ahead(stretches)
+    return stretches
+
+
+def walk_steps(values: Any) -> list[JSON]:
+    """The steps of a whole way on foot, each worth announcing. MOTIS cuts a walk at every crossing path (63 steps on 1.3 km in
+    Köln) and names only stairs, so the turns come from the course of the way: what goes on along the same street or, without a
+    name, more or less ahead is one step, jogs of a few metres, such as to a crossing, go into the steps around them (take_in),
+    and so do streets the way only passes. Where MOTIS cuts the way
+    makes no difference: its pieces are cut at every corner first, as many of them have turns inside. A step MOTIS sent that cannot be read is an error: without it the rest would mislead.
+    A lift that covers no way has no line either, and is left out.
+    Stairs always stay a step of their own ("way": "stairs"), with the name MOTIS has for them. MOTIS does not say reliably
+    whether they lead up or down."""
+    if not isinstance(values, list):
+        raise RuntimeError("upstream")
+    lifts = [
+        value for value in values if isinstance(value, dict) and value.get("relativeDirection") == "ELEVATOR" and value.get("distance") == 0
+    ]
+    values = [value for value in values if value not in lifts]
+    stretches: list[Stretch] = []
+    readable = 0
+    for value, line, meters in readable_steps(values):
+        stairs = value.get("relativeDirection") == "STAIRS"
+        street = text(value.get("streetName"))
+        # Cut at each corner, every part with its share of MOTIS' metres.
+        whole = meters_along(line)
+        for part in [[a, b] for a, b in itertools.pairwise(line) if a != b] or [line]:
+            length = meters_along(part)
+            share = meters * length / whole if whole else meters
+            stretches.append(Stretch(part[0], [part], [(length, False)], street, length if street else 0.0, stairs, share))
+        readable += 1
+    if not values or readable != len(values):
+        raise RuntimeError("upstream")
+    stretches = condense(join_flights(stretches))
+    for before, after in itertools.pairwise(stretches):
+        if after.named < WALK_NAME_METERS and goes_on(before, replace(after, street=None)):
+            after.street = None
+    stretches = condense(stretches)
+    turns = ["DEPART", *(walk_turn(before, after) for before, after in itertools.pairwise(stretches))]
+    return [
+        {
+            "turn": turn,
+            "street": stretch.street,
+            "at": stretch.at,
+            "meters": stretch.meters,
+            **({"way": "stairs"} if stretch.stairs else {}),
+        }
+        for turn, stretch in zip(turns, stretches, strict=False)
+    ]
+
+
+def walk_turn(before: Stretch, after: Stretch) -> str:
+    """The turn from one stretch into the next. Where the way almost turns back and its first metres bend to the other side than its
+    course, neither side is right."""
+    turn = turn_between(0, bend(before, after))
+    if turn.startswith("SHARP"):
+        coming, going = heading(before.lines[-1], backwards=True), heading(after.lines[0])
+        if coming is not None and going is not None and signed_angle(coming, going) * bend(before, after) < 0:
+            return "UTURN"
+    return turn
+
+
+def walk_legs(direct: Any) -> list[tuple[JSON, float, float]]:
+    """The ways on foot in MOTIS' direct answer: each leg with its metres and seconds. Only walks were asked for, so anything
+    else is an answer that cannot be read."""
+    walks = []
+    for itinerary in direct:
+        (leg,) = itinerary["legs"]
+        meters, seconds = leg["distance"], itinerary["duration"]
+        if leg["mode"] != "WALK" or not (finite_non_negative(meters) and finite_non_negative(seconds)):
+            raise RuntimeError("upstream")
+        walks.append((leg, meters, seconds))
+    return walks
+
+
+def covers(steps: Any, coordinates: list[list[float]], meters: float) -> bool:
+    """Whether the steps lead from the start of the way to its end without a gap and are as long as it is; one that is missing would
+    lose a turn."""
+    read = list(readable_steps(steps))
+    ends = [coordinates[0], *(end for _, line, _ in read for end in (line[0], line[-1])), coordinates[-1]]
+    gaps = [meters_along([a, b]) for a, b in zip(ends[::2], ends[1::2], strict=True)]
+    return max(*gaps, abs(sum(length for _, _, length in read) - meters)) <= WALK_GAP_METERS
+
+
+def motis_walk(direct: Any) -> JSON | None:
+    """The quickest way on foot in MOTIS' direct answer, in the shape of a street route; None when it has none."""
+    walks = walk_legs(direct)
+    if not walks:
+        return None
+    # The duration, not the times: those are cut to whole minutes, while a walk to a stop is rounded up like the app does.
+    leg, meters, seconds = min(walks, key=lambda walk: walk[2])
+    coordinates, steps = motis_geometry(leg["legGeometry"]), walk_steps(leg["steps"])
+    if len(coordinates) < 2 or not covers(leg["steps"], coordinates, meters):
+        raise RuntimeError("upstream")
+    return {"coordinates": coordinates, "meters": meters, "seconds": seconds, "steps": steps}
 
 
 # gtfs.de names stops "<town> <stop>", so a stop named like its town reads "Wesseling Wesseling", and headsigns copy that.
@@ -750,6 +1064,40 @@ class MotisRouter:
             )
         except UNREADABLE as error:
             raise Unavailable("transit") from error
+
+    def walk(self, start: Location, destination: Location) -> JSON:
+        """The whole way on foot. Raises NotPlannable "too_far" for more than WALK_LIMIT_SECONDS and "no_route" where no way leads."""
+        if distance(start, destination) > WALK_LIMIT_METERS:
+            raise NotPlannable({"error": "too_far"})
+        deadline = time.monotonic() + WALK_BUDGET_SECONDS
+        try:
+            found = motis_walk(self.direct_walk(start, destination, {"detailedLegs": "true"}, deadline))
+            if found:
+                return found
+            quicker = {"detailedLegs": "false", "pedestrianSpeed": WALK_PROBE_SPEED}
+            too_far = walk_legs(self.direct_walk(start, destination, quicker, deadline))
+        except UNREADABLE as error:
+            raise Unavailable("transit") from error
+        raise NotPlannable({"error": "too_far" if too_far else "no_route"})
+
+    def direct_walk(self, start: Location, destination: Location, params: dict[str, str], deadline: float) -> list[Any]:
+        """MOTIS' ways on foot between two points; with transitModes empty it leaves the timetable alone, which takes milliseconds."""
+        status, answer = self.get(
+            "/api/v6/plan",
+            {
+                "fromPlace": motis_place(Place(start)),
+                "toPlace": motis_place(Place(destination)),
+                "transitModes": "",
+                "directModes": "WALK",
+                "maxDirectTime": str(WALK_LIMIT_SECONDS),
+                **params,
+            },
+            timeout=deadline - time.monotonic(),
+        )
+        direct = answer.get("direct") if status == 200 and isinstance(answer, dict) else None
+        if not isinstance(direct, list):
+            raise Unavailable("transit")
+        return direct
 
     def trip_raw(self, trip: str, *, timeout: float = 20.0) -> JSON | None:
         """MOTIS' raw /api/v6/trip answer for trip, or None when MOTIS does not know the trip (400/404)."""

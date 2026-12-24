@@ -1,0 +1,35 @@
+{
+ "request": {
+  "path": "/api/v6/plan",
+  "params": {
+   "fromPlace": "54.1833,7.8833",
+   "toPlace": "54.1825,7.912",
+   "transitModes": "",
+   "directModes": "WALK",
+   "maxDirectTime": "21600",
+   "detailedLegs": "true"
+  }
+ },
+ "status": 200,
+ "ms": 3,
+ "body": {
+  "requestParameters": {},
+  "debugOutput": {},
+  "from": {
+   "name": "",
+   "lat": 54.1833,
+   "lon": 7.8833,
+   "vertexType": "NORMAL"
+  },
+  "to": {
+   "name": "",
+   "lat": 54.1825,
+   "lon": 7.912,
+   "vertexType": "NORMAL"
+  },
+  "direct": [],
+  "itineraries": [],
+  "previousPageCursor": "",
+  "nextPageCursor": ""
+ }
+}

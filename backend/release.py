@@ -160,6 +160,10 @@ class Release:
         west, south, east, north = box
         return not (west <= location["lon"] <= east and south <= location["lat"] <= north)
 
+    def points_beyond(self, kind: str, start: Location, destination: Location) -> list[str]:
+        """The names of start and destination that lie beyond the kind's box, as outside takes them."""
+        return [name for name, location in {"start": start, "destination": destination}.items() if self.beyond(kind, location)]
+
     def outside(self, kind: str, points: Iterable[str]) -> JSON:
         """The client-facing reason for start or destination (the names in points) lying outside what the kind covers."""
         area = self.areas.get(kind)
@@ -180,6 +184,8 @@ class Release:
             **({"planningAreas": self.areas} if self.areas else {}),
             "transitAttribution": timetable.get("attribution"),
             "regionalOnly": self.regional_only,
+            # Whether POST /route takes the mode "walk"; a gateway from before it says nothing.
+            **({"walk": True} if self.transit else {}),
             **({"rental": {"attribution": _text(_dict(value.get("rental")).get("attribution"))}} if self.rental else {}),
             # Bicycle routes say how far they climb, so the app credits the heights.
             **({"heights": True} if (self.graph("bicycle") or {}).get("elevation") else {}),

@@ -48,6 +48,24 @@ const FRAME_ROOM_LEAST = 8;
 /** A framed scene is never shown closer than this: a short walk would otherwise fill the screen with a few houses. */
 export const CLOSE_ZOOM = 17;
 
+/** A walk's dots as in the app, in CSS pixels; their distance grows to twice this up to the next whole zoom. */
+const WALK_DOT_RADIUS = 2.2;
+const WALK_DOT_SPACING = 7;
+/** Pixels of the dot's image per CSS pixel. */
+const DOT_SCALE = 4;
+
+/** A round dot as a signed distance field, which MapLibre draws in the layer's colour: 191 at the edge, 32 less per pixel outwards. */
+function walkDot() {
+  const radius = WALK_DOT_RADIUS * DOT_SCALE;
+  const size = 2 * Math.ceil(radius + 6);
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const outside = Math.hypot((i % size) + 0.5 - size / 2, Math.floor(i / size) + 0.5 - size / 2) - radius;
+    data[i * 4 + 3] = Math.max(0, Math.min(255, 191 - 32 * outside));
+  }
+  return { width: size, height: size, data };
+}
+
 /** A source of data named in the map's attribution: its name, where it comes from and under which licence. */
 export interface Credit {
   text: string;
@@ -174,14 +192,23 @@ export class MapScene {
         { id: "route", type: "line", source: "route", filter: ridden, layout: line, paint: { "line-color": own, "line-width": 6 } },
         names,
       );
+      // Dots set along the line, not a dash array: MapLibre stretches dashes, and a line's pattern too, between two whole zooms.
+      if (!map.hasImage("walk-dot")) map.addImage("walk-dot", walkDot(), { pixelRatio: DOT_SCALE, sdf: true });
       map.addLayer(
         {
           id: "route-walk",
-          type: "line",
+          type: "symbol",
           source: "route",
           filter: ["==", ["get", "walk"], true],
-          layout: { "line-cap": "round" },
-          paint: { "line-color": ink, "line-width": 4, "line-dasharray": [0, 2] },
+          layout: {
+            "symbol-placement": "line",
+            "symbol-spacing": WALK_DOT_SPACING,
+            "icon-image": "walk-dot",
+            "icon-padding": 0,
+            "icon-allow-overlap": true,
+            "icon-ignore-placement": true,
+          },
+          paint: { "icon-color": ink },
         },
         names,
       );

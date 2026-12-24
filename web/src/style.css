@@ -19,7 +19,7 @@ body {
   overflow: hidden;
 }
 /*
- * Layout. On a computer a fixed column on the left (search or header, the three modes, the content) and the map beside
+ * Layout. On a computer a fixed column on the left (search or header, the modes, the content) and the map beside
  * it. On a phone as the app: the bar fixed on top, the content above the modes at the thumb, and the map in between. The map
  * never lies under a panel, so what it frames is what is visible. main.ts measures the bars into --bar-h, --content-h, --modes-h.
  */
@@ -431,7 +431,10 @@ button.link {
   font-size: 0.8rem;
 }
 
-/* Three fields with their durations, as the app's ModeSwitch; the chosen one in ink. */
+/*
+ * The modes with their durations, as the app's ModeSwitch: equally wide, name above duration, each on one line. Both stop growing at
+ * 1.3 times the usual text size, beyond which four durations do not fit side by side on a phone; the page's zoom still enlarges them.
+ */
 .modes {
   flex: none;
   display: flex;
@@ -449,34 +452,40 @@ button.link {
   align-items: center;
   justify-content: center;
   gap: 1px;
-  padding: 6px 4px;
+  padding: 6px 2px;
   border: 1px solid var(--control);
   border-radius: 12px;
   background: var(--surface);
   color: var(--muted);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: min(0.75rem, 15.6px);
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   cursor: pointer;
+  container-type: inline-size;
 }
 .modes .time {
   color: var(--text);
-  font-size: 0.95rem;
+  font-size: min(0.875rem, 18.2px);
   font-weight: 700;
+}
+/* "keine Route" is wider than one of four fields on a narrow phone: it steps down with the field, never below 12 px. */
+.modes .time.reason {
+  font-size: clamp(12px, 18cqi, min(0.875rem, 18.2px));
 }
 .modes .time:empty {
   display: none;
 }
+/* A frame in ink, not a second filled part beside the screen's one button; its edges take their room from the padding. */
 .modes button[aria-selected="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-.modes button[aria-selected="true"] .time {
-  color: var(--on-accent);
+  padding: 4px 1px 3px;
+  border: 2px solid var(--text);
+  border-bottom-width: 5px;
+  background: var(--ground);
+  color: var(--text);
+  font-weight: 700;
 }
 .modes button:focus-visible {
   outline: 2px solid var(--accent);

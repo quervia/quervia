@@ -7,8 +7,8 @@ import { explain, type Failure, type Recovery } from "./failures";
  * the focus to itself.
  */
 
-export type Mode = "bicycle" | "transit" | "car";
-export const MODES: readonly Mode[] = ["transit", "bicycle", "car"];
+export type Mode = "bicycle" | "transit" | "walk" | "car";
+export const MODES: readonly Mode[] = ["transit", "bicycle", "walk", "car"];
 
 /** What the view depends on. */
 export interface Planned {
@@ -27,10 +27,12 @@ export interface Planned {
   destinationIsPlace: boolean;
   /** The Android download page is public, so the start may point there. */
   appPagePublic: boolean;
-  /** Each mode's answer: being asked, its duration in seconds, or neither (no route). */
-  answers: Record<Mode, { loading: boolean; seconds: number | null }>;
+  /** Each mode's answer: being asked, its duration in seconds, or neither and, where it is known, why. */
+  answers: Record<Mode, { loading: boolean; seconds: number | null; failure: Failure | null }>;
   /** The own service plans car routes (its status names an area for them). */
   carOffered: boolean;
+  /** The own service plans ways on foot (its status says so). */
+  walkOffered: boolean;
 }
 
 export interface ColumnView {
@@ -118,44 +120,58 @@ export interface ModeField {
   mode: Mode;
   hidden: boolean;
   selected: boolean;
-  /** What the field shows below its name: the duration, "…" while asked, "–" without a route, nothing before both points. */
+  /** What the field shows below its name: the duration, "…" while asked, the reason without a route, nothing before both points. */
   time: string;
-  /** The same for a screen reader. */
+  /** The same for a screen reader, in full words. */
   said: string;
+  /** [time] is a reason, which may be longer than the field is wide at its usual size. */
+  reason: boolean;
 }
 
 /**
- * The mode switch (as in the app): each field's duration once its answer is there, "…" until then and "–" without
+ * The mode switch (as in the app): each field's duration once its answer is there, "…" until then and the reason without
  * one. Before start and destination are both chosen no field shows any time, so a closed route leaves none behind.
  */
 export function modeFields(planned: Planned): ModeField[] {
   const complete = planned.start !== null && planned.destination !== null;
   return MODES.map((mode) => {
     const selected = mode === planned.mode;
-    const { time, said } = complete ? fieldTime(mode, planned.answers[mode]) : { time: "", said: "" };
+    const shown = complete ? fieldTime(mode, planned.answers[mode]) : { time: "", said: "", reason: false };
     return {
       mode,
       // The car only where the own service plans car routes; a chosen car field stays until the user switches.
-      hidden: mode === "car" && !planned.carOffered && !selected,
+      // Walking not even then: a service that does not plan it could never answer, so nobody gets to choose it.
+      hidden: (mode === "car" && !planned.carOffered && !selected) || (mode === "walk" && !planned.walkOffered),
       selected,
-      time,
-      said,
+      ...shown,
     };
   });
 }
 
-function fieldTime(mode: Mode, { loading, seconds }: Planned["answers"][Mode]): { time: string; said: string } {
-  if (loading) return { time: "…", said: " wird berechnet" };
-  if (seconds === null) return { time: "–", said: " keine Route" };
-  const time = switchDuration(seconds, mode === "transit");
-  return { time, said: ` ${time}` };
+function fieldTime(mode: Mode, { loading, seconds, failure }: Planned["answers"][Mode]): Pick<ModeField, "time" | "said" | "reason"> {
+  if (loading) return { time: "…", said: " wird berechnet", reason: false };
+  if (seconds === null) {
+    const reason = missing(mode, failure);
+    return { time: reason, said: ` ${reason}`, reason: true };
+  }
+  const { time, said } = switchDuration(seconds, mode === "transit");
+  return { time, said: ` ${said}`, reason: false };
+}
+
+/** Why a field has no duration, in one or two words as in the app; the line above the answer says it in a sentence. */
+function missing(mode: Mode, failure: Failure | null): string {
+  if (failure?.kind === "too_far") return "zu weit";
+  if (failure?.kind === "not_offered") return "entfällt";
+  if (failure?.kind === "outside_area") return "außerhalb";
+  if (failure && explain(failure).recovery === "retry") return "Fehler";
+  return mode === "transit" ? "keine Fahrt" : "keine Route";
 }
 
 /** The shown mode's state of asking, as the line above the answer and which card is shown. */
 export interface AnswerState {
   loading: boolean;
   failure: Failure | null;
-  /** A bicycle or car route is there. */
+  /** A route by bicycle, by car or on foot is there. */
   route: boolean;
   /** Transit connections are there (at least one). */
   connections: boolean;
@@ -189,7 +205,10 @@ export function answerView(planned: Planned, answer: AnswerState): AnswerView {
     };
   if (answer.failure) {
     const { text, recovery } = explain(answer.failure);
-    return { ...view, message: { text, error: true, recovery: recovery === "retry" || recovery === "time" ? recovery : null } };
+    return {
+      ...view,
+      message: { text, error: true, recovery: recovery === "start" || recovery === "destination" || recovery === "none" ? null : recovery },
+    };
   }
   if (planned.mode === "car" && !answer.route && !planned.carOffered) {
     return { ...view, message: { text: explain({ kind: "not_offered", what: "car" }).text, error: false, recovery: null } };

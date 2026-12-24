@@ -6,7 +6,7 @@ import { mapPointLabel } from "./directions";
  * after `#`, which a browser never sends to a server; the app reads the same format (RouteLink.kt). Without the app the
  * same link opens the route on this website.
  */
-export type SharedMode = "bicycle" | "transit" | "car";
+export type SharedMode = "bicycle" | "transit" | "walk" | "car";
 
 export interface SharedRoute {
   /** Null: the receiving phone starts at its own position, once that is allowed there. */
@@ -55,7 +55,7 @@ export function parseRoute(fragment: string): SharedRoute | null {
   const destination = point(parts, "to");
   if (!destination) return null;
   const mode = parts.get("mode");
-  return { start: point(parts, "from"), destination, mode: mode === "transit" || mode === "car" ? mode : "bicycle" };
+  return { start: point(parts, "from"), destination, mode: mode === "transit" || mode === "walk" || mode === "car" ? mode : "bicycle" };
 }
 
 /**

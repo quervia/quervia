@@ -105,17 +105,29 @@ internal class PlannerViewModel(
         }
     }
 
-    /** The field for walking comes with a service that plans them, also after the other modes were asked, and goes with it. */
+    /**
+     * The field for walking comes with a service that plans them, also after the other modes were asked, and goes with it. A link may
+     * have asked for the way on foot before the service said so.
+     */
     private fun offerWalk(offered: Boolean) {
         val current = state.value
-        if (offered == current.offersWalk) return
         if (offered) {
+            if (current.offersWalk) return
             mutableState.value = current.copy(offersWalk = true)
-            ask(TravelMode.WALK)
-        } else {
+            if (current.walk == RouteAnswer()) ask(TravelMode.WALK)
+        } else if (TravelMode.WALK in current.modes) {
             walkRequest.cancel()
             mutableState.value = current.withoutWalk()
         }
+    }
+
+    /**
+     * The mode a link or another app asks for. A way on foot is asked for whatever the last status said: it may be missing, late or
+     * from before the service learned to walk, and the service's answer settles it. Without a start only a new status does.
+     */
+    private fun show(mode: TravelMode) {
+        mutableState.value = state.value.copy(mode = mode)
+        if (mode == TravelMode.WALK && !state.value.offersWalk && !statusRequest.running) refreshStatus()
     }
 
     fun select(selection: PointSelection) {
@@ -221,16 +233,19 @@ internal class PlannerViewModel(
      */
     fun openShared(route: SharedRoute) {
         reset()
-        mutableState.value = state.value.copy(mode = route.mode, start = route.start)
+        show(route.mode)
+        mutableState.value = state.value.copy(start = route.start)
         setEndpoint(PointSelection.DESTINATION, route.destination, state.value)
     }
 
     /**
      * A navigation request from another app or the Assistant, taken as if typed here: a point becomes the destination, a
-     * place to look for opens the search with its hits. What was on screen goes, a running navigation stays.
+     * place to look for opens the search with its hits. Without a mode the chosen one stays. What was on screen goes, a running
+     * navigation stays.
      */
     fun openRequest(request: NavigationRequest) {
         reset()
+        request.mode?.let(::show)
         when (request) {
             is NavigationRequest.Point -> setEndpoint(PointSelection.DESTINATION, request.endpoint, state.value)
             is NavigationRequest.Search -> {
@@ -440,12 +455,16 @@ internal class PlannerViewModel(
         placeLookup.cancel()
         mutableState.value = state.value.clearedResults().copy(
             start = null, destination = null, search = null, placeView = null, selection = PointSelection.DESTINATION, locating = false,
-            locationNotice = null, bicycleAtHand = true, searchOpen = false, editing = false, aboutOpen = false
+            locationNotice = null, walkRefused = false, bicycleAtHand = true, searchOpen = false, editing = false, aboutOpen = false
         )
     }
 
     fun dismissLocationNotice() {
         mutableState.value = state.value.copy(locationNotice = null)
+    }
+
+    fun dismissWalkNotice() {
+        mutableState.value = state.value.copy(walkRefused = false)
     }
 
     fun positionChanged(outcome: LocationOutcome) {
@@ -464,7 +483,7 @@ internal class PlannerViewModel(
         this.service = service
         cancelPlanning()
         placeSearch.cancel()
-        mutableState.value = state.value.clearedResults().withoutWalk().copy(search = null, dataStatus = null)
+        mutableState.value = state.value.clearedResults().withoutWalk().copy(search = null, dataStatus = null, walkRefused = false)
         refreshStatus()
         plan()
     }
@@ -654,8 +673,13 @@ internal class PlannerViewModel(
             current.withRoute(mode, RouteAnswer(error = problem))
         }
         mutableState.value = answered.copy(selection = selection)
-        // Maintenance ends with a data switch; the shown data stand must follow it. A service that no longer knows walks says so there.
-        if (problem.message == MAINTENANCE || problem.message == NO_WALK_SERVICE) refreshStatus()
+        // Maintenance ends with a data switch; the shown data stand must follow it.
+        if (problem.message == MAINTENANCE) refreshStatus()
+        // The refusal itself says it; asked again, a status that still promises walks would only bring the same refusal.
+        if (problem.message == NO_WALK_SERVICE) {
+            mutableState.value = state.value.copy(dataStatus = state.value.dataStatus?.copy(walk = false))
+            offerWalk(false)
+        }
     }
 
     private fun setEndpoint(target: PointSelection, endpoint: Endpoint, current: PlannerState, bicycleAtHand: Boolean = true) {

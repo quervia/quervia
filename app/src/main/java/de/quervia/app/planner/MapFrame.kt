@@ -44,13 +44,13 @@ internal class MapFrame {
     var placeSheetTop by mutableStateOf<Float?>(null)
 
     /**
-     * What of the map the controls cover; null until they are measured. Upright the quick choices cover its top while they are
-     * shown, and "Zur Position" stands over the full map only, not over the strip above the connections.
+     * What of the map the controls cover; null until they are measured. Upright the quick choices and the notice about walking cover
+     * its top while they are shown ([topCovered]), and "Zur Position" stands over the full map only, not over the strip above the connections.
      */
-    fun cover(beside: BesideColumn?, listShown: Boolean, chipsShown: Boolean): MapCover? {
+    fun cover(beside: BesideColumn?, listShown: Boolean, topCovered: Boolean): MapCover? {
         val map = map
         val bottom = listOfNotNull(attributionTop, centerButtonTop.takeIf { beside != null || !listShown }).minOrNull()
-        val top = if (beside == null && chipsShown) topControlsEnd else map?.top
+        val top = if (beside == null && topCovered) topControlsEnd else map?.top
         if (map == null || bottom == null || top == null) return null
         val under = maxOf(0f, map.bottom - bottom)
         return if (beside == null) {

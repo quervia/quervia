@@ -224,6 +224,8 @@ internal data class PlannerState(
     val dataStatus: DataStatus? = null,
     /** Whether the service plans ways on foot, as it last said; a failed question about its status leaves it. */
     val offersWalk: Boolean = false,
+    /** A way on foot was asked for, the service plans none, and the bicycle took its place: [walkNotice] says so until read. */
+    val walkRefused: Boolean = false,
     val navigation: Navigation? = null,
     /** The own position while the app is in front and location is granted; it never leaves the device. */
     val position: LocationOutcome.Fix? = null,
@@ -243,10 +245,13 @@ internal data class PlannerState(
 
     /**
      * The modes the switch has a field for, in its order, all asked for each start and destination. A service that does not plan ways on
-     * foot leaves theirs out: a field that can never answer would stand there for nothing.
+     * foot leaves theirs out: a field that can never answer would stand there for nothing. The shown mode always has its field, also
+     * a walk from a link before the service has said whether it plans them.
      */
     val modes: List<TravelMode> get() =
-        listOf(TravelMode.TRANSIT, TravelMode.BICYCLE, TravelMode.WALK, TravelMode.CAR).filter { it != TravelMode.WALK || offersWalk }
+        listOf(TravelMode.TRANSIT, TravelMode.BICYCLE, TravelMode.WALK, TravelMode.CAR).filter {
+            it != TravelMode.WALK || offersWalk || mode == it
+        }
 
     /** The route on the street of the shown mode; none for transit. */
     val route get() = routeAnswer(mode)?.route
@@ -341,6 +346,9 @@ internal data class PlannerState(
         PlannerView.START, PlannerView.SEARCH, PlannerView.PLACE, PlannerView.TRIP -> false
     }
 
+    /** Why the bicycle is shown where a way on foot was asked for, beside the switch and while the bicycle is still chosen. */
+    val walkNotice get() = WALK_REFUSED.takeIf { walkRefused && mode == TravelMode.BICYCLE && modeSwitchShown }
+
     /**
      * What back does now, the first that applies: the trip returns to the list, the place to where it was opened
      * from, the search closes, the fields return to the header, the route closes. Null: back leaves the app.
@@ -409,9 +417,15 @@ internal data class PlannerState(
 
 internal fun PlannerState.clearedResults() = clearedTransit().copy(bicycle = RouteAnswer(), car = RouteAnswer(), walk = RouteAnswer())
 
+internal const val WALK_REFUSED = "Dieser Server bietet keine Fußwege an. Gezeigt wird der Weg mit dem Rad."
+
 /** The service plans no ways on foot: their answer goes, and who was looking at it sees the bicycle, as at the start. */
-internal fun PlannerState.withoutWalk() =
-    copy(offersWalk = false, walk = RouteAnswer(), mode = if (mode == TravelMode.WALK) TravelMode.BICYCLE else mode)
+internal fun PlannerState.withoutWalk() = copy(
+    offersWalk = false,
+    walkRefused = mode == TravelMode.WALK,
+    walk = RouteAnswer(),
+    mode = if (mode == TravelMode.WALK) TravelMode.BICYCLE else mode
+)
 
 /** Only the transit answer goes, e.g. for a new time: the routes on the street still fit. */
 internal fun PlannerState.clearedTransit() = copy(
@@ -423,7 +437,8 @@ internal fun PlannerState.clearedTransit() = copy(
 internal fun PlannerState.withRoute(mode: TravelMode, answer: RouteAnswer) = when (mode) {
     TravelMode.BICYCLE -> copy(bicycle = answer)
     TravelMode.CAR -> copy(car = answer)
-    TravelMode.WALK -> copy(walk = answer)
+    // A route on foot shows that the service plans them, also where its status is late or failed.
+    TravelMode.WALK -> copy(walk = answer, offersWalk = offersWalk || answer.route != null)
     TravelMode.TRANSIT -> this
 }
 

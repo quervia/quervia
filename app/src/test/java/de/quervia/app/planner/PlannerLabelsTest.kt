@@ -36,6 +36,7 @@ import de.quervia.app.transit.transferAfter
 import de.quervia.app.transit.wayNote
 import de.quervia.app.ui.SEP
 import java.time.LocalDateTime
+import java.util.Locale
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
@@ -64,6 +65,17 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertEquals("2:00${NBSP}h", switchDuration(119 * 60.0 + 30, transit = false))
         assertEquals("2:35${NBSP}h", switchDuration(155 * 60.0, transit = false))
         assertEquals("11:05${NBSP}h", switchDuration(665 * 60.0, transit = false))
+    }
+
+    @Test fun `the switch keeps to one kind of digits on a phone with other ones`() {
+        val before = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ar-EG-u-nu-arab"))
+            assertEquals("this locale has digits of its own", "٠٥", "%02d".format(5))
+            assertEquals("1:05${NBSP}h", switchDuration(65 * 60.0, transit = true))
+        } finally {
+            Locale.setDefault(before)
+        }
     }
 
     @Test fun `a time chosen before both points is used for the transit answer asked beside the route`() = runTest(dispatcher) {

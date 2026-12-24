@@ -152,11 +152,16 @@ def station(stop: str) -> str:
     return ":".join(stop.split(":")[:3])
 
 
+MAY_LACK = {"trip_headsign", "stop_headsign", "pickup_type", "drop_off_type", "platform_code"}
+
+
 def columns(feed: zipfile.ZipFile, name: str, *wanted: str, only: Container[str] | None = None) -> Iterator[list[str]]:
-    """The wanted columns of a table, "" for one it does not have; with only, of the rows whose first wanted column is in it,
-    which spares a list for each of DELFI's many stop times."""
+    """The wanted columns of a table, "" for one of MAY_LACK it does not have; with only, of the rows whose first wanted column is in
+    it, which spares a list for each of DELFI's many stop times."""
     rows = feeds.csv_rows(feed, name)
     header: list[str] = next(rows, [])
+    if lost := [column for column in wanted if column not in header and column not in MAY_LACK]:
+        raise Rejected(f"{name} has no {', '.join(lost)}")
     places = [header.index(column) if column in header else None for column in wanted]
     for row in rows:
         if only is not None and (places[0] is None or places[0] >= len(row) or row[places[0]] not in only):
@@ -174,6 +179,8 @@ def running_days(calendar: Iterable[list[str]], exceptions: Iterable[list[str]],
     for service, first, last, *weekdays in calendar:
         found[service].update(day for day, weekday in names.items() if first <= day <= last and weekdays[weekday] == "1")
     for service, day, kind in exceptions:
+        if not re.fullmatch(r"\d{8}", day) or kind not in ("1", "2"):
+            raise Rejected(f"calendar_dates.txt has the unknown date or type {day!r}, {kind!r}")
         if day in names:
             (found[service].add if kind == "1" else found[service].discard)(day)
     return {service: frozenset(running) for service, running in found.items()}

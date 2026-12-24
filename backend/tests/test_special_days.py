@@ -270,6 +270,7 @@ class SpecialDaysTest(unittest.TestCase):
     def test_without_a_usable_vrs_feed_delfis_timetable_stays_as_it_is_and_the_report_says_why(self):
         whole = gtfs(feed(**VRS))
         unnumbered = re.sub(r",\d+\n", ",\n", feed(**VRS)["stop_times.txt"])
+        dates = feed(**VRS)["calendar_dates.txt"]
         taken = ("x", "vrs-on-1", (DOM, MARKT), [900])
         no_times = {**feed(**VRS), "stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"}
         cases = {
@@ -282,6 +283,10 @@ class SpecialDaysTest(unittest.TestCase):
             "could not convert string": {"raw": gtfs({**feed(**VRS), "stops.txt": feed(**VRS)["stops.txt"].replace("50.7", "Markt")})},
             "start with vrs-": {"delfi": {"services": {**DAILY, "vrs-on-1": FOREVER}, "trips": [*DELFI["trips"], taken]}},
             "no item named": {"raw": gtfs({name: text for name, text in feed(**VRS).items() if name != "trips.txt"})},
+            "calendar_dates.txt has no date": {"raw": gtfs({**feed(**VRS), "calendar_dates.txt": dates.replace(",date,", ",day,")})},
+            "unknown date or type '2026-12-31'": {
+                "raw": gtfs({**feed(**VRS), "calendar_dates.txt": dates.replace("20261231", "2026-12-31")})
+            },
             "too old": {"modified": "Sun, 13 Dec 2026 01:29:00 GMT"},
         }
         for reason, options in cases.items():
@@ -522,9 +527,10 @@ class OptionalDownloadTest(unittest.TestCase):
         with (
             mock.patch.dict(sources.OPTIONAL, {"vrs.zip": {"attempts": 2, "seconds": 60, "most": 1000}}),
             mock.patch.object(sources, "SILENCE", 0.2),
+            mock.patch.object(sources, "RETRY_AFTER", 0.1),
+            self.assertRaises(TimeoutError),
         ):
-            with mock.patch.object(sources, "RETRY_AFTER", 0.1), self.assertRaises(TimeoutError):
-                sources.obtain("vrs.zip", source, temporary.folder(self))
+            sources.obtain("vrs.zip", source, temporary.folder(self))
         self.assertLess(time.monotonic() - started, 30)
 
     def test_a_download_that_ends_after_its_time_is_too_slow(self):

@@ -88,7 +88,7 @@ internal fun walk(route: BicycleRoute, speed: (Int) -> Double, aside: (Int) -> D
     var along = 0.0
     val told = mutableListOf<Told>()
     while (along <= line.length && second < LONGEST_WALK_SECONDS) {
-        val progress = navigator.update(LocationOutcome.Fix(line.at(along, aside(second)), 5f, false))!!
+        val progress = navigator.update(LocationOutcome.Fix(line.at(along, aside(second)), 5f, false), second * 1_000L)!!
         announcer.next(progress)?.let { told += Told(second.toDouble(), along, it, progress) }
         if (progress.arrived) break
         along += speed(second)

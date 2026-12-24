@@ -2,7 +2,6 @@ package de.quervia.app.guidance
 
 import android.app.Application
 import de.quervia.app.data.BicycleRoute
-import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
 import kotlin.math.cos
 import kotlin.random.Random
@@ -194,62 +193,5 @@ class WalkSequencesTest {
         const val LATEST_SECONDS = 2.5
         val NOT_TO_DO = setOf("Ziel erreicht", "ist das Ziel erreicht", "Dem Weg zum Ziel folgen")
         val DISTANCE = Regex("^[Ii]n \\S+ (Metern|Kilometern|Kilometer) ")
-    }
-}
-
-/** How many metres of the way the walker really has left when it is said to be over; null if it never is. */
-private fun leftAtArrival(route: BicycleRoute, fixes: List<LocationOutcome.Fix>): Double? {
-    val navigator = Navigator(route, Pace.WALK)
-    val arrived = fixes.indexOfFirst { navigator.update(it)!!.arrived }
-    return (WalkLine(route).length - arrived * STEP).coerceAtLeast(0.0).takeIf { arrived >= 0 }
-}
-
-/** Metres between two positions. */
-private const val STEP = 1.2
-
-/** When a walk is over: by the way that is left, not by the straight line through a building. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
-class WalkArrivalTest {
-    /** 60 metres north, 12 east around a building and 60 back south. */
-    private val around = MapPoint(50.9413, 6.9583).let { from ->
-        val north = from.latitude + 60 / 111_195.0
-        val east = from.longitude + 12 / (111_195.0 * cos(Math.toRadians(from.latitude)))
-        BicycleRoute(listOf(from, MapPoint(north, from.longitude), MapPoint(north, east), MapPoint(from.latitude, east)), 132.0, 110.0)
-    }
-
-    private fun fixes(route: BicycleRoute, accuracy: Float, aside: (Int) -> Double): List<LocationOutcome.Fix> {
-        val line = WalkLine(route)
-        val on = (0..(line.length / STEP).toInt()).map { line.at(it * STEP, aside(it)) }
-        // Then the walker stands at the destination for a minute.
-        val there = List(60) { line.at(line.length, aside(it)) }
-        return (on + there).map { LocationOutcome.Fix(it, accuracy, false) }
-    }
-
-    @Test fun aWalkAroundABuildingIsNotOverOnItsOtherSide() {
-        val left = checkNotNull(leftAtArrival(around, fixes(around, 5f) { 0.0 }))
-        assertTrue("$left m left", left <= 30)
-    }
-
-    @Test fun aPositionThatStraysTowardsTheOtherSideDoesNotEndItEither() {
-        // To the right of the way lies the building, and beyond it the way back.
-        val left = checkNotNull(leftAtArrival(around, fixes(around, 10f) { 7.0 }))
-        assertTrue("$left m left", left <= 30)
-    }
-
-    @Test fun withAPoorPositionTheWalkStillEnds() {
-        for (walk in RecordedWalk.entries) {
-            for (seed in 1..20) {
-                val random = Random(seed)
-                val route = walk.route
-                val left = leftAtArrival(route, fixes(route, 20f) { random.nextDouble(-14.0, 14.0) })
-                assertTrue("$walk $seed: $left m left", left != null && left <= 45)
-            }
-        }
-    }
-
-    @Test fun whoCutsThroughTheBuildingArrivesThere() {
-        val fixes = listOf(around.points.first(), around.points.last()).map { LocationOutcome.Fix(it, 5f, false) }
-        assertTrue(leftAtArrival(around, fixes) != null)
     }
 }

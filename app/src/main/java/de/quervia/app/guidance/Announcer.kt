@@ -53,7 +53,7 @@ internal enum class Pace(val speeds: Speeds, val announcing: Announcing, val rea
         Speeds(default = 1.2, min = .7, max = 4.0),
         Announcing(early = 30.0..60.0, now = 10.0..15.0, nowSeconds = 10.0, thenWithin = 40.0),
         // Five metres are four seconds on foot: the head would show the next turn while the walker still looks for this one.
-        Reached(manoeuvre = 0.0, destination = 15.0, rightAfter = 50.0, destinationWayLeft = 30.0, farthestStep = 40.0)
+        Reached(manoeuvre = 0.0, destination = 15.0, rightAfter = 50.0, destinationWayLeft = 30.0, wayHasToHold = true)
     )
 }
 
@@ -83,15 +83,15 @@ internal class Announcing(
 /**
  * How far before its point a [manoeuvre] is passed, and how far before the end the [destination] is reached. A manoeuvre less
  * than [rightAfter] behind another one is listed as „direkt danach“. Beside the destination it is only reached with less than
- * [destinationWayLeft] of the way left: on foot it may lie behind the wall of a building the way leads around. A place more than
- * [farthestStep] ahead has to fit a position clearly better than one close by; null where any may be right.
+ * [destinationWayLeft] of the way left: on foot it may lie behind the wall of a building the way leads around. With
+ * [wayHasToHold] a place much farther along is not believed at once ([WalkPlace]).
  */
 internal class Reached(
     val manoeuvre: Double = 5.0,
     val destination: Double = 25.0,
     val rightAfter: Double = 100.0,
     val destinationWayLeft: Double = Double.MAX_VALUE,
-    val farthestStep: Double? = null
+    val wayHasToHold: Boolean = false
 )
 
 /** Decides what to say along a street route, at most one thing per position. */

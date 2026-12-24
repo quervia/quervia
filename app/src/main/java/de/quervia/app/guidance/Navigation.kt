@@ -3,11 +3,11 @@ package de.quervia.app.guidance
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.EARTH_RADIUS_METERS
 import de.quervia.app.data.FULL_CIRCLE_DEGREES
-import de.quervia.app.data.Incident
 import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.METERS_PER_KILOMETER
+import de.quervia.app.data.MILLIS_PER_SECOND
 import de.quervia.app.data.MINUTES_PER_HOUR
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.SECONDS_PER_MINUTE
@@ -189,13 +189,17 @@ internal class Navigator(private val route: BicycleRoute, pace: Pace = Pace.BICY
 
     /** Up to where a start on stairs is the next thing to do: the first position is rarely right at the start. */
     private val startUntil = if (route.steps.startsOnStairs) min(START_SHOWN, steps[1].second / 2) else 0.0
+    private val walk = if (reached.wayHasToHold) WalkPlace(xy.last(), reached.destination) else null
+    private var lastFix = 0L
     private var traveled = 0.0
     var progress: NavigationProgress? = null
         private set
 
-    fun update(fix: LocationOutcome.Fix): NavigationProgress? {
+    /** [now]: when [fix] came, in milliseconds; a second after the one before where nothing is said. */
+    fun update(fix: LocationOutcome.Fix, now: Long = lastFix + MILLIS_PER_SECOND): NavigationProgress? {
         if ((fix.accuracyMeters ?: 0f) > maxAccuracy) return progress
-        val hit = place(fix)
+        lastFix = now
+        val hit = place(fix, now)
         // Off the route a fix says nothing about progress along it.
         if (hit.distance <= OFF_ROUTE) traveled = max(traveled, hit.along)
         val index = steps.indexOfFirst { (step, at) ->
@@ -221,11 +225,11 @@ internal class Navigator(private val route: BicycleRoute, pace: Pace = Pace.BICY
             then = following?.first, thenAfterMeters = following?.let { it.second - at },
             remainingMeters = remaining, remainingSeconds = remaining / speed + delayAhead(jams),
             arrived = arrived(fix, remaining),
-            jam = jams.firstOrNull()?.let(::ahead),
-            nextJam = jams.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
+            jam = jams.firstOrNull()?.aheadOf(traveled),
+            nextJam = jams.firstOrNull { it.fromMeters > traveled }?.aheadOf(traveled),
             upcoming = steps.drop(index + 1).map { it.first to it.second - max(at, min(traveled, startUntil)) },
-            incident = route.incidents?.onRoute?.firstOrNull { it.toMeters > traveled }?.let(::ahead),
-            nextIncident = route.incidents?.onRoute?.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
+            incident = route.incidents?.onRoute?.firstOrNull { it.toMeters > traveled }?.aheadOf(traveled),
+            nextIncident = route.incidents?.onRoute?.firstOrNull { it.fromMeters > traveled }?.aheadOf(traveled),
             traveledShare = if (total > 0) min(traveled, total) / total else 0.0
         ).also { progress = it }
     }
@@ -234,27 +238,36 @@ internal class Navigator(private val route: BicycleRoute, pace: Pace = Pace.BICY
     private fun arrived(fix: LocationOutcome.Fix, remaining: Double) = remaining < reached.destination ||
         (remaining < reached.destinationWayLeft && dist(project(fix.point), xy.last()) < reached.destination)
 
-    /** Where on the route ahead [fix] lies. */
-    private fun place(fix: LocationOutcome.Fix): Hit {
+    /** Where on the route ahead [at] lies. */
+    private fun place(at: Pair<Double, Double>) = snap(at, traveled - BACKTRACK, traveled + LOOKAHEAD)
+        .takeIf { it.distance <= OFF_ROUTE } ?: snap(at, traveled - BACKTRACK, Double.MAX_VALUE)
+
+    /** As [place], but on foot a place much farther along has to hold first ([WalkPlace]). */
+    private fun place(fix: LocationOutcome.Fix, now: Long): Hit {
         val at = project(fix.point)
-        val hit = snap(at, traveled - BACKTRACK, traveled + LOOKAHEAD)
-            .takeIf { it.distance <= OFF_ROUTE } ?: snap(at, traveled - BACKTRACK, Double.MAX_VALUE)
-        val step = reached.farthestStep
-        if (step == null || hit.along <= traveled + step) return hit
-        // Where the way comes back past itself, around a building or on stairs, only a clearly better place is farther along it.
-        val near = snap(at, traveled - BACKTRACK, traveled + step)
-        return if (near.distance <= hit.distance + (fix.accuracyMeters ?: 0f)) near else hit
+        val walk = walk ?: return place(at)
+        walk.move(at, now)
+        val accuracy = (fix.accuracyMeters ?: 0f).toDouble()
+        val near = snap(at, traveled - BACKTRACK, traveled + walk.reach)
+        val here = snap(walk.average, traveled - BACKTRACK, traveled + walk.reach)
+        val far = place(walk.average).takeIf { it.along > traveled + walk.reach }
+        val gap = far != null && near.distance > OFF_ROUTE && far.along - traveled <= walk.reachAfterGap
+        return when {
+            walk.hasStayed(OnWay(max(traveled, here.along), here.distance), accuracy) -> Hit(xy.last(), total, 0.0, near.bearing)
+            gap || walk.isFarther(here.onWay, far?.onWay, accuracy) -> checkNotNull(far)
+            // Not off the route: only where on it is still open.
+            far != null && near.distance > OFF_ROUTE -> Hit(at, traveled, far.distance, near.bearing)
+            else -> near.also { walk.goOn(it.along - traveled) }
+        }
     }
 
     /** A jam is only partly ahead while driving through it; the rest of its delay is what is still to come. */
     private fun delayAhead(jams: List<Jam>) =
         jams.sumOf { it.delaySeconds * min(1.0, (it.toMeters - traveled) / (it.toMeters - it.fromMeters)) }
 
-    private fun ahead(jam: Jam) = JamAhead(jam, max(0.0, jam.fromMeters - traveled))
-
-    private fun ahead(incident: Incident) = IncidentAhead(incident, max(0.0, incident.fromMeters - traveled))
-
-    private data class Hit(val point: Pair<Double, Double>, val along: Double, val distance: Double, val bearing: Double)
+    private data class Hit(val point: Pair<Double, Double>, val along: Double, val distance: Double, val bearing: Double) {
+        val onWay get() = OnWay(along, distance)
+    }
 
     private fun snap(p: Pair<Double, Double>, from: Double, to: Double): Hit {
         var best: Hit? = null

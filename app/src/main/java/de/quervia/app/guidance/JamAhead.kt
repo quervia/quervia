@@ -37,3 +37,8 @@ internal fun routeJamsLabel(jams: List<Jam>?): String? {
 internal fun jamLabel(ahead: JamAhead): String = "${ahead.jam.kind().replaceFirstChar { it.uppercase() }}${inDistance(
     ahead.meters
 )}${ahead.jam.onRoad()} · ${durationMinutes(ahead.jam.minutes())} länger"
+
+/** Seen from [traveled] metres along the route. */
+internal fun Jam.aheadOf(traveled: Double) = JamAhead(this, maxOf(0.0, fromMeters - traveled))
+
+/** Seen from [traveled] metres along the route. */

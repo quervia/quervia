@@ -190,7 +190,7 @@ internal class NavigationSession(
                 session.ensureActive()
                 val current = mutable.value ?: return@collect
                 val precise = outcome is LocationOutcome.Fix && (outcome.accuracyMeters ?: 0f) <= PRECISE_ENOUGH
-                val progress = (outcome as? LocationOutcome.Fix)?.let(navigator::update) ?: current.progress
+                val progress = (outcome as? LocationOutcome.Fix)?.let { navigator.update(it, clock()) } ?: current.progress
                 val away = precise && progress != null && !progress.arrived && progress.offRouteMeters > AWAY_METERS
                 val now = clock()
                 awaySince = if (away) {
@@ -249,7 +249,7 @@ internal class NavigationSession(
                         navigator = Navigator(fresh, pace)
                         announcer = turnAnnouncer(pace, "Neue Route.", announcer.speed, clock)
                         awaySince = null
-                        val restarted = navigator.update(fix)
+                        val restarted = navigator.update(fix, clock())
                         mutable.value = latest.copy(route = fresh, progress = restarted, routeNotice = null)
                         ensureActive()
                         onRoute(fresh)

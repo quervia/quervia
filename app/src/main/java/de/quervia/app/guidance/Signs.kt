@@ -22,4 +22,4 @@ internal fun RouteStep.shownJunction(): String? = junctionLabel()?.takeIf { turn
  * The instruction with the junction after it, where one line has to hold both: "Links halten auf die A 4 Richtung Olpe – Kreuz
  * Köln-Ost".
  */
-internal fun RouteStep.withJunction(): String = instruction() + shownJunction()?.let { " – $it" }.orEmpty()
+internal fun RouteStep.withJunction(onFoot: Boolean = false): String = instruction(onFoot) + shownJunction()?.let { " – $it" }.orEmpty()

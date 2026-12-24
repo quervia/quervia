@@ -27,10 +27,10 @@ import de.quervia.app.ui.Quervia
 /**
  * "Zuerst, ab Start": the first two steps of the route, each with how far from the start, its arrow and what to do. With large
  * type they give way first. They stand in the [room] pixels left in view below their top with their label and at least one
- * whole step, or not at all: never as a label over a row cut by what lies below.
+ * whole step, or not at all: never as a label over a row cut by what lies below. [onFoot] the start reads „Losgehen“.
  */
 @Composable
-internal fun FirstSteps(steps: List<RouteStep>, room: Int = Int.MAX_VALUE) {
+internal fun FirstSteps(steps: List<RouteStep>, room: Int = Int.MAX_VALUE, onFoot: Boolean = false) {
     if (steps.isEmpty() || LocalDensity.current.fontScale > LARGE_TYPE) return
     val colors = Quervia.colors
     val at = firstStepPlaces(steps)
@@ -51,7 +51,7 @@ internal fun FirstSteps(steps: List<RouteStep>, room: Int = Int.MAX_VALUE) {
                         modifier = Modifier.widthIn(min = 48.dp)
                     )
                     Icon(Glyphs.turn(step.turn), contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(step.withJunction(), style = Quervia.type.bodySmall, modifier = Modifier.weight(1f))
+                    Text(step.withJunction(onFoot), style = Quervia.type.bodySmall, modifier = Modifier.weight(1f))
                 }
             }
         },

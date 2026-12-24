@@ -20,7 +20,7 @@ internal data class Remaining(val full: String, val short: String = full, val sp
 
 /**
  * What remains below the time of arrival: the delay at the destination ("10 Min. später") and how long or far it is still
- * ("noch 34 Min." on a connection, "noch 1 Std. 42 Min. · 29,2 km" by bicycle or car); none with a ride gone for sure.
+ * ("noch 34 Min." on a connection, "noch 1 Std. 42 Min. · 29,2 km" by bicycle, by car or on foot); none with a ride gone for sure.
  */
 internal fun remaining(navigation: Navigation, at: Instant): Remaining? {
     val transit = navigation.transit
@@ -42,7 +42,11 @@ internal fun remaining(navigation: Navigation, at: Instant): Remaining? {
             val meters = distanceLabel(navigation.progress?.remainingMeters ?: navigation.route.meters)
             val seconds = navigation.progress?.remainingSeconds ?: navigation.route.travelSeconds
             val minutes = shownMinutes(seconds)
-            val time = durationMinutes(minutes, if (navigation.pace == Pace.CAR) ' ' else NBSP)
+            val space = when (navigation.pace) {
+                Pace.CAR -> ' '
+                Pace.BICYCLE, Pace.WALK -> NBSP
+            }
+            val time = durationMinutes(minutes, space)
             Remaining("noch $time$SEP$meters", spoken = "noch ${spokenDuration(minutes)}$SEP$meters")
         }
     }

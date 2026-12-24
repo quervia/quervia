@@ -144,7 +144,8 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
     val offered = (message as? GuidanceMessage.Offer)?.let { offeredArrival(navigation) }
     return GuidanceView(
         head = top(navigation, at),
-        then = progress?.takeIf { transit == null && !it.arrived }?.let { thenSteps(it.upcoming, navigation.destination) }.orEmpty(),
+        then = progress?.takeIf { transit == null && !it.arrived }
+            ?.let { thenSteps(it.upcoming, navigation.destination, navigation.pace.reached.rightAfter) }.orEmpty(),
         message = message,
         warnings = warnings(navigation, muted),
         notificationsOff = notificationsOff && !arrived,
@@ -178,10 +179,13 @@ private fun stageTop(navigation: Navigation, at: Instant): GuidanceTop.Stage? {
     }
 }
 
+/** How far the next step is; stairs at the very start begin where the walker stands. */
+private val NavigationProgress.distanceToNext get() = if (next.turn == Turn.DEPART) "Start" else distanceLabel(metersToNext)
+
 private fun streetTop(progress: NavigationProgress?, destination: String?): GuidanceTop = when {
     progress == null -> GuidanceTop.Waiting
     progress.arrived -> GuidanceTop.Arrived(destination, progress.next.turn)
-    else -> progress.next.let { GuidanceTop.Step(distanceLabel(progress.metersToNext), it.turn, it.instruction(), it.shownJunction()) }
+    else -> progress.next.let { GuidanceTop.Step(progress.distanceToNext, it.turn, it.instruction(), it.shownJunction()) }
 }
 
 /** When the guidance gets there: the connection's arrival, else the rest of the route from [at]; none with a ride gone for sure. */
@@ -199,7 +203,7 @@ private fun notification(navigation: Navigation, at: Instant): Pair<String, Stri
     if (progress.arrived) return "Ziel erreicht" to (navigation.destination ?: "Navigation beendet")
     val arrival = arrival(navigation, at)!!
     val to = navigation.destination?.let { " bis $it" }.orEmpty()
-    return "${distanceLabel(progress.metersToNext)} · ${progress.next.withJunction()}" to
+    return "${progress.distanceToNext} · ${progress.next.withJunction()}" to
         String.format(
             Locale.GERMANY,
             "Ankunft ca. %02d:%02d · %s%s",
@@ -258,7 +262,7 @@ internal fun statusChip(navigation: Navigation, now: Instant): String? {
     return when {
         navigation.routeNotice != null || progress == null -> null
         progress.arrived -> "Ziel"
-        else -> distanceLabel(progress.metersToNext)
+        else -> progress.distanceToNext
     }
 }
 

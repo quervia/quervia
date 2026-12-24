@@ -63,3 +63,6 @@ internal fun incidentLabel(ahead: IncidentAhead) =
 internal fun shownIncident(progress: NavigationProgress): IncidentAhead? =
     progress.nextIncident?.takeIf { it.incident.closed && it.meters <= TRAFFIC_SHOWN_WITHIN }
         ?: progress.incident?.takeIf { it.meters <= TRAFFIC_SHOWN_WITHIN }
+
+/** Seen from [traveled] metres along the route. */
+internal fun Incident.aheadOf(traveled: Double) = IncidentAhead(this, maxOf(0.0, fromMeters - traveled))

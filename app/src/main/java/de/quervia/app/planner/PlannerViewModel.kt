@@ -79,6 +79,7 @@ internal class PlannerViewModel(
     val state = mutableState.asStateFlow()
     private val bicycleRequest = LatestRequest(viewModelScope)
     private val carRequest = LatestRequest(viewModelScope)
+    private val walkRequest = LatestRequest(viewModelScope)
     private val transitRequest = LatestRequest(viewModelScope)
     private val locationRequest = LatestRequest(viewModelScope)
     private val statusRequest = LatestRequest(viewModelScope)
@@ -345,10 +346,8 @@ internal class PlannerViewModel(
         )
     }
 
-    private fun startNavigation() = when (state.value.mode) {
-        TravelMode.BICYCLE -> followRoute(Pace.BICYCLE)
-        TravelMode.CAR -> followRoute(Pace.CAR)
-        TravelMode.TRANSIT -> Unit
+    private fun startNavigation() {
+        state.value.mode.pace?.let(::followRoute)
     }
 
     /** Follows the shown route with continuous fixes until arrival or [stopNavigation]. */
@@ -357,6 +356,7 @@ internal class PlannerViewModel(
         val route = current.route ?: return
         val destination = current.destination ?: return
         navigation.start(route, destination.label, location, pace) { from -> serviceRoute(pace, from, destination.point) }
+        navigation.leadsTo(destination)
         mutableState.value = current.copy(navigation = navigation.state.value)
     }
 
@@ -369,7 +369,7 @@ internal class PlannerViewModel(
         val connection = current.connectionAt(index)?.takeIf { !it.cancelled } ?: return
         val destination = current.destination ?: Endpoint(connection.legs.last().points.last())
         val regionalOnly = current.regionalOnly
-        navigation.startTransit(connection, current.destination?.label, location, replan = { from ->
+        navigation.startTransit(connection, destination.label, location, replan = { from ->
             service.transitConnections(
                 Endpoint(from.point, from.stop?.name, stop = from.stop?.id),
                 destination,
@@ -378,6 +378,7 @@ internal class PlannerViewModel(
                 regionalOnly
             )
         }) { service.tripStatus(it) }
+        navigation.leadsTo(destination)
         mutableState.value = current.copy(navigation = navigation.state.value)
     }
 
@@ -389,9 +390,20 @@ internal class PlannerViewModel(
 
     fun dismissReplan() = navigation.dismissReplan()
 
-    /** Ends the guidance and opens the planning from the current position, departing now, e.g. when no new connection was found. */
+    /**
+     * Ends the guidance and opens the planning from the current position to where it led, departing now, e.g. when no new connection
+     * was found.
+     */
     fun searchAgainFromHere() {
+        val goal = state.value.navigation?.goal
         stopNavigation()
+        // Another destination may have come from a link meanwhile; its answers are not those to this one.
+        if (goal != null && goal != state.value.destination) {
+            cancelPlanning()
+            placeSearch.cancel()
+            mutableState.value = state.value.clearedResults()
+                .copy(destination = goal, search = null, searchOpen = false, editing = false, placeView = null)
+        }
         mutableState.value = state.value.copy(time = TransitTime.Now, mode = TravelMode.TRANSIT, bicycleAtHand = false)
         useLocation(parked = true)
     }
@@ -524,12 +536,12 @@ internal class PlannerViewModel(
         if (current.expanded != null) mutableState.value = current.copy(expanded = null)
     }
 
-    /** Asks all three modes at once for the chosen start and destination; each answer arrives on its own. */
+    /** Asks all modes of the switch at once for the chosen start and destination; each answer arrives on its own. */
     fun plan() {
         if (!state.value.complete) return
         // The shown mode first, so its answer is not queued behind the others.
         val mode = state.value.mode
-        (listOf(mode) + TravelMode.entries.filter { it != mode }).forEach(::ask)
+        (listOf(mode) + OFFERED_MODES.filter { it != mode }).forEach(::ask)
     }
 
     /** "Erneut versuchen" and "Route neu berechnen" / "Verbindungen aktualisieren": only the shown mode is asked again. */
@@ -540,6 +552,7 @@ internal class PlannerViewModel(
     private fun cancelPlanning() {
         bicycleRequest.cancel()
         carRequest.cancel()
+        walkRequest.cancel()
         transitRequest.cancel()
         suggestions.cancel()
     }
@@ -553,6 +566,7 @@ internal class PlannerViewModel(
         when (mode) {
             TravelMode.BICYCLE -> askRoute(mode, bicycleRequest) { serviceRoute(Pace.BICYCLE, start, destination) }
             TravelMode.CAR -> askRoute(mode, carRequest) { serviceRoute(Pace.CAR, start, destination) }
+            TravelMode.WALK -> askRoute(mode, walkRequest) { serviceRoute(Pace.WALK, start, destination) }
             TravelMode.TRANSIT -> {
                 suggestions.cancel()
                 // "Abfahrt jetzt": the departure time is taken when the request is made.
@@ -591,6 +605,7 @@ internal class PlannerViewModel(
     private suspend fun serviceRoute(pace: Pace, start: MapPoint, destination: MapPoint) = when (pace) {
         Pace.BICYCLE -> service.bicycleRoute(start, destination)
         Pace.CAR -> service.carRoute(start, destination)
+        Pace.WALK -> service.walkRoute(start, destination)
     }
 
     private fun askRoute(mode: TravelMode, request: LatestRequest, route: suspend () -> BicycleRoute) {
@@ -656,6 +671,9 @@ internal class PlannerViewModel(
         if (destinationWithoutStart && location.access() != LocationAccess.NONE) useLocation()
     }
 }
+
+/** The modes planned for every start and destination: those the switch has a field for, so not yet the way on foot. */
+private val OFFERED_MODES = listOf(TravelMode.BICYCLE, TravelMode.TRANSIT, TravelMode.CAR)
 
 /** [PlannerState.expanded] and the guided connection when it is the Bike & Ride suggestion. */
 internal const val SUGGESTION = -1

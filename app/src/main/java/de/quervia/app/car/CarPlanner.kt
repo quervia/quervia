@@ -10,12 +10,9 @@ import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.PlanningService
 import de.quervia.app.data.SavedDestinations
-import de.quervia.app.data.label
 import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.guidance.Pace
 import de.quervia.app.planner.Endpoint
-import de.quervia.app.planner.label
-import de.quervia.app.transit.label
 import kotlinx.coroutines.CancellationException
 
 /** Why the car cannot plan right now, as the car display says it: a short title and what to do. */
@@ -150,6 +147,7 @@ internal class CarPlanner(
         val destination = plan.destination
         val source = if (autoDrive) SimulatedDrive(plan.route) else location()
         navigation.start(plan.route, destination.label, source, Pace.CAR) { from -> service().carRoute(from, destination.point) }
+        navigation.leadsTo(destination)
     }
 
     companion object {

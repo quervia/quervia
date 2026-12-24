@@ -8,6 +8,7 @@ import de.quervia.app.data.NO_CONNECTION
 import de.quervia.app.data.NO_REGIONAL_CONNECTION
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.planningResult
+import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TripRef
@@ -27,16 +28,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** A started bicycle navigation; [progress] is null until the first usable fix arrives. */
+/** A started navigation; [progress] is null until the first usable fix arrives. */
 internal data class Navigation(
     val route: BicycleRoute,
+    /** The name of the destination. */
     val destination: String? = null,
     val progress: NavigationProgress? = null,
     val notice: String? = null,
     val speechProblem: String? = null,
     /** Set while the rider is away from the route: being replanned, or why replanning failed. */
     val routeNotice: String? = null,
-    /** The connection being accompanied; null for a bicycle navigation. */
+    /** The connection being accompanied; null on a street route. */
     val connection: TransitConnection? = null,
     val transit: TransitProgress? = null,
     /** How the route is travelled; only a car navigation is shown on the car display. */
@@ -47,7 +49,9 @@ internal data class Navigation(
      */
     val roughFix: LocationOutcome.Fix? = null,
     /** A new search for the rest of the connection, its state and what it found; null while there is none to show. */
-    val replan: TransitReplan? = null
+    val replan: TransitReplan? = null,
+    /** The place the guidance leads to, as it was chosen when it began ([NavigationSession.leadsTo]); planning beside it leaves it. */
+    val goal: Endpoint? = null
 ) {
     /**
      * At the destination. On a connection [progress] is only the current walk, and a walk that reaches its stop goes on to the
@@ -170,8 +174,8 @@ internal class NavigationSession(
         replanner = null
         transitStep = null
         output?.stop()
-        var navigator = Navigator(route, closeFollow = maxOf(Navigator.CLOSE_FOLLOW, pace.thenWithin))
-        var announcer = Announcer(clock = clock, pace = pace)
+        var navigator = Navigator(route, pace)
+        var announcer = turnAnnouncer(pace, clock = clock)
         val speaker = guidance().also { it.start() }
         output = speaker
         mutable.value = Navigation(route, destination, pace = pace)
@@ -186,7 +190,7 @@ internal class NavigationSession(
                 session.ensureActive()
                 val current = mutable.value ?: return@collect
                 val precise = outcome is LocationOutcome.Fix && (outcome.accuracyMeters ?: 0f) <= PRECISE_ENOUGH
-                val progress = (outcome as? LocationOutcome.Fix)?.let(navigator::update) ?: current.progress
+                val progress = (outcome as? LocationOutcome.Fix)?.let { navigator.update(it, clock()) } ?: current.progress
                 val away = precise && progress != null && !progress.arrived && progress.offRouteMeters > AWAY_METERS
                 val now = clock()
                 awaySince = if (away) {
@@ -226,8 +230,7 @@ internal class NavigationSession(
                     )
                     LocationOutcome.NoFix -> current.copy(notice = "Gerade kein Standort. Die Route bleibt sichtbar.")
                 }
-                val said = if (outcome is LocationOutcome.Fix && routeNotice == null) next.progress?.let(announcer::next) else null
-                said?.let { speaker.announce(it, speak = !mutableMuted.value) }
+                if (outcome is LocationOutcome.Fix && routeNotice == null) next.progress?.let { speaker.guide(announcer, it) }
                 mutable.value = next.copy(speechProblem = speaker.problem)
                 // Launched only after this fix is stored: the main dispatcher may run a quick answer at once.
                 replanFrom?.let { fix ->
@@ -243,21 +246,31 @@ internal class NavigationSession(
                             )
                             return@launch
                         }
-                        navigator = Navigator(fresh, closeFollow = maxOf(Navigator.CLOSE_FOLLOW, pace.thenWithin))
-                        announcer = Announcer("Neue Route.", pace, announcer.speed, clock)
+                        navigator = Navigator(fresh, pace)
+                        announcer = turnAnnouncer(pace, "Neue Route.", announcer.speed, clock)
                         awaySince = null
-                        val restarted = navigator.update(fix)
+                        val restarted = navigator.update(fix, clock())
                         mutable.value = latest.copy(route = fresh, progress = restarted, routeNotice = null)
                         ensureActive()
                         onRoute(fresh)
                         ensureActive()
-                        restarted?.let(announcer::next)?.let { speaker.announce(it, speak = !mutableMuted.value) }
+                        restarted?.let { speaker.guide(announcer, it) }
                     }
                 }
                 if (next.arrived) job?.cancel()
             }
         }
         job?.start()
+    }
+
+    /** Names the chosen place the guidance just started leads to; the route may end a little beside it, at the street. */
+    fun leadsTo(goal: Endpoint) {
+        mutable.value = mutable.value?.copy(goal = goal)
+    }
+
+    private fun Guidance.guide(announcer: TurnAnnouncer, progress: NavigationProgress) {
+        val heard = !mutableMuted.value
+        announcer.next(progress, heard)?.let { announce(it, speak = heard && !it.quiet) }
     }
 
     /**

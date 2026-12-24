@@ -236,9 +236,10 @@ class MainActivity : ComponentActivity() {
                     // The controls over the map, which its stop names and pills keep clear of.
                     val obstacles = remember { MapObstacles() }
                     CompositionLocalProvider(LocalMapObstacles provides obstacles) {
-                        if (state.navigation != null) {
+                        val navigation = state.navigation
+                        if (navigation != null) {
                             NavigationScreen(
-                                state, service.mapStyle, app.navigation, model::stopNavigation, model::replanTransit,
+                                navigation, service.mapStyle, app.navigation, model::stopNavigation, model::replanTransit,
                                 model::adoptConnection, model::dismissReplan, model::searchAgainFromHere, model.now
                             )
                         } else {

@@ -3,11 +3,11 @@ package de.quervia.app.guidance
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.EARTH_RADIUS_METERS
 import de.quervia.app.data.FULL_CIRCLE_DEGREES
-import de.quervia.app.data.Incident
 import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.METERS_PER_KILOMETER
+import de.quervia.app.data.MILLIS_PER_SECOND
 import de.quervia.app.data.MINUTES_PER_HOUR
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.SECONDS_PER_MINUTE
@@ -40,14 +40,17 @@ internal enum class Turn {
     ARRIVE
 }
 
-/** The kind of way a step without a street name leads onto, as the own service tells it from the map's road class. */
-internal enum class Way { CYCLEWAY, PATH, TRACK, SERVICE, ROAD }
+/**
+ * The kind of way a step without a street name leads onto, as the own service tells it from the map's road class. On foot [STAIRS]
+ * also come with a street name.
+ */
+internal enum class Way { CYCLEWAY, PATH, TRACK, SERVICE, ROAD, STAIRS }
 
 /**
  * One manoeuvre of a route: what to do at [point], then follow [street] for [meters]. By car the step may also name the road
  * number [ref], the destinations on the signs [towards] with their road number [towardsRef], and the motorway [junction].
  * By bicycle a step without a street name may name the kind of [way] it leads onto; [sameWay] when the step before it was
- * on the same kind of unnamed way.
+ * on the same kind of unnamed way. On foot stairs are always a step of their own.
  */
 internal data class RouteStep(
     val turn: Turn,
@@ -63,55 +66,16 @@ internal data class RouteStep(
     val sameWay: Boolean = false
 )
 
+/** Whether there is nothing to do at the step: the way only goes on, and not onto stairs. */
+internal val RouteStep.goesOn get() = (turn == Turn.CONTINUE || turn == Turn.DEPART) && way != Way.STAIRS
+
+/** Whether the way begins with something to do: on stairs. */
+private val List<RouteStep>.startsOnStairs get() = firstOrNull()?.let { it.turn == Turn.DEPART && !it.goesOn } == true
+
 /** Marks each step that stays on the same kind of unnamed way as the step before it. */
 internal fun List<RouteStep>.withSameWays(): List<RouteStep> = mapIndexed { index, step ->
     val before = getOrNull(index - 1)
     step.copy(sameWay = step.street == null && step.way != null && before?.street == null && before?.way == step.way)
-}
-
-/**
- * Where the step leads: the street by name, else the road the signs name ("auf die A 3"), else the kind of way without a name
- * („auf den Radweg“, „auf den Weg“, and „, weiter auf dem Radweg“ when the same kind of way goes on after a turn).
- */
-internal fun RouteStep.onto(): String = street?.let { " auf $it" } ?: (towardsRef ?: ref)?.let { " auf die $it" } ?: wayName()?.let {
-    if (sameWay) ", weiter auf dem $it" else " auf den $it"
-}.orEmpty()
-
-/** The kind of way a rider can tell apart; service roads and other roads without a name are not named. */
-private fun RouteStep.wayName(): String? = when (way) {
-    Way.CYCLEWAY -> "Radweg"
-    Way.PATH, Way.TRACK -> "Weg"
-    Way.SERVICE, Way.ROAD, null -> null
-}
-
-/**
- * What to do, in one short line: the manoeuvre, where it leads and at a fork of the signs only their first place ("Links halten auf
- * die A 4 Richtung Olpe"). The junction stands on a line of its own ([junctionLabel]); further places only the voice says.
- */
-internal fun RouteStep.instruction(): String {
-    if (turn == Turn.KEEP_LEFT || turn == Turn.KEEP_RIGHT) {
-        val side = if (turn == Turn.KEEP_LEFT) "Links halten" else "Rechts halten"
-        return side + onto() + firstPlace()?.let { " Richtung $it" }.orEmpty()
-    }
-    val on = onto()
-    return when (turn) {
-        Turn.DEPART -> if (on.isEmpty()) "Losfahren" else "Los$on"
-        Turn.CONTINUE -> when {
-            on.isEmpty() -> "Geradeaus weiter"
-            sameWay && wayName() != null -> "Weiter auf dem ${wayName()}"
-            else -> "Weiter$on"
-        }
-        Turn.SLIGHT_LEFT -> "Leicht links$on"
-        Turn.LEFT -> "Links abbiegen$on"
-        Turn.SHARP_LEFT -> "Scharf links$on"
-        Turn.SLIGHT_RIGHT -> "Leicht rechts$on"
-        Turn.RIGHT -> "Rechts abbiegen$on"
-        Turn.SHARP_RIGHT -> "Scharf rechts$on"
-        Turn.UTURN -> "Wenden$on"
-        Turn.ROUNDABOUT -> (exit?.let { "Im Kreisverkehr $it. Ausfahrt" } ?: "In den Kreisverkehr") + on
-        Turn.KEEP_LEFT, Turn.KEEP_RIGHT -> error("handled above")
-        Turn.ARRIVE -> "Zum Ziel"
-    }
 }
 
 internal fun durationLabel(seconds: Double) = durationMinutes(shownMinutes(seconds))
@@ -189,13 +153,19 @@ internal data class NavigationProgress(
     val nextIncident: IncidentAhead? = null,
     /** The share of the route's length the rider has come, 0 to 1. */
     val traveledShare: Double = 0.0
-)
+) {
+    /** [next] and all steps after it, each with how far ahead of the rider it comes. */
+    val ahead get() = listOf(next to metersToNext) + upcoming.map { (step, after) -> step to metersToNext + after }
+}
 
 /**
- * Follows a rider along one route. Fixes are placed on the nearest stretch of the route ahead; the position never jumps
- * back by more than a few metres, so one stray fix does not undo progress, and fixes less precise than [maxAccuracy] are ignored.
+ * Follows a rider along one route, travelled at [pace]. Fixes are placed on the nearest stretch of the route ahead; the position
+ * never jumps back by more than a few metres, so one stray fix does not undo progress, and fixes less precise than [maxAccuracy]
+ * are ignored.
  */
-internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float = 50f, private val closeFollow: Double = CLOSE_FOLLOW) {
+internal class Navigator(private val route: BicycleRoute, pace: Pace = Pace.BICYCLE, val maxAccuracy: Float = 50f) {
+    private val closeFollow = max(CLOSE_FOLLOW, pace.announcing.thenWithin)
+    private val reached = pace.reached
     private val origin = route.points.first()
     private val metersPerLon = metersPerDegreeLongitude(origin.latitude)
     private val xy = route.points.map(::project)
@@ -208,6 +178,7 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
     private val speed = if (route.seconds > 0) total / route.seconds else 4.5
     private val steps: List<Pair<RouteStep, Double>> = buildList {
         var from = 0.0
+        if (route.steps.startsOnStairs) add(route.steps.first() to 0.0)
         for (step in route.steps.drop(1)) {
             val at = snap(project(step.point), from, Double.MAX_VALUE).along
             add(step to at)
@@ -215,17 +186,25 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
         }
         add(RouteStep(Turn.ARRIVE, null, route.points.last(), 0.0) to total)
     }
+
+    /** Up to where a start on stairs is the next thing to do: the first position is rarely right at the start. */
+    private val startUntil = if (route.steps.startsOnStairs) min(START_SHOWN, steps[1].second / 2) else 0.0
+    private val walk = if (reached.wayHasToHold) WalkPlace(xy.last(), reached.destination) else null
+    private var lastFix = 0L
     private var traveled = 0.0
     var progress: NavigationProgress? = null
         private set
 
-    fun update(fix: LocationOutcome.Fix): NavigationProgress? {
+    /** [now]: when [fix] came, in milliseconds; a second after the one before where nothing is said. */
+    fun update(fix: LocationOutcome.Fix, now: Long = lastFix + MILLIS_PER_SECOND): NavigationProgress? {
         if ((fix.accuracyMeters ?: 0f) > maxAccuracy) return progress
-        val hit = snap(project(fix.point), traveled - BACKTRACK, traveled + LOOKAHEAD)
-            .takeIf { it.distance <= OFF_ROUTE } ?: snap(project(fix.point), traveled - BACKTRACK, Double.MAX_VALUE)
+        lastFix = now
+        val hit = place(fix, now)
         // Off the route a fix says nothing about progress along it.
         if (hit.distance <= OFF_ROUTE) traveled = max(traveled, hit.along)
-        val index = steps.indexOfFirst { it.second > traveled + PASSED }.let { if (it < 0) steps.lastIndex else it }
+        val index = steps.indexOfFirst { (step, at) ->
+            (if (step.turn == Turn.DEPART) startUntil else at) > traveled + reached.manoeuvre
+        }.let { if (it < 0) steps.lastIndex else it }
         val (next, at) = steps[index]
         val following = steps.getOrNull(index + 1)?.takeIf { it.second - at < closeFollow }
         val remaining = max(0.0, total - traveled)
@@ -245,25 +224,50 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
             ),
             then = following?.first, thenAfterMeters = following?.let { it.second - at },
             remainingMeters = remaining, remainingSeconds = remaining / speed + delayAhead(jams),
-            arrived = remaining < ARRIVED || dist(project(fix.point), xy.last()) < ARRIVED,
-            jam = jams.firstOrNull()?.let(::ahead),
-            nextJam = jams.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
-            upcoming = steps.drop(index + 1).map { it.first to it.second - at },
-            incident = route.incidents?.onRoute?.firstOrNull { it.toMeters > traveled }?.let(::ahead),
-            nextIncident = route.incidents?.onRoute?.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
+            arrived = arrived(fix, remaining),
+            jam = jams.firstOrNull()?.aheadOf(traveled),
+            nextJam = jams.firstOrNull { it.fromMeters > traveled }?.aheadOf(traveled),
+            upcoming = steps.drop(index + 1).map { it.first to it.second - max(at, min(traveled, startUntil)) },
+            incident = route.incidents?.onRoute?.firstOrNull { it.toMeters > traveled }?.aheadOf(traveled),
+            nextIncident = route.incidents?.onRoute?.firstOrNull { it.fromMeters > traveled }?.aheadOf(traveled),
             traveledShare = if (total > 0) min(traveled, total) / total else 0.0
         ).also { progress = it }
+    }
+
+    /** Near the end of the way, or right beside the destination: a poor position may never come to lie at the end of the way. */
+    private fun arrived(fix: LocationOutcome.Fix, remaining: Double) = remaining < reached.destination ||
+        (remaining < reached.destinationWayLeft && dist(project(fix.point), xy.last()) < reached.destination)
+
+    /** Where on the route ahead [at] lies. */
+    private fun place(at: Pair<Double, Double>) = snap(at, traveled - BACKTRACK, traveled + LOOKAHEAD)
+        .takeIf { it.distance <= OFF_ROUTE } ?: snap(at, traveled - BACKTRACK, Double.MAX_VALUE)
+
+    /** As [place], but on foot a place much farther along has to hold first ([WalkPlace]). */
+    private fun place(fix: LocationOutcome.Fix, now: Long): Hit {
+        val at = project(fix.point)
+        val walk = walk ?: return place(at)
+        walk.move(at, now)
+        val accuracy = (fix.accuracyMeters ?: 0f).toDouble()
+        val near = snap(at, traveled - BACKTRACK, traveled + walk.reach)
+        val here = snap(walk.average, traveled - BACKTRACK, traveled + walk.reach)
+        val far = place(walk.average).takeIf { it.along > traveled + walk.reach }
+        val gap = far != null && near.distance > OFF_ROUTE && far.along - traveled <= walk.reachAfterGap
+        return when {
+            walk.hasStayed(OnWay(max(traveled, here.along), here.distance), accuracy) -> Hit(xy.last(), total, 0.0, near.bearing)
+            gap || walk.isFarther(here.onWay, far?.onWay, accuracy) -> checkNotNull(far)
+            // Not off the route: only where on it is still open.
+            far != null && near.distance > OFF_ROUTE -> Hit(at, traveled, far.distance, near.bearing)
+            else -> near.also { walk.goOn(it.along - traveled) }
+        }
     }
 
     /** A jam is only partly ahead while driving through it; the rest of its delay is what is still to come. */
     private fun delayAhead(jams: List<Jam>) =
         jams.sumOf { it.delaySeconds * min(1.0, (it.toMeters - traveled) / (it.toMeters - it.fromMeters)) }
 
-    private fun ahead(jam: Jam) = JamAhead(jam, max(0.0, jam.fromMeters - traveled))
-
-    private fun ahead(incident: Incident) = IncidentAhead(incident, max(0.0, incident.fromMeters - traveled))
-
-    private data class Hit(val point: Pair<Double, Double>, val along: Double, val distance: Double, val bearing: Double)
+    private data class Hit(val point: Pair<Double, Double>, val along: Double, val distance: Double, val bearing: Double) {
+        val onWay get() = OnWay(along, distance)
+    }
 
     private fun snap(p: Pair<Double, Double>, from: Double, to: Double): Hit {
         var best: Hit? = null
@@ -299,25 +303,25 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
         (p.longitude - origin.longitude) * metersPerLon to (p.latitude - origin.latitude) * METERS_PER_DEGREE_LATITUDE
     private fun unproject(q: Pair<Double, Double>) =
         MapPoint(origin.latitude + q.second / METERS_PER_DEGREE_LATITUDE, origin.longitude + q.first / metersPerLon)
-    private fun dist(a: Pair<Double, Double>, b: Pair<Double, Double>) = hypot(a.first - b.first, a.second - b.second)
-
-    private fun meters(a: MapPoint, b: MapPoint): Double {
-        val dLat = Math.toRadians(b.latitude - a.latitude)
-        val dLon = Math.toRadians(b.longitude - a.longitude)
-        val h = sin(dLat / 2).pow(2) + cos(Math.toRadians(a.latitude)) * cos(Math.toRadians(b.latitude)) * sin(dLon / 2).pow(2)
-        return 2 * EARTH_RADIUS_METERS * asin(sqrt(min(1.0, h)))
-    }
 
     companion object {
-        const val CLOSE_FOLLOW = 150.0
+        private const val CLOSE_FOLLOW = 150.0
         private const val BACKTRACK = 15.0
         private const val LOOKAHEAD = 400.0
 
+        /** How far along a start on stairs is still shown and named. */
+        private const val START_SHOWN = 10.0
+
         /** How far a fix may lie from the route and still count as on it. */
         internal const val OFF_ROUTE = 40.0
-        private const val PASSED = 5.0
-        private const val ARRIVED = 25.0
-
-        /** Steps after the next kept for the rows: the one after it upright, a few more across. */
     }
+}
+
+private fun dist(a: Pair<Double, Double>, b: Pair<Double, Double>) = hypot(a.first - b.first, a.second - b.second)
+
+private fun meters(a: MapPoint, b: MapPoint): Double {
+    val dLat = Math.toRadians(b.latitude - a.latitude)
+    val dLon = Math.toRadians(b.longitude - a.longitude)
+    val h = sin(dLat / 2).pow(2) + cos(Math.toRadians(a.latitude)) * cos(Math.toRadians(b.latitude)) * sin(dLon / 2).pow(2)
+    return 2 * EARTH_RADIUS_METERS * asin(sqrt(min(1.0, h)))
 }

@@ -2,7 +2,7 @@ package de.quervia.app.guidance
 
 /**
  * A manoeuvre after the next one: [instruction] is the destination's name for the arrival. [rightAfter] where it follows the
- * manoeuvre listed above it within [RIGHT_AFTER_METERS]: both would round to the same distance.
+ * manoeuvre listed above it so closely that both could round to the same distance ([Reached.rightAfter]).
  */
 internal data class ThenStep(val turn: Turn, val instruction: String, val afterMeters: Double, val rightAfter: Boolean = false) {
     val after get() = if (rightAfter) "direkt danach" else "in ${distanceLabel(afterMeters)}"
@@ -17,17 +17,18 @@ internal data class ThenStep(val turn: Turn, val instruction: String, val afterM
 
 /**
  * The manoeuvres after the next one, each [after] metres ahead. The first one, "Dann", always says how far; below it a manoeuvre
- * close behind the one above says "direkt danach".
+ * within [rightAfter] behind the one above says "direkt danach".
  */
-internal fun thenSteps(upcoming: List<Pair<RouteStep, Double>>, destination: String?): List<ThenStep> =
-    upcoming.mapIndexed { index, (step, after) ->
-        val above = upcoming.getOrNull(index - 1)?.second
-        ThenStep(
-            step.turn,
-            if (step.turn == Turn.ARRIVE) destination.orEmpty() else step.instruction(),
-            after,
-            rightAfter = above != null && after - above < RIGHT_AFTER_METERS
-        )
-    }
-
-internal const val RIGHT_AFTER_METERS = 100.0
+internal fun thenSteps(
+    upcoming: List<Pair<RouteStep, Double>>,
+    destination: String?,
+    rightAfter: Double = Pace.BICYCLE.reached.rightAfter
+): List<ThenStep> = upcoming.mapIndexed { index, (step, after) ->
+    val above = upcoming.getOrNull(index - 1)?.second
+    ThenStep(
+        step.turn,
+        if (step.turn == Turn.ARRIVE) destination.orEmpty() else step.instruction(),
+        after,
+        rightAfter = above != null && after - above < rightAfter
+    )
+}

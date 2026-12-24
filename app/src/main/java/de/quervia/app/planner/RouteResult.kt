@@ -31,16 +31,20 @@ import de.quervia.app.ui.SEP
 import java.time.ZonedDateTime
 
 /**
- * The bicycle or car route: the duration, below it distance and arrival, by car that the time knows no traffic, by bicycle how
- * far it climbs. Nothing here gives way: where the panel is low, as across at large fonts, what follows distance and arrival
+ * The route by bicycle, by car or on foot: the duration, below it distance and arrival, by car that the time knows no traffic, by
+ * bicycle how far it climbs. Nothing here gives way: where the panel is low, as across at large fonts, what follows distance and arrival
  * scrolls under the button's fade and stays reachable.
  */
 @Composable
 internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime) {
     val arrival = routeArrival(now, route.travelSeconds).withZoneSameInstant(PlanningZone)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val car = state.mode == TravelMode.CAR
-        Icon(if (car) Glyphs.Car else Glyphs.Bicycle, if (car) "Mit dem Auto" else "Mit dem Rad", Modifier.size(32.dp))
+        val (glyph, name) = when (state.mode) {
+            TravelMode.CAR -> Glyphs.Car to "Mit dem Auto"
+            TravelMode.WALK -> Glyphs.Walk to "Zu Fuß"
+            TravelMode.BICYCLE, TravelMode.TRANSIT -> Glyphs.Bicycle to "Mit dem Rad"
+        }
+        Icon(glyph, name, Modifier.size(32.dp))
         Text(
             durationLabel(route.travelSeconds),
             style = Quervia.type.display,

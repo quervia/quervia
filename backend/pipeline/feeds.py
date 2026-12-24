@@ -47,9 +47,9 @@ GTFS_REQUIRED = ("agency.txt", "stops.txt", "routes.txt", "trips.txt", "stop_tim
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 # What a build of each timetable downloads; the other timetables' files are left alone.
 TIMETABLE_SOURCES = {
-    "gtfs.de": {f"gtfs-de-{feed}.zip" for feed in TRANSIT_FEEDS},
-    "delfi": {"gtfs-de-fv.zip", DELFI_SOURCE, VRS_SOURCE},
+    timetable: {DELFI_SOURCE if feed == "delfi" else f"gtfs-de-{feed}.zip" for feed in feeds} for timetable, feeds in TIMETABLES.items()
 }
+TIMETABLE_SOURCES["delfi"].add(VRS_SOURCE)
 # The sources whose new publication renews a release of each timetable: realtime only matches the newest timetables of its
 # feed, gtfs.de's trip ids change with every publication, and gtfs.de publishes its three feeds together.
 PUBLICATIONS = {"gtfs.de": ("gtfs-de-nv.zip",), "delfi": ("gtfs-de-fv.zip", DELFI_SOURCE)}
@@ -120,8 +120,13 @@ def inspect_gtfs(path, today):
 
 def table(feed, name):
     """The rows of one table of an open feed as dicts, and its header."""
-    reader = csv.DictReader(io.TextIOWrapper(feed.open(name), "utf-8-sig", newline=""))
+    reader = dict_rows(feed, name)
     return list(reader), list(reader.fieldnames or [])
+
+
+def dict_rows(feed, name):
+    """A table of an open feed as dicts, one at a time."""
+    return csv.DictReader(io.TextIOWrapper(feed.open(name), "utf-8-sig", newline=""))
 
 
 def rewrite(source, target, name, header, rows):

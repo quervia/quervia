@@ -40,14 +40,23 @@ internal class InterruptedKeyboard(val pause: suspend (Long) -> Unit = { withCon
 
 internal val LocalInterruptedKeyboard = staticCompositionLocalOf { InterruptedKeyboard() }
 
-/** The window's [InterruptedKeyboard]. Once a keyboard is seen to go, no hiding is outstanding: the next to go was closed by the user. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The window's [InterruptedKeyboard]. */
 @Composable
 internal fun rememberInterruptedKeyboard(create: () -> InterruptedKeyboard = { InterruptedKeyboard() }): InterruptedKeyboard {
     val interrupted = remember { create() }
+    WatchKeyboard(interrupted)
+    return interrupted
+}
+
+/**
+ * Once a keyboard is seen to go, no hiding is outstanding: the next to go was closed by the user. On its own, because a composable that
+ * returns a value would have the whole screen composed again whenever the keyboard comes or goes.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WatchKeyboard(interrupted: InterruptedKeyboard) {
     val visible by rememberUpdatedState(WindowInsets.isImeVisible)
     LaunchedEffect(interrupted) { snapshotFlow { visible }.drop(1).collect { if (!it) interrupted.hidesUntil = 0 } }
-    return interrupted
 }
 
 /**

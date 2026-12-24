@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -45,6 +47,7 @@ internal class InterruptedKeyboardTest {
     private var shown = false
     private var seen = false
     private var asked = 0
+    private var composed = 0
     private var pause: CompletableDeferred<Unit>? = null
 
     private val keyboard = object : SoftwareKeyboardController {
@@ -56,11 +59,17 @@ internal class InterruptedKeyboardTest {
         override fun hide() = report(false)
     }
 
+    /** On its own, so that what it reads composes nothing else again. */
     @OptIn(ExperimentalLayoutApi::class)
-    @Before
-    fun showTheFields() = compose.setContent {
-        view = LocalView.current
+    @Composable
+    private fun SeeTheKeyboard() {
         seen = WindowInsets.isImeVisible
+    }
+
+    @Before fun showTheFields() = compose.setContent {
+        SideEffect { composed++ }
+        view = LocalView.current
+        SeeTheKeyboard()
         CompositionLocalProvider(
             LocalSoftwareKeyboardController provides keyboard,
             LocalInterruptedKeyboard provides rememberInterruptedKeyboard {
@@ -159,6 +168,14 @@ internal class InterruptedKeyboardTest {
         letThePausePass()
         assertFalse(shown)
         assertEquals(0, asked)
+    }
+
+    @Test fun theScreenIsNotComposedAgainWhenTheKeyboardComesOrGoes() {
+        compose.waitForIdle()
+        val before = composed
+        keyboard(true)
+        keyboard(false)
+        assertEquals(before, composed)
     }
 
     @Test fun afterASearchItStaysHidden() {

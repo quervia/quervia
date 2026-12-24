@@ -54,6 +54,7 @@ internal fun SearchField(
     var selectOnFocus by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
+    if (focused) WantKeyboard()
     val searchable = text.trim().length >= 2
     val submit = {
         if (searchable) {

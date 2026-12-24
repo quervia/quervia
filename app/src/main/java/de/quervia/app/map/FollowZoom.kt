@@ -35,10 +35,13 @@ internal enum class FollowReach(val meters: Double) {
 
     companion object {
         /** By bicycle or car the map zooms out as far as the next turn needs; the walks of a connection keep street level. */
-        fun of(navigation: Navigation): FollowReach? = when {
-            navigation.connection != null -> null
-            navigation.pace == Pace.CAR -> CAR
-            else -> BICYCLE
+        fun of(navigation: Navigation): FollowReach? = if (navigation.connection != null) {
+            null
+        } else {
+            when (navigation.pace) {
+                Pace.BICYCLE -> BICYCLE
+                Pace.CAR -> CAR
+            }
         }
     }
 }

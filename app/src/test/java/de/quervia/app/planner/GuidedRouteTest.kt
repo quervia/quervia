@@ -5,6 +5,7 @@ import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.MapPoint
 import de.quervia.app.guidance.Navigator
+import de.quervia.app.guidance.Pace
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
 import de.quervia.app.map.metersBetween
@@ -34,16 +35,19 @@ class GuidedRouteTest {
     private fun length(points: List<MapPoint>) = points.zipWithNext(::metersBetween).sum()
 
     @Test fun `in planning the whole route is in ink without a mark`() {
-        listOf(false to RouteLook.BIKE, true to RouteLook.CAR).forEach { (car, look) ->
-            val drawn = route.mapRoute(car, null)
+        listOf(Pace.BICYCLE to RouteLook.BIKE, Pace.CAR to RouteLook.CAR).forEach { (pace, look) ->
+            val drawn = route.mapRoute(pace, null)
             assertEquals(listOf(look), drawn.legs.map { it.look })
             assertNull(drawn.turn)
         }
     }
 
     @Test fun `two kilometres in, what lies behind is grey and the next turn is marked`() {
-        listOf(false to (RouteLook.RIDDEN to RouteLook.BIKE), true to (RouteLook.DRIVEN to RouteLook.CAR)).forEach { (car, looks) ->
-            val drawn = route.mapRoute(car, at(2_000.0))
+        listOf(
+            Pace.BICYCLE to (RouteLook.RIDDEN to RouteLook.BIKE),
+            Pace.CAR to (RouteLook.DRIVEN to RouteLook.CAR)
+        ).forEach { (pace, looks) ->
+            val drawn = route.mapRoute(pace, at(2_000.0))
             assertEquals(listOf(looks.first, looks.second), drawn.legs.map { it.look })
             // Two of five kilometres: the grey part ends where the arrow is.
             assertEquals(.4, length(drawn.legs[0].points) / length(points), .002)
@@ -53,7 +57,7 @@ class GuidedRouteTest {
     }
 
     @Test fun `past a turn the mark moves to the next one and none marks the destination`() {
-        assertEquals(points[8], route.mapRoute(false, at(3_200.0)).turn)
-        assertNull(route.mapRoute(false, at(4_500.0)).turn)
+        assertEquals(points[8], route.mapRoute(Pace.BICYCLE, at(3_200.0)).turn)
+        assertNull(route.mapRoute(Pace.BICYCLE, at(4_500.0)).turn)
     }
 }

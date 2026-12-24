@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.DestinationStore
 import de.quervia.app.data.LocationAccess
 import de.quervia.app.data.LocationOutcome
@@ -344,15 +345,18 @@ internal class PlannerViewModel(
         )
     }
 
-    /** Follows the shown bicycle or car route with continuous fixes until arrival or [stopNavigation]. */
-    private fun startNavigation() {
+    private fun startNavigation() = when (state.value.mode) {
+        TravelMode.BICYCLE -> followRoute(Pace.BICYCLE)
+        TravelMode.CAR -> followRoute(Pace.CAR)
+        TravelMode.TRANSIT -> Unit
+    }
+
+    /** Follows the shown route with continuous fixes until arrival or [stopNavigation]. */
+    private fun followRoute(pace: Pace) {
         val current = state.value
         val route = current.route ?: return
         val destination = current.destination ?: return
-        val car = current.mode == TravelMode.CAR
-        navigation.start(route, destination.label, location, if (car) Pace.CAR else Pace.BICYCLE) { from ->
-            if (car) service.carRoute(from, destination.point) else service.bicycleRoute(from, destination.point)
-        }
+        navigation.start(route, destination.label, location, pace) { from -> serviceRoute(pace, from, destination.point) }
         mutableState.value = current.copy(navigation = navigation.state.value)
     }
 
@@ -547,18 +551,8 @@ internal class PlannerViewModel(
         val start = from.point
         val destination = to.point
         when (mode) {
-            TravelMode.BICYCLE, TravelMode.CAR -> {
-                val car = mode == TravelMode.CAR
-                mutableState.value = current.withRoute(mode, RouteAnswer(loading = true))
-                (if (car) carRequest else bicycleRequest).launch({
-                    if (car) service.carRoute(start, destination) else service.bicycleRoute(start, destination)
-                }) { result ->
-                    result.fold(
-                        { mutableState.value = state.value.withRoute(mode, RouteAnswer(route = it)) },
-                        { failed(mode, it.problem("Die Route konnte nicht geladen werden. Bitte erneut versuchen.")) }
-                    )
-                }
-            }
+            TravelMode.BICYCLE -> askRoute(mode, bicycleRequest) { serviceRoute(Pace.BICYCLE, start, destination) }
+            TravelMode.CAR -> askRoute(mode, carRequest) { serviceRoute(Pace.CAR, start, destination) }
             TravelMode.TRANSIT -> {
                 suggestions.cancel()
                 // "Abfahrt jetzt": the departure time is taken when the request is made.
@@ -591,6 +585,21 @@ internal class PlannerViewModel(
                     )
                 }
             }
+        }
+    }
+
+    private suspend fun serviceRoute(pace: Pace, start: MapPoint, destination: MapPoint) = when (pace) {
+        Pace.BICYCLE -> service.bicycleRoute(start, destination)
+        Pace.CAR -> service.carRoute(start, destination)
+    }
+
+    private fun askRoute(mode: TravelMode, request: LatestRequest, route: suspend () -> BicycleRoute) {
+        mutableState.value = state.value.withRoute(mode, RouteAnswer(loading = true))
+        request.launch(route) { result ->
+            result.fold(
+                { mutableState.value = state.value.withRoute(mode, RouteAnswer(route = it)) },
+                { failed(mode, it.problem("Die Route konnte nicht geladen werden. Bitte erneut versuchen.")) }
+            )
         }
     }
 

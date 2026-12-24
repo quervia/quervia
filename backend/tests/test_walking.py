@@ -47,12 +47,12 @@ class WalkingTestCase(GatewayTestCase):
 
 class WalkingRouteTest(WalkingTestCase):
     def test_a_walk_has_the_shape_of_a_street_route_and_the_time_a_connection_gives_the_same_walk(self):
-        status, route = self.walk("koeln_dom_neumarkt")
+        status, route = self.walk("heidelberg_schloss")
         self.assertEqual(200, status)
         self.assertEqual({"coordinates", "meters", "seconds", "steps"}, set(route))
-        # 18:34 minutes. MOTIS' start and end lie 18 minutes apart, but a walk to a stop is rounded up to 19, like the app does.
-        self.assertEqual((1303.0, 1114), (route["meters"], route["seconds"]))
-        self.assertEqual(motis.motis_geometry(self.raw("koeln_dom_neumarkt")["legGeometry"]), route["coordinates"])
+        # 8:25 minutes. MOTIS' start and end lie 8 minutes apart, but a walk to a stop is rounded up to 9, like the app does.
+        self.assertEqual((609.0, 505), (route["meters"], route["seconds"]))
+        self.assertEqual(motis.motis_geometry(self.raw("heidelberg_schloss")["legGeometry"]), route["coordinates"])
         self.assertEqual([], self.bicycle_requests)
 
     def test_the_steps_cover_every_recorded_walk_from_its_start_to_its_end(self):
@@ -198,7 +198,7 @@ class WalkingOfferTest(WalkingTestCase):
         self.assertIs(True, self.status()["walk"])
         del self.manifest["transitRouter"]
         self.assertNotIn("walk", self.status())
-        self.assertEqual((502, {"error": "routing_unavailable"}), self.walk("koeln_dom_neumarkt"))
+        self.assertEqual((502, {"error": "routing_unavailable"}), self.walk("heidelberg_schloss"))
         self.assertEqual([], self.motis_requests)
 
     def test_one_sender_can_plan_ten_times_at_once_with_all_three_routes(self):

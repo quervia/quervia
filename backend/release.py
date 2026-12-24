@@ -160,6 +160,10 @@ class Release:
         west, south, east, north = box
         return not (west <= location["lon"] <= east and south <= location["lat"] <= north)
 
+    def points_beyond(self, kind: str, start: Location, destination: Location) -> list[str]:
+        """The names of start and destination that lie beyond the kind's box, as outside takes them."""
+        return [name for name, location in {"start": start, "destination": destination}.items() if self.beyond(kind, location)]
+
     def outside(self, kind: str, points: Iterable[str]) -> JSON:
         """The client-facing reason for start or destination (the names in points) lying outside what the kind covers."""
         area = self.areas.get(kind)

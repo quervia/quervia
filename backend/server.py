@@ -125,7 +125,7 @@ def walk(services: Services, release: Release, start: Location, destination: Loc
     if not release.transit:
         raise Unavailable("transit")
     # MOTIS has no streets outside the area and would find nothing, as for two points without a way between them.
-    outside = [name for name, location in {"start": start, "destination": destination}.items() if release.beyond("transit", location)]
+    outside = release.points_beyond("transit", start, destination)
     if outside:
         raise NotPlannable(release.outside("transit", outside))
     return services.transit.walk(start, destination)

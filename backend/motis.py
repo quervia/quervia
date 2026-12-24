@@ -15,7 +15,7 @@ import queue
 import re
 import unicodedata
 import urllib.parse
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date as date_type
 from datetime import datetime, timedelta
@@ -333,9 +333,14 @@ def bearing(a: list[float], b: list[float]) -> float:
     return math.degrees(math.atan2(x, math.radians(b[1] - a[1])))
 
 
+def signed_angle(coming: float, going: float) -> float:
+    """The change from one compass direction into the next, from -180 to 180 degrees, to the right positive."""
+    return (going - coming + 540) % 360 - 180
+
+
 def turn_between(coming: float, going: float) -> str:
     """The turn from one direction into the next; MOTIS 2.11 names only stairs and lifts, every other step goes straight on."""
-    angle = (going - coming + 540) % 360 - 180
+    angle = signed_angle(coming, going)
     side = "RIGHT" if angle > 0 else "LEFT"
     size = abs(angle)
     return (
@@ -351,19 +356,24 @@ def heading(line: list[list[float]], backwards: bool = False) -> float | None:
     return bearing(other, points[0]) if backwards else bearing(points[0], other)
 
 
+def readable_steps(values: Any) -> Iterator[tuple[JSON, list[list[float]], float]]:
+    """MOTIS' steps that have a line and a length, each with both."""
+    for value in values if isinstance(values, list) else []:
+        if not isinstance(value, dict):
+            continue
+        line = motis_geometry(value.get("polyline"))
+        meters: Any = value.get("distance")
+        if line and finite_non_negative(meters):
+            yield value, line, meters
+
+
 def motis_steps(values: Any) -> list[JSON]:
     """The manoeuvres of a walk or ride; MOTIS gives each step its own line, which starts where the manoeuvre is.
     The turn comes from the bend between the steps. Steps straight on along the same street are one, and short unnamed
     jogs, such as across a station hall, go into the step before, so the turn after them is the whole bend."""
     steps: list[JSON] = []
     previous: list[list[float]] = []
-    for value in values if isinstance(values, list) else []:
-        if not isinstance(value, dict):
-            continue
-        line = motis_geometry(value.get("polyline"))
-        meters: Any = value.get("distance")
-        if not line or not finite_non_negative(meters):
-            continue
+    for value, line, meters in readable_steps(values):
         street = text(value.get("streetName"))
         exit_number: Any = value.get("exit")
         exit_number = exit_number if isinstance(exit_number, str) and exit_number.isdigit() else None
@@ -425,9 +435,9 @@ def direction(line: list[list[float]], backwards: bool = False) -> float | None:
 
 
 def bend(before: Stretch, after: Stretch) -> float:
-    """The change of direction from one stretch into the next, from -180 to 180 degrees, to the right positive."""
+    """The change of direction from one stretch into the next, as signed_angle gives it; 0 where either has no direction."""
     coming, going = direction(before.line, backwards=True), direction(after.line)
-    return 0.0 if coming is None or going is None else (going - coming + 540) % 360 - 180
+    return 0.0 if coming is None or going is None else signed_angle(coming, going)
 
 
 def goes_on(before: Stretch, after: Stretch) -> bool:
@@ -474,16 +484,10 @@ def take_in(stretches: list[Stretch], index: int) -> bool:
     after = stretches[index + 1] if index + 1 < len(stretches) else None
     if before and after and abs(bend(before, after)) >= WALK_ROUND_BEND:
         return False
-    # Stairs keep their own length as long as there is another neighbour.
-    if after and after.stairs:
-        after = None
-    if before and before.stairs and after:
-        before = None
-    if before and after and abs(bend(before, jog)) >= abs(bend(jog, after)):
-        before = None
-    if before:
+    # The jog goes to the side that bends less. Stairs keep their own length as long as there is another neighbour.
+    if before and (not after or after.stairs or (not before.stairs and abs(bend(before, jog)) < abs(bend(jog, after)))):
         before.meters += jog.meters
-    elif after:
+    elif after and not after.stairs:
         after.at, after.meters = jog.at, after.meters + jog.meters
     else:
         return False
@@ -511,20 +515,14 @@ def walk_steps(values: Any) -> list[JSON]:
     Stairs always stay a step of their own ("way": "stairs"), with the name MOTIS has for them. MOTIS does not say reliably
     whether they lead up or down."""
     stretches: list[Stretch] = []
-    for value in values if isinstance(values, list) else []:
-        if not isinstance(value, dict):
-            continue
-        line = motis_geometry(value.get("polyline"))
-        meters: Any = value.get("distance")
-        if line and finite_non_negative(meters):
-            stairs = value.get("relativeDirection") == "STAIRS"
-            street = text(value.get("streetName"))
-            stretches.append(Stretch(line[0], line, meters, street, meters if street else 0.0, stairs))
+    for value, line, meters in readable_steps(values):
+        stairs = value.get("relativeDirection") == "STAIRS"
+        street = text(value.get("streetName"))
+        stretches.append(Stretch(line[0], line, meters, street, meters if street else 0.0, stairs))
     stretches = condense(join_flights(stretches))
     for before, after in itertools.pairwise(stretches):
-        ahead = not (before.stairs or after.stairs) and abs(bend(before, after)) < WALK_UNNAMED_BEND
-        if ahead and after.named < WALK_NAME_METERS:
-            after.street, after.named = None, 0.0
+        if after.named < WALK_NAME_METERS and goes_on(before, replace(after, street=None)):
+            after.street = None
     stretches = condense(stretches)
     turns = ["DEPART", *(walk_turn(bend(before, after)) for before, after in itertools.pairwise(stretches))]
     return [

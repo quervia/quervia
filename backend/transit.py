@@ -153,7 +153,7 @@ def plan(
     if bicycle == "rental" and not release.rental:
         raise NotPlannable({"error": "rental_unavailable"})
     # The area and the timetable span come from the release, so they are judged before asking.
-    outside = [name for name, location in {"start": start, "destination": destination}.items() if release.beyond("transit", location)]
+    outside = release.points_beyond("transit", start, destination)
     if outside:
         raise NotPlannable(release.outside("transit", outside))
     days = release.service_days

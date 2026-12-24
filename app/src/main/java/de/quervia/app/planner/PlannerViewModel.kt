@@ -346,17 +346,17 @@ internal class PlannerViewModel(
     }
 
     private fun startNavigation() = when (state.value.mode) {
-        TravelMode.BICYCLE -> followRoute(Pace.BICYCLE) { from, to -> service.bicycleRoute(from, to) }
-        TravelMode.CAR -> followRoute(Pace.CAR) { from, to -> service.carRoute(from, to) }
+        TravelMode.BICYCLE -> followRoute(Pace.BICYCLE)
+        TravelMode.CAR -> followRoute(Pace.CAR)
         TravelMode.TRANSIT -> Unit
     }
 
-    /** Follows the shown route with continuous fixes until arrival or [stopNavigation]; [replan] plans it again the same way. */
-    private fun followRoute(pace: Pace, replan: suspend (MapPoint, MapPoint) -> BicycleRoute) {
+    /** Follows the shown route with continuous fixes until arrival or [stopNavigation]. */
+    private fun followRoute(pace: Pace) {
         val current = state.value
         val route = current.route ?: return
         val destination = current.destination ?: return
-        navigation.start(route, destination.label, location, pace) { from -> replan(from, destination.point) }
+        navigation.start(route, destination.label, location, pace) { from -> serviceRoute(pace, from, destination.point) }
         mutableState.value = current.copy(navigation = navigation.state.value)
     }
 
@@ -551,8 +551,8 @@ internal class PlannerViewModel(
         val start = from.point
         val destination = to.point
         when (mode) {
-            TravelMode.BICYCLE -> askRoute(mode, bicycleRequest) { service.bicycleRoute(start, destination) }
-            TravelMode.CAR -> askRoute(mode, carRequest) { service.carRoute(start, destination) }
+            TravelMode.BICYCLE -> askRoute(mode, bicycleRequest) { serviceRoute(Pace.BICYCLE, start, destination) }
+            TravelMode.CAR -> askRoute(mode, carRequest) { serviceRoute(Pace.CAR, start, destination) }
             TravelMode.TRANSIT -> {
                 suggestions.cancel()
                 // "Abfahrt jetzt": the departure time is taken when the request is made.
@@ -586,6 +586,11 @@ internal class PlannerViewModel(
                 }
             }
         }
+    }
+
+    private suspend fun serviceRoute(pace: Pace, start: MapPoint, destination: MapPoint) = when (pace) {
+        Pace.BICYCLE -> service.bicycleRoute(start, destination)
+        Pace.CAR -> service.carRoute(start, destination)
     }
 
     private fun askRoute(mode: TravelMode, request: LatestRequest, route: suspend () -> BicycleRoute) {

@@ -13,7 +13,6 @@ import de.quervia.app.data.Recovery
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.data.isOwnPosition
 import de.quervia.app.guidance.Navigation
-import de.quervia.app.guidance.Pace
 import de.quervia.app.guidance.routeArrival
 import de.quervia.app.place.placeLike
 import de.quervia.app.transit.LineColors
@@ -380,11 +379,9 @@ internal data class PlannerState(
      */
     val mapRoute: MapRoute get() = (if (navigation == null) plannedRoute else navigation.mapRoute()) ?: MapRoute(emptyList())
 
-    private val plannedRoute: MapRoute? get() = when (mode) {
-        TravelMode.BICYCLE -> route?.mapRoute(Pace.BICYCLE, null)
-        TravelMode.CAR -> route?.mapRoute(Pace.CAR, null)
-        TravelMode.WALK -> route?.mapRoute(Pace.WALK, null)
-        TravelMode.TRANSIT -> shownConnection?.mapRoute(null, null)
+    private val plannedRoute: MapRoute? get() = when (val pace = mode.pace) {
+        null -> shownConnection?.mapRoute(null, null)
+        else -> route?.mapRoute(pace, null)
     }
 
     val mapLegs: List<MapLeg> get() = mapRoute.legs

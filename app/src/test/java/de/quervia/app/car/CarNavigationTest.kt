@@ -272,7 +272,7 @@ class CarNavigationTest {
                 clock = { noon },
                 icon = { null }
             )
-        val navigator = Navigator(route, closeFollow = Pace.CAR.thenWithin)
+        val navigator = Navigator(route, Pace.CAR)
         val first = navigator.update(fix(50.9310, 6.9300))
         val navigation = Navigation(route, "Kölner Dom", progress = first, pace = Pace.CAR)
 

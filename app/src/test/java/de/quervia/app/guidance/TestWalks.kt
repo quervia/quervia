@@ -8,7 +8,10 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import org.json.JSONObject
 
-/** Walks between landmarks as the gateway answers them, made from answers of the real route service. */
+/**
+ * Walks between landmarks as the gateway answers them: what `motis_walk` in `backend/motis.py` makes of recorded answers of the
+ * real route service, `backend/tests/fixtures/motis/walk_*.json`. Of the walk in Köln only the gateway's answer is kept.
+ */
 internal enum class RecordedWalk(private val file: String) {
     /** Gravel paths in the park, two flights of stairs straight ahead near its end. */
     BERLIN("berlin_tiergarten"),
@@ -38,8 +41,7 @@ internal data class Told(val seconds: Double, val along: Double, val announcemen
     val until get() = seconds + speechSeconds(text)
 
     /** How far ahead the next thing to do lay. */
-    val ahead get() = progress.metersToNext +
-        ((listOf(progress.next to 0.0) + progress.upcoming).firstOrNull { (step, _) -> !step.goesOn }?.second ?: 0.0)
+    val ahead get() = progress.ahead.firstOrNull { (step, _) -> !step.goesOn }?.second ?: progress.metersToNext
 }
 
 /** Where a walker is after some metres along a route. */
@@ -71,8 +73,7 @@ internal class WalkLine(private val route: BicycleRoute) {
 /** Where along the route each thing to do lies, in metres; a way that only goes on is none. */
 internal fun manoeuvres(route: BicycleRoute): List<Pair<RouteStep, Double>> {
     val start = Navigator(route, Pace.WALK).update(LocationOutcome.Fix(route.points.first(), 5f, false))!!
-    return (listOf(start.next to 0.0) + start.upcoming).filter { (step, _) -> !step.goesOn && step.turn != Turn.ARRIVE }
-        .map { (step, after) -> step to start.metersToNext + after }
+    return start.ahead.filter { (step, _) -> !step.goesOn && step.turn != Turn.ARRIVE }
 }
 
 /**

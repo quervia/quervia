@@ -346,11 +346,8 @@ internal class PlannerViewModel(
         )
     }
 
-    private fun startNavigation() = when (state.value.mode) {
-        TravelMode.BICYCLE -> followRoute(Pace.BICYCLE)
-        TravelMode.CAR -> followRoute(Pace.CAR)
-        TravelMode.WALK -> followRoute(Pace.WALK)
-        TravelMode.TRANSIT -> Unit
+    private fun startNavigation() {
+        state.value.mode.pace?.let(::followRoute)
     }
 
     /** Follows the shown route with continuous fixes until arrival or [stopNavigation]. */

@@ -150,29 +150,19 @@ internal data class NavigationProgress(
     val nextIncident: IncidentAhead? = null,
     /** The share of the route's length the rider has come, 0 to 1. */
     val traveledShare: Double = 0.0
-)
+) {
+    /** [next] and all steps after it, each with how far ahead of the rider it comes. */
+    val ahead get() = listOf(next to metersToNext) + upcoming.map { (step, after) -> step to metersToNext + after }
+}
 
 /**
- * Follows a rider along one route. Fixes are placed on the nearest stretch of the route ahead; the position never jumps
- * back by more than a few metres, so one stray fix does not undo progress, and fixes less precise than [maxAccuracy] are ignored.
+ * Follows a rider along one route, travelled at [pace]. Fixes are placed on the nearest stretch of the route ahead; the position
+ * never jumps back by more than a few metres, so one stray fix does not undo progress, and fixes less precise than [maxAccuracy]
+ * are ignored.
  */
-internal class Navigator(
-    private val route: BicycleRoute,
-    val maxAccuracy: Float = 50f,
-    private val closeFollow: Double = CLOSE_FOLLOW,
-    /** A manoeuvre counts as passed this far before its point. */
-    private val passedWithin: Double = Pace.BICYCLE.reached.manoeuvre,
-    /** The rider is there this far from the end. */
-    private val arrivedWithin: Double = Pace.BICYCLE.reached.destination
-) {
-    /** For a street route travelled at [pace]. */
-    constructor(route: BicycleRoute, pace: Pace) : this(
-        route,
-        closeFollow = maxOf(CLOSE_FOLLOW, pace.thenWithin),
-        passedWithin = pace.reached.manoeuvre,
-        arrivedWithin = pace.reached.destination
-    )
-
+internal class Navigator(private val route: BicycleRoute, pace: Pace = Pace.BICYCLE, val maxAccuracy: Float = 50f) {
+    private val closeFollow = max(CLOSE_FOLLOW, pace.announcing.thenWithin)
+    private val reached = pace.reached
     private val origin = route.points.first()
     private val metersPerLon = metersPerDegreeLongitude(origin.latitude)
     private val xy = route.points.map(::project)
@@ -202,7 +192,7 @@ internal class Navigator(
             .takeIf { it.distance <= OFF_ROUTE } ?: snap(project(fix.point), traveled - BACKTRACK, Double.MAX_VALUE)
         // Off the route a fix says nothing about progress along it.
         if (hit.distance <= OFF_ROUTE) traveled = max(traveled, hit.along)
-        val index = steps.indexOfFirst { it.second > traveled + passedWithin }.let { if (it < 0) steps.lastIndex else it }
+        val index = steps.indexOfFirst { it.second > traveled + reached.manoeuvre }.let { if (it < 0) steps.lastIndex else it }
         val (next, at) = steps[index]
         val following = steps.getOrNull(index + 1)?.takeIf { it.second - at < closeFollow }
         val remaining = max(0.0, total - traveled)
@@ -222,7 +212,7 @@ internal class Navigator(
             ),
             then = following?.first, thenAfterMeters = following?.let { it.second - at },
             remainingMeters = remaining, remainingSeconds = remaining / speed + delayAhead(jams),
-            arrived = remaining < arrivedWithin || dist(project(fix.point), xy.last()) < arrivedWithin,
+            arrived = remaining < reached.destination || dist(project(fix.point), xy.last()) < reached.destination,
             jam = jams.firstOrNull()?.let(::ahead),
             nextJam = jams.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
             upcoming = steps.drop(index + 1).map { it.first to it.second - at },
@@ -286,7 +276,7 @@ internal class Navigator(
     }
 
     companion object {
-        const val CLOSE_FOLLOW = 150.0
+        private const val CLOSE_FOLLOW = 150.0
         private const val BACKTRACK = 15.0
         private const val LOOKAHEAD = 400.0
 

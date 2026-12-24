@@ -54,8 +54,7 @@ internal class WalkAnnouncer(private val intro: String, initialSpeed: Double?, p
 
     /** All that is still to do, the destination last. */
     private fun manoeuvres(progress: NavigationProgress): List<Ahead> =
-        (listOf(progress.next to 0.0) + progress.upcoming).filter { (step, _) -> !step.goesOn }
-            .map { (step, after) -> Ahead(step, progress.metersToNext + after) }
+        progress.ahead.filter { (step, _) -> !step.goesOn }.map { (step, meters) -> Ahead(step, meters) }
 
     private fun follow(next: Ahead, remaining: Double) {
         if (current?.first == next.step) return
@@ -107,15 +106,12 @@ internal class WalkAnnouncer(private val intro: String, initialSpeed: Double?, p
         return Announcement("In ${spokenDistance(next.meters)} ${spoken(step)}.", null)
     }
 
-    private val early get() = (speed * EARLY_SECONDS).coerceIn(distances.early)
+    private val early get() = distances.earlyAt(speed)
 
     /** How far before [step] its "Jetzt …" is due: past the manoeuvre before it, where "Jetzt rechts" would send the walker wrong. */
-    private fun nowFrom(step: RouteStep) =
-        minOf(if (step in rightBehind) LATEST_NOW else (speed * distances.nowSeconds).coerceIn(distances.now), gap * SHARE_OF_GAP)
+    private fun nowFrom(step: RouteStep) = minOf(if (step in rightBehind) LATEST_NOW else distances.nowAt(speed), gap * SHARE_OF_GAP)
 
     private companion object {
-        const val EARLY_SECONDS = 30.0
-
         /** Closer than this, "Jetzt …" no longer waits for the words before it. */
         const val LATEST_NOW = 5.0
 

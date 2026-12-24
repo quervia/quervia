@@ -8,8 +8,17 @@ import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.Turn
 import de.quervia.app.guidance.goneRide
 import de.quervia.app.map.metersBetween
+import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.lineColors
 import de.quervia.app.transit.mapStops
+
+/** How a route on the street is travelled in this mode; null for transit. */
+internal val TravelMode.pace get() = when (this) {
+    TravelMode.BICYCLE -> Pace.BICYCLE
+    TravelMode.CAR -> Pace.CAR
+    TravelMode.WALK -> Pace.WALK
+    TravelMode.TRANSIT -> null
+}
 
 /**
  * A bicycle, car or walking route as the map draws it, on foot as dots: in planning ([progress] null) whole in ink; in the

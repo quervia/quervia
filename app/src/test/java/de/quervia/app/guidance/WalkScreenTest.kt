@@ -59,11 +59,8 @@ class WalkScreenTest {
     /** Guided [before] metres short of step [index] of [walk]. */
     private fun guided(walk: RecordedWalk, index: Int, before: Double): Navigation {
         val route = walk.route
-        val line = WalkLine(route)
-        val start = Navigator(route, Pace.WALK).update(LocationOutcome.Fix(route.points.first(), 5f, false))!!
-        val step = route.steps[index]
-        val at = (listOf(start.next to 0.0) + start.upcoming).first { it.first === step }.second + start.metersToNext
-        val progress = Navigator(route, Pace.WALK).update(LocationOutcome.Fix(line.at(at - before), 5f, false))
+        val at = manoeuvres(route).first { (step, _) -> step === route.steps[index] }.second
+        val progress = Navigator(route, Pace.WALK).update(LocationOutcome.Fix(WalkLine(route).at(at - before), 5f, false))
         return Navigation(route, "Toelleturm", progress, pace = Pace.WALK)
     }
 

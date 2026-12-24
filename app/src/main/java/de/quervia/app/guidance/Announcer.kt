@@ -54,9 +54,7 @@ internal enum class Pace(val speeds: Speeds, val announcing: Announcing, val rea
         Announcing(early = 30.0..60.0, now = 10.0..15.0, nowSeconds = 10.0, thenWithin = 40.0),
         // Five metres are four seconds on foot: the head would show the next turn while the walker still looks for this one.
         Reached(manoeuvre = 0.0, destination = 15.0, rightAfter = 50.0)
-    );
-
-    val thenWithin get() = announcing.thenWithin
+    )
 }
 
 /** Standing still counts as [min], so the distances do not shrink to nothing. */
@@ -68,13 +66,17 @@ internal class Announcing(
     val now: ClosedFloatingPointRange<Double>,
     val nowSeconds: Double,
     val thenWithin: Double,
-    /** From this speed on a first heads-up comes at [farMeters]; null never. */
+    /** From this speed on a first heads-up comes about two kilometres ahead; null never. */
     val farFrom: Double? = null
 ) {
-    val farMeters get() = FAR_METERS
+    /** How far ahead the heads-up comes at [speed]. */
+    fun earlyAt(speed: Double) = (speed * EARLY_SECONDS).coerceIn(early)
+
+    /** How far ahead "Jetzt …" comes at [speed]. */
+    fun nowAt(speed: Double) = (speed * nowSeconds).coerceIn(now)
 
     private companion object {
-        const val FAR_METERS = 2_000.0
+        const val EARLY_SECONDS = 30.0
     }
 }
 
@@ -92,15 +94,11 @@ internal interface TurnAnnouncer {
 }
 
 /** The announcer for a street route travelled at [pace]; the other parameters as in [Announcer]. */
-internal fun turnAnnouncer(
-    pace: Pace,
-    intro: String = GUIDANCE_STARTED,
-    initialSpeed: Double? = null,
-    clock: () -> Long = System::currentTimeMillis
-): TurnAnnouncer = when (pace) {
-    Pace.WALK -> WalkAnnouncer(intro, initialSpeed, clock)
-    Pace.BICYCLE, Pace.CAR -> Announcer(intro, pace, initialSpeed, clock)
-}
+internal fun turnAnnouncer(pace: Pace, intro: String = GUIDANCE_STARTED, initialSpeed: Double? = null, clock: () -> Long): TurnAnnouncer =
+    when (pace) {
+        Pace.WALK -> WalkAnnouncer(intro, initialSpeed, clock)
+        Pace.BICYCLE, Pace.CAR -> Announcer(intro, pace, initialSpeed, clock)
+    }
 
 private const val GUIDANCE_STARTED = "Navigation gestartet."
 
@@ -151,8 +149,8 @@ internal class Announcer(
 
     private enum class Stage { FAR, EARLY, NOW }
 
-    private val early get() = (speed * EARLY_SECONDS).coerceIn(ahead.early)
-    private val now get() = (speed * ahead.nowSeconds).coerceIn(ahead.now)
+    private val early get() = ahead.earlyAt(speed)
+    private val now get() = ahead.nowAt(speed)
 
     override fun next(progress: NavigationProgress): Announcement? {
         meter.measure(progress.remainingMeters)
@@ -170,7 +168,7 @@ internal class Announcer(
         if (step.turn == Turn.ARRIVE) return Announcement("$intro Dem Weg zum Ziel folgen.", null)
         if (progress.metersToNext <= early) done += step to Stage.EARLY
         // The speed is not known yet at the start; whether the far heads-up is due is decided when the turn comes near.
-        if (progress.metersToNext <= ahead.farMeters) done += step to Stage.FAR
+        if (progress.metersToNext <= FAR_METERS) done += step to Stage.FAR
         return Announcement("$intro In ${spokenDistance(progress.metersToNext)} ${spoken(step)}.", null)
     }
 
@@ -199,7 +197,7 @@ internal class Announcer(
     }
 
     private fun headsUpAt(meters: Double): Stage? {
-        val far = ahead.farFrom?.takeIf { speed >= it }?.let { ahead.farMeters }
+        val far = ahead.farFrom?.takeIf { speed >= it }?.let { FAR_METERS }
         return when {
             meters in now..early -> Stage.EARLY
             far != null && meters in maxOf(early, far - FAR_WINDOW)..far -> Stage.FAR
@@ -208,25 +206,26 @@ internal class Announcer(
     }
 
     /**
-     * Once per jam, when it is at most [Announcing.farMeters] ahead: what it is, where and what it costs; else once per closure,
+     * Once per jam, when it is at most [FAR_METERS] ahead: what it is, where and what it costs; else once per closure,
      * roadworks or accident in the same reach: what it is and where.
      */
     private fun trafficWarning(progress: NavigationProgress): Announcement? = jamWarning(progress) ?: incidentWarning(progress)
 
     private fun jamWarning(progress: NavigationProgress): Announcement? {
-        val next = progress.nextJam?.takeIf { it.meters <= ahead.farMeters && warnedJams.add(it.jam) } ?: return null
+        val next = progress.nextJam?.takeIf { it.meters <= FAR_METERS && warnedJams.add(it.jam) } ?: return null
         val minutes = next.jam.minutes()
         val cost = "etwa ${spokenDuration(minutes)}"
         return Announcement("In ${spokenDistance(next.meters)} ${next.jam.kind()}${next.jam.onRoad()}, $cost länger.", null)
     }
 
     private fun incidentWarning(progress: NavigationProgress): Announcement? {
-        val next = progress.nextIncident?.takeIf { it.meters <= ahead.farMeters && warnedIncidents.add(it.incident) } ?: return null
+        val next = progress.nextIncident?.takeIf { it.meters <= FAR_METERS && warnedIncidents.add(it.incident) } ?: return null
         return Announcement("In ${spokenDistance(next.meters)} ${next.incident.what()}${next.incident.onRoad()}.", null)
     }
 
     private companion object {
-        const val EARLY_SECONDS = 30.0
+        /** How far ahead the first heads-up on fast roads comes, and at most a jam or an incident is told. */
+        const val FAR_METERS = 2_000.0
 
         /** The far heads-up only right at its distance: a turn first seen 1.2 km ahead gets the 30-second one, not a late "far" one. */
         const val FAR_WINDOW = 500.0

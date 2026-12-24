@@ -97,11 +97,8 @@ internal fun PlannerScreen(
             .focusGroup()
     ) {
         // From 600 dp on, the column stands beside the map, which keeps the full height.
-        CompositionLocalProvider(
-            LocalMapStates provides mapOf("planner" to mapState),
-            LocalInterruptedKeyboard provides rememberInterruptedKeyboard()
-        ) {
-            if (wideWindow()) WidePlanner(planner, style, frame) else UprightPlanner(planner, style, frame)
+        CompositionLocalProvider(LocalMapStates provides mapOf("planner" to mapState)) {
+            ProvidePlannerKeyboard { if (wideWindow()) WidePlanner(planner, style, frame) else UprightPlanner(planner, style, frame) }
         }
     }
     if (state.aboutOpen) AboutScreen(state.dataStatus, close = model::closeAbout)

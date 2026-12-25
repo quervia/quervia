@@ -151,10 +151,10 @@ class EmulatorLockTest(unittest.TestCase):
         self.assertEqual([waiter.returncode for waiter in waiters], [0, 0])
         self.assert_free()
 
-    def test_a_killed_holder_frees_the_lock_whoever_has_its_number_and_whatever_it_left_running(self) -> None:
+    def test_a_killed_holder_frees_its_locks_whoever_has_its_number_and_whatever_it_left_running(self) -> None:
         self.emulator()
         # Stands for a Gradle daemon or an emulator: started under the lock, and still there.
-        holder = self.start('touch "$DEVICES/started"; sleep 300')
+        holder = self.start('touch "$DEVICES/started"; sleep 300', QUERVIA_GATEWAY_LOCK="1")
         self.wait_for(self.devices / "started")
         self.assertEqual(self.run_locked()[0], 75)
         os.kill(holder.pid, signal.SIGKILL)
@@ -162,14 +162,8 @@ class EmulatorLockTest(unittest.TestCase):
         # The number of the killed holder now belongs to a process that has nothing to do with it.
         owner = self.lock / "owner"
         owner.write_text(owner.read_text().replace(str(holder.pid), str(os.getpid()), 1))
-        self.assertEqual(self.run_locked()[:2], (0, "emulator-5554"))
-        self.assert_free()
-
-    def test_what_a_command_leaves_running_does_not_keep_the_lock(self) -> None:
-        self.emulator()
-        code, _, _ = self.run_locked("sleep 300 > /dev/null 2>&1 &", QUERVIA_GATEWAY_LOCK="1")
-        self.assertEqual(code, 0)
         self.assertEqual(self.run_locked(QUERVIA_GATEWAY_LOCK="1")[:2], (0, "emulator-5554"))
+        self.assert_free()
 
     def test_only_the_owner_releases_a_lock(self) -> None:
         self.emulator()

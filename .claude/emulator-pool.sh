@@ -32,14 +32,15 @@ machine() {
 }
 
 status() {
-  local s state d
+  local emulators s state d
+  emulators=$(listed)
   while read -r s state; do
     [ -n "$s" ] || continue
     [ "$state" = device ] && ! booted "$s" && state="booting"
     d=$(lock_path "$s")
     if [ -d "$d" ]; then printf '%-15s %-8s held: %s\n' "$s" "$state" "$(holder "$d")"; else printf '%-15s %-8s free\n' "$s" "$state"; fi
-  done <<< "$(listed)"
-  [ -n "$(running)" ] || echo "no emulator is running (.claude/emulator-pool.sh start)"
+  done <<< "$emulators"
+  [ -n "$emulators" ] || echo "no emulator is running (.claude/emulator-pool.sh start)"
   [ -d "$GATEWAY_LOCK" ] && echo "Tests against the server: $(holder "$GATEWAY_LOCK")"
   machine
 }

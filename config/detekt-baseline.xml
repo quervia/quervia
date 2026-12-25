@@ -30,31 +30,24 @@
     <ID>LongMethod:SearchFlowTest.kt$SearchFlowTest$@Test fun aPlaceTappedOnTheMapOpensThePlaceViewWithWhatTheSearchKnows()</ID>
     <ID>LongMethod:StartScreenTest.kt$StartScreenTest$@Test fun theSavedDestinationsLieAtTheThumbFavouritesFirst()</ID>
     <ID>LongMethod:TransitFlowTest.kt$TransitFlowTest$@Test fun compareThreeConnectionsAndOpenOneInlineWithItsMapCourse()</ID>
-    <ID>LongMethod:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun aCancelledRideWithoutANewConnectionNoLongerStandsAsIfItRan()</ID>
     <ID>LongMethod:WorldMapTest.kt$WorldMapTest$@Test fun everyContinentShowsALabelledMapFromTheOwnEndpoint()</ID>
     <ID>LongMethod:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
     <ID>LongParameterList:NavigationSession.kt$NavigationSession$( private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), private val onStart: () -&gt; Unit = {}, private val guidance: () -&gt; Guidance = { SilentGuidance }, muted: Boolean = false, private val saveMuted: (Boolean) -&gt; Unit = {}, private val clock: () -&gt; Long = System::currentTimeMillis, /** Each route the navigation follows, the first and every replanned one; [onEnd] when it is over. */ private val onRoute: (BicycleRoute) -&gt; Unit = {}, private val onEnd: () -&gt; Unit = {} )</ID>
     <ID>LongParameterList:RouteMap.kt$( screen: List&lt;Pair&lt;Float, Float&gt;&gt;, left: Float, top: Float, right: Float, bottom: Float, zoomedIn: Boolean, minShare: Float = FRAME_MIN_SHARE )</ID>
-    <ID>LongParameterList:RouteMap.kt$(map: MapLibreMap, width: Float, height: Float, density: Float, point: MapPoint, cover: MapCover, tapped: Boolean)</ID>
     <ID>LongParameterList:TransitFlowTest.kt$TransitFlowTest$( connections: List&lt;TransitConnection&gt;, arriving: List&lt;TransitConnection&gt; = connections, slowDeparture: Boolean = false, bicycle: List&lt;TransitConnection&gt; = emptyList(), rental: List&lt;TransitConnection&gt;? = null, bicycleGate: CompletableDeferred&lt;Unit&gt;? = null, pages: ((Boolean) -&gt; List&lt;TransitConnection&gt;)? = null )</ID>
     <ID>LongParameterList:TransitFlowTest.kt$TransitFlowTest$( mode: String, from: TransitStop?, to: TransitStop?, departure: Instant, arrival: Instant, points: List&lt;MapPoint&gt;, line: String? = null, tripName: String? = null, headsign: String? = null )</ID>
     <ID>LoopWithTooManyJumpStatements:OpeningHours.kt$OpeningHours$for</ID>
     <ID>LoopWithTooManyJumpStatements:RideTrack.kt$RideTrack$for</ID>
     <ID>LoopWithTooManyJumpStatements:RouteLink.kt$RouteLink$for</ID>
-    <ID>MatchingDeclarationName:PoiSymbols.kt$PoiKind</ID>
     <ID>NestedBlockDepth:OpeningHours.kt$OpeningHours$private fun schedule(date: LocalDate): Day</ID>
     <ID>NestedBlockDepth:TransitGuidanceHeadTest.kt$TransitGuidanceHeadTest$@Test fun theStopColumnFoldsStopsBeforeTheExitWhereTheyDoNotFit()</ID>
     <ID>NestedBlockDepth:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
-    <ID>ReturnCount:CarMap.kt$CarMap$fun preview(route: BicycleRoute?)</ID>
     <ID>ReturnCount:CarPlanner.kt$CarPlanner$suspend fun plan(destination: Endpoint): CarPlan</ID>
-    <ID>ReturnCount:CarPlanner.kt$internal fun carTarget(uri: String?): CarTarget?</ID>
-    <ID>ReturnCount:CarPlanner.kt$private fun point(text: String, label: String?): CarTarget.Point?</ID>
     <ID>ReturnCount:CarScreens.kt$DestinationsCarScreen$override fun onGetTemplate(): Template</ID>
     <ID>ReturnCount:CarTrip.kt$internal fun carTrip(navigation: Navigation, now: ZonedDateTime, icon: (Turn) -&gt; CarIcon?): Trip?</ID>
     <ID>ReturnCount:GuidanceView.kt$private fun notification(navigation: Navigation, at: Instant): Pair&lt;String, String&gt;</ID>
     <ID>ReturnCount:LocationSource.kt$AndroidLocationSource$@SuppressLint("MissingPermission") // Checked by access() right before; a revoked permission gives no hint. override fun lastPosition(maxAgeMs: Long): MapPoint?</ID>
     <ID>ReturnCount:LocationSource.kt$AndroidLocationSource$override suspend fun currentFix(): LocationOutcome</ID>
-    <ID>ReturnCount:NavigationFlowTest.kt$NavigationFlowTest$private fun shows(node: AccessibilityNodeInfo?, text: String): Boolean</ID>
     <ID>ReturnCount:NavigationSession.kt$NavigationSession$fun dismissReplan()</ID>
     <ID>ReturnCount:NavigationSession.kt$NavigationSession$private fun find(problem: TransitProblem?, manual: Boolean)</ID>
     <ID>ReturnCount:OpeningHours.kt$OpeningHours$fun stateAt(time: LocalDateTime): OpenState?</ID>

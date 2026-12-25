@@ -18,6 +18,7 @@ import collections
 import csv
 import gzip
 import io
+import itertools
 import re
 import sys
 import xml.etree.ElementTree as ElementTree
@@ -354,21 +355,32 @@ def match(journey, lines, planned, minutes=None, rail=True):
     fitting = [trip for trip, count in shared.items() if count >= needed]
     if not fitting:
         return None, "times"
-    calls = {trip: at_their_stations(journey, lines, planned(trip), trip) for trip in fitting}
+
+    def rank(trip):
+        return shared[trip], len(known & set(lines.stations(trip)))
+
+    there = {}
 
     def closest(trips):
-        """The one trip, or one listed several times, with the most minutes, stations and calls at their stations; else none."""
-        score = {trip: (shared[trip], len(known & set(lines.stations(trip))), calls[trip][0]) for trip in trips}
-        top = max(score.values())
-        best = sorted(trip for trip in trips if score[trip] == top)
+        """Of trips equal in minutes and stations the one, or one listed several times, with the most calls at their stations;
+        else none."""
+        top = max(there[trip] for trip in trips)
+        best = sorted(trip for trip in trips if there[trip] == top)
         alike = {(tuple(planned(trip)), lines.stations(trip)) for trip in best} if len(best) > 1 else ()
         return best if len(alike) <= 1 else None
 
-    agreeing = [trip for trip in fitting if agrees(*calls[trip])]
-    if not agreeing:
-        return closest(fitting), "stations"
-    best = closest(agreeing)
-    return best, None if best else "ambiguous"
+    # No trip ranked below an agreeing one can win, and placing calls is costly: stop at the first rank that has one.
+    ranks = [list(trips) for _, trips in itertools.groupby(sorted(fitting, key=rank, reverse=True), rank)]
+    for trips in ranks:
+        agreeing = []
+        for trip in trips:
+            there[trip], elsewhere = at_their_stations(journey, lines, planned(trip), trip)
+            if agrees(there[trip], elsewhere):
+                agreeing.append(trip)
+        if agreeing:
+            best = closest(agreeing)
+            return best, None if best else "ambiguous"
+    return closest(ranks[0]), "stations"
 
 
 def agrees(there, elsewhere):

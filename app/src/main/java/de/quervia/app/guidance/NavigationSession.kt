@@ -234,8 +234,13 @@ internal class NavigationSession(
                 mutable.value = next.copy(speechProblem = speaker.problem)
                 // Launched only after this fix is stored: the main dispatcher may run a quick answer at once.
                 replanFrom?.let { fix ->
-                    speaker.announce(Announcement("Abseits der Route. Neue Route wird berechnet.", null), speak = !mutableMuted.value)
                     replanning = session.launch {
+                        // Often the route is there before these words would be over; then its own say enough.
+                        val told = launch {
+                            delay(TELL_AFTER_MS)
+                            val words = Announcement("Abseits der Route. Neue Route wird berechnet.", null)
+                            if (awaySince != null) speaker.announce(words, speak = !mutableMuted.value)
+                        }
                         val fresh = planningResult { replan!!(fix.point) }.getOrNull()
                         ensureActive()
                         if (job !== session.coroutineContext[Job]) return@launch
@@ -246,6 +251,7 @@ internal class NavigationSession(
                             )
                             return@launch
                         }
+                        told.cancel()
                         navigator = Navigator(fresh, pace)
                         announcer = turnAnnouncer(pace, "Neue Route.", announcer.speed, clock)
                         awaySince = null
@@ -587,6 +593,9 @@ internal class NavigationSession(
         const val AWAY_FOR_MS = 6_000L
         const val SHOWN_OPTIONS = 3
         const val REPLAN_EVERY_MS = 15_000L
+
+        /** How long a new route may take before the voice says that it is being planned. */
+        const val TELL_AFTER_MS = 2_000L
 
         /** Searches the guidance makes by itself during a connection, at most one in this time. */
         const val AUTO_EVERY_MS = 60_000L

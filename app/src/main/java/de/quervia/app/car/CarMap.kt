@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.toArgb
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
 import de.quervia.app.guidance.Navigation
+import de.quervia.app.guidance.Pace
 import de.quervia.app.map.DOT_ROOM
 import de.quervia.app.map.ENDPOINTS_ROOM
 import de.quervia.app.map.HEADING
@@ -89,12 +90,19 @@ internal class CarMap(
     CarMapControls {
     private val resources = CarSurfaceResources()
     private var view: MapView? = null
-    private var map: MapLibreMap? = null
+    internal var map: MapLibreMap? = null
+        private set
     private var style: Style? = null
     private var styledDark: Boolean? = null
     private var visible: Rect? = null
+
+    /** What stays free while the car's own controls come and go. */
+    private var stable: Rect? = null
     private var navigation: Navigation? = null
     private var previewed: BicycleRoute? = null
+
+    /** The route on the map: the one planned in the car, else the one being driven. */
+    internal val route get() = previewed ?: navigation?.route
     override var following = true
         private set
 
@@ -106,6 +114,11 @@ internal class CarMap(
 
     /** Set once the driver moved the map by hand; from then on the first view no longer follows their position. */
     private var touched = false
+
+    /** Set once the driver moved the previewed route by hand; it then stays where they put it. */
+    private var previewMoved = false
+
+    private val leading get() = following && previewed == null && navigation != null
 
     override fun onSurfaceAvailable(container: SurfaceContainer) {
         val surface = container.surface ?: return
@@ -135,6 +148,9 @@ internal class CarMap(
             mapView.onResume()
             onRelease(mapView::onPause)
             view = mapView
+            // What the driver had moved by hand went with the map before.
+            previewMoved = false
+            keepFollowing()
             onRelease {
                 view = null
                 map = null
@@ -153,28 +169,38 @@ internal class CarMap(
         }
     }
 
-    override fun onVisibleAreaChanged(visibleArea: Rect) {
-        visible = visibleArea
-        follow(animate = false)
-    }
+    override fun onVisibleAreaChanged(visibleArea: Rect) = areaTold { visible = Rect(visibleArea) }
 
-    override fun onStableAreaChanged(stableArea: Rect) = Unit
+    override fun onStableAreaChanged(stableArea: Rect) = areaTold { stable = Rect(stableArea) }
+
+    /** Moves the map only when what [take] takes over changes the area it is framed in; the car tells the same one again and again. */
+    private fun areaTold(take: () -> Unit) {
+        val before = view?.let(::frame)
+        take()
+        if (view?.let(::frame) == before) return
+        // A move to the area before would go on where the new one needs none.
+        if (leading) map?.cancelTransitions()
+        aim(animate = true)
+    }
 
     override fun onSurfaceDestroyed(container: SurfaceContainer) = release()
 
     override fun onScroll(distanceX: Float, distanceY: Float) {
         val loaded = map ?: return
-        touched = true
-        stopFollowing()
+        movedByHand()
+        if (leading) {
+            following = false
+            onFollowingChanged()
+        }
         loaded.scrollBy(-distanceX, -distanceY)
     }
 
     override fun onScale(focusX: Float, focusY: Float, scaleFactor: Float) {
         val loaded = map ?: return
-        touched = true
+        movedByHand()
         val steps = ln(scaleFactor.toDouble()) / ln(2.0)
         // While following, the car stays in place; without a focus (a rotary knob) the map zooms around its middle.
-        if (following) {
+        if (leading) {
             followZoom = (followZoom + steps).coerceIn(MIN_ZOOM, MAX_ZOOM)
             follow(animate = false)
         } else if (focusX < 0 || focusY < 0) {
@@ -186,14 +212,13 @@ internal class CarMap(
 
     override fun recenter() {
         if (following) return
-        following = true
+        keepFollowing()
         follow(animate = true)
-        onFollowingChanged()
     }
 
     override fun zoomBy(steps: Double) {
-        touched = true
-        if (following) {
+        movedByHand()
+        if (leading) {
             followZoom = (followZoom + steps).coerceIn(MIN_ZOOM, MAX_ZOOM)
             follow(animate = true)
         } else {
@@ -201,9 +226,14 @@ internal class CarMap(
         }
     }
 
-    private fun stopFollowing() {
-        if (!following) return
-        following = false
+    private fun movedByHand() {
+        touched = true
+        previewMoved = previewed != null
+    }
+
+    private fun keepFollowing() {
+        if (following) return
+        following = true
         onFollowingChanged()
     }
 
@@ -222,31 +252,27 @@ internal class CarMap(
         if (styledDark != dark) applyStyle()
     }
 
-    /** A planned route before "Los": drawn and framed in the free area; null returns to the navigation or the plain map. */
+    /**
+     * A planned route before "Los": drawn and framed in the free area. Null returns to the navigation, also from a map moved by
+     * hand, as that view is gone, or to the plain map.
+     */
     fun preview(route: BicycleRoute?) {
+        if (route == null && previewed == null) return
         previewed = route
+        previewMoved = false
         style?.let(::drawRoute)
-        val loaded = map ?: return
-        val mapView = view ?: return
-        val points = route?.points?.takeIf { it.size >= 2 } ?: return follow(animate = true)
-        val free = visible ?: Rect(0, 0, mapView.width, mapView.height)
-        val margin = OVERVIEW_MARGIN_PX
-        val bounds = LatLngBounds.fromLatLngs(points.map { LatLng(it.latitude, it.longitude) })
-        loaded.animateCamera(
-            CameraUpdateFactory.newLatLngBounds(
-                bounds,
-                free.left + margin,
-                free.top + margin,
-                mapView.width - free.right + margin,
-                mapView.height - free.bottom + margin
-            ),
-            OVERVIEW_MOVE_MS
-        )
+        if (route == null) keepFollowing()
+        aim(animate = true)
     }
 
-    fun show(next: Navigation?) {
+    /** The phone's guidance. Only one by car leads the car's map; under any other it stays plain. */
+    fun show(guidance: Navigation?) {
+        val next = guidance?.takeIf { it.pace == Pace.CAR }
+        // The phone tells of its other guidances every second; the plain map has nothing to draw then.
+        if (next == null && navigation == null) return
         val routeChanged = next?.route != navigation?.route
         navigation = next
+        if (next == null) keepFollowing()
         style?.let { if (routeChanged) drawRoute(it) else drawCar(it) }
         follow(animate = true)
     }
@@ -275,7 +301,7 @@ internal class CarMap(
             ready.addCarLayers(accent, casing)
             style = ready
             drawRoute(ready)
-            follow(animate = false)
+            aim(animate = false)
         }
     }
 
@@ -328,7 +354,7 @@ internal class CarMap(
     }
 
     private fun drawRoute(ready: Style) {
-        val points = (previewed ?: navigation?.route)?.points.orEmpty()
+        val points = route?.points.orEmpty()
         val line = points.takeIf { it.size >= 2 }?.let { Feature.fromGeometry(LineString.fromLngLats(it.map { p -> point(p) })) }
         ready.getSourceAs<GeoJsonSource>("route")?.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(line).toTypedArray()))
         ready.getSourceAs<GeoJsonSource>("destination")?.setGeoJson(
@@ -343,6 +369,42 @@ internal class CarMap(
         ready.getSourceAs<GeoJsonSource>("car")?.setGeoJson(carMark(navigation))
     }
 
+    /** Brings what the map is there for into the free area, whenever that area or the map itself is new. */
+    private fun aim(animate: Boolean) {
+        if (previewed == null) {
+            follow(animate)
+            return
+        }
+        val update = wholeRoute()?.let(CameraUpdateFactory::newCameraPosition) ?: return
+        if (animate) map?.animateCamera(update, OVERVIEW_MOVE_MS) else map?.moveCamera(update)
+    }
+
+    /** The previewed route whole, north up and flat, whatever a guidance before it did to the map; null once moved by hand. */
+    private fun wholeRoute(): CameraPosition? {
+        val mapView = view?.takeUnless { previewMoved }
+        val points = previewed?.points?.takeIf { it.size >= 2 }
+        if (mapView == null || points == null) return null
+        val free = frame(mapView)
+        val margin = minOf(OVERVIEW_MARGIN_PX, free.width() / LEAST_ROUTE_SHARE, free.height() / LEAST_ROUTE_SHARE)
+        val padding = intArrayOf(
+            free.left + margin,
+            free.top + margin,
+            mapView.width - free.right + margin,
+            mapView.height - free.bottom + margin
+        )
+        return map?.getCameraForLatLngBounds(LatLngBounds.fromLatLngs(points.map { LatLng(it.latitude, it.longitude) }), padding, 0.0, 0.0)
+    }
+
+    /**
+     * Where the map shows what it is there for: what the templates leave free, and for a preview, which rests, only what stays
+     * free while controls come and go. An area told for a display before this one counts only as far as it lies on it.
+     */
+    private fun frame(mapView: MapView): Rect {
+        val whole = Rect(0, 0, mapView.width, mapView.height)
+        return listOfNotNull(visible, stable.takeIf { previewed != null })
+            .fold(whole) { area, told -> Rect(area).takeIf { it.intersect(told) } ?: area }
+    }
+
     private fun follow(animate: Boolean) {
         val loaded = map ?: return
         val camera = followingCamera() ?: return
@@ -355,10 +417,10 @@ internal class CarMap(
 
     /** Puts the car in the lower part of the area the templates leave free, so more of the road ahead shows; null when not following. */
     private fun followingCamera(): CameraPosition? {
-        val mapView = view?.takeIf { following && previewed == null }
+        val mapView = view?.takeIf { leading }
         val target = navigation?.let { it.rider ?: it.route.points.firstOrNull() }
         if (mapView == null || target == null) return null
-        val free = visible ?: Rect(0, 0, mapView.width, mapView.height)
+        val free = frame(mapView)
         val height = free.height().toDouble()
         return CameraPosition.Builder().target(LatLng(target.latitude, target.longitude))
             .zoom(followZoom).tilt(FOLLOW_TILT_DEGREES).bearing(navigation?.progress?.bearing ?: 0.0)
@@ -383,6 +445,9 @@ internal class CarMap(
         const val ZOOM_MOVE_MS = 300
         const val OVERVIEW_MOVE_MS = 600
         const val OVERVIEW_MARGIN_PX = 48
+
+        /** On a very small free area the margins on both sides leave at least half of it to the route. */
+        const val LEAST_ROUTE_SHARE = 4
         const val FOLLOW_MOVE_MS = 900
 
         /** A following map moves almost all the time; more frames only heat the phone. */

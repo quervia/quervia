@@ -9,6 +9,7 @@ import androidx.car.app.model.Row
 import androidx.car.app.model.SearchTemplate
 import androidx.car.app.navigation.model.RoutePreviewNavigationTemplate
 import androidx.car.app.testing.SessionController
+import androidx.car.app.testing.TestAppManager
 import androidx.car.app.testing.TestCarContext
 import androidx.car.app.testing.TestScreenManager
 import androidx.lifecycle.Lifecycle
@@ -22,11 +23,17 @@ import de.quervia.app.data.LocationSource
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
+import de.quervia.app.guidance.Pace
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
+import de.quervia.app.guidance.startTransit
 import de.quervia.app.planner.NavigationRequest
 import de.quervia.app.planner.PHONE_NAVIGATE
+import de.quervia.app.transit.TransitConnection
+import de.quervia.app.transit.TransitLeg
+import de.quervia.app.transit.TransitStop
 import de.quervia.app.transit.TravelMode
+import java.time.Instant
 import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -47,6 +54,7 @@ import org.robolectric.annotation.Config
 class CarSessionRequestTest {
     class WithoutMaps : QuerviaApplication() {
         override fun startMaps() = Unit
+        override fun keepMapAlong(route: BicycleRoute) = Unit
     }
 
     private val here = MapPoint(50.9356, 6.9472)
@@ -87,6 +95,7 @@ class CarSessionRequestTest {
 
     @After fun endSession() {
         controller?.moveToState(Lifecycle.State.DESTROYED)
+        app.navigation.stop()
         app.carRequests.take()
         app.testService = null
         app.testLocation = null
@@ -126,6 +135,54 @@ class CarSessionRequestTest {
         settle()
         assertEquals(RoutePreviewNavigationTemplate::class.java, screens.top.onGetTemplate().javaClass)
         assertEquals(listOf(dom), service.routesTo.toList())
+    }
+
+    /** What reaches the car's real map, whose drawing itself needs a device. */
+    @Test fun theCarsMapShowsTheRouteOfACarGuidanceOnly() {
+        fun route(meters: Double) = BicycleRoute(listOf(here, dom), meters, 240.0, listOf(RouteStep(Turn.DEPART, "Neumarkt", here, meters)))
+        val drive = route(1_200.0)
+        val ride = route(1_000.0)
+        val now = Instant.now()
+        val walk = TransitLeg(
+            "WALK",
+            null,
+            null,
+            null,
+            null,
+            TransitStop("Neumarkt", null),
+            TransitStop("Dom", null),
+            now,
+            now.plusSeconds(900),
+            1_000.0,
+            listOf(here, dom)
+        )
+        val trip = TransitConnection(now, now.plusSeconds(900), listOf(walk))
+        val others = mapOf(
+            "bicycle" to { app.navigation.start(ride, "Dom", Here(), Pace.BICYCLE) },
+            "walk" to { app.navigation.start(ride, "Dom", Here(), Pace.WALK) },
+            "transit" to { app.navigation.startTransit(trip, "Dom", Here()) { emptyList() } }
+        )
+        connect(Intent())
+        val map = carContext.getCarService(TestAppManager::class.java).surfaceCallback as CarMap
+        for ((name, start) in others) {
+            start()
+            settle()
+            assertNull(name, map.route)
+            app.navigation.start(drive, "Dom", Here(), Pace.CAR)
+            settle()
+            assertEquals("car after $name", drive, map.route)
+            start()
+            settle()
+            assertNull("$name after car", map.route)
+            app.navigation.stop()
+            settle()
+            assertNull("$name ended", map.route)
+        }
+        app.navigation.start(drive, "Dom", Here(), Pace.CAR)
+        settle()
+        app.navigation.stop()
+        settle()
+        assertNull("car ended", map.route)
     }
 
     @Test fun aRequestTheConnectingCarMissedIsShownOnceItsSessionStarts() {

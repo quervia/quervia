@@ -20,8 +20,8 @@ internal data class OnWay(val along: Double, val off: Double)
  * places. Two things settle it, both by the position averaged over some seconds:
  * - The way goes on from where they were. A place much farther along is believed once it has fitted better for [HOLDS] seconds and
  *   either clearly so or while they went on there.
- * - Who has moved away from where they began and then stays at the destination for [Leaps.staysSeconds] has arrived, whatever way is
- *   left.
+ * - Who stays at the destination for [Leaps.staysSeconds] has arrived, whatever way is left; on foot only after having moved away
+ *   from where they began.
  *
  * They are at the destination [within] so many metres of it, and get on by [fastest] metres a second at most.
  */
@@ -42,6 +42,9 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
     /** Since when the walker is at the destination, and how far along the way they were then. */
     private var stay: Pair<Long, Double>? = null
 
+    /** When a rider was how far along the way since they are at the destination, for the time that counts as staying. */
+    private val stops = ArrayDeque<Pair<Long, Double>>()
+
     /**
      * How many metres farther along the way the walker may be at once: a few by the straying of the position, and those they can have
      * walked since. Without the limit a position that strays steadily towards the way back would creep there.
@@ -55,6 +58,7 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
 
     private var newest: Flat? = null
     private var clearSince: Long? = null
+    private var leapsSince: Long? = null
 
     /** How many metres farther along the way a vehicle may be than at the position before: about as far as it is from there. */
     var driven = STRAYS
@@ -75,7 +79,7 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
         slowly = if (last == null) at else slowly.towards(at, NEWEST_SLOWLY)
         average = if (last == null || seconds > FORGOTTEN) at else average.towards(at, NEWEST)
         last = now
-        moved = moved || distance(average, slowly) >= leaps.setOff
+        moved = moved || distance(average, slowly) >= SET_OFF
     }
 
     /** Whether the walker is at [there] and not at [here], where the way goes on; [there] is null where nothing farther along fits. */
@@ -92,18 +96,43 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
         return since != null && now - since >= SURE * MILLIS_PER_SECOND
     }
 
+    /** Whether the positions before fitted a place much farther along best as well; [leaps]: whether this one does. */
+    fun isRepeated(leaps: Boolean): Boolean {
+        val now = last ?: 0
+        val since = (leapsSince ?: now).takeIf { leaps }
+        leapsSince = since
+        return since != null && now - since >= REPEATED_MS
+    }
+
+    /** They are where the position lies: what spoke for a place farther along before says nothing about the next one. */
+    fun settle() {
+        leapsSince = null
+        clearSince = null
+    }
+
     /** Whether a walker [here] on the way has arrived by staying at the destination. */
     fun hasStayed(here: OnWay, accuracy: Double): Boolean {
-        // One position in three is worse than its accuracy; who waits long enough may believe that too.
-        val more = accuracy * leaps.strays
-        val strays = max(accuracy, more)
         val off = distance(average, destination)
         val now = last ?: 0
         // A position that is sure to a few metres tells the destination from the way on the other side of a wall.
-        val there = moved && off < max(within, strays) && (leaps.acrossToo || off <= strays || off < here.off)
-        val since = stay?.takeIf { (_, along) -> here.along - along <= max(GOES_ON, more) } ?: (now to here.along)
+        val there = moved && off < max(within, accuracy) && (off <= accuracy || off < here.off)
+        val since = stay?.takeIf { (_, along) -> here.along - along <= GOES_ON } ?: (now to here.along)
         stay = since.takeIf { there }
         return there && now - since.first >= leaps.staysSeconds * MILLIS_PER_SECOND
+    }
+
+    /**
+     * Whether a rider has arrived by staying at the destination: there for [Leaps.staysSeconds], and now hardly farther [along] the
+     * way than that long ago. Who creeps past it on the other side gets on. [along] is by the average, which a single position
+     * straying ahead hardly moves.
+     */
+    fun hasStopped(along: Double, accuracy: Double): Boolean {
+        val now = last ?: 0
+        val stays = leaps.staysSeconds * MILLIS_PER_SECOND
+        if (distance(average, destination) < max(within, accuracy * leaps.strays)) stops.addLast(now to along) else stops.clear()
+        while (stops.size > 1 && now - stops[1].first >= stays) stops.removeFirst()
+        val (since, from) = stops.firstOrNull() ?: return false
+        return now - since >= stays && along - from <= max(GOES_ON, accuracy)
     }
 
     /** Holds a place farther along against the one the walker is thought to be at. */
@@ -134,6 +163,9 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
         /** Seconds it has to hold where the position leaves no doubt. */
         private const val SURE = 2
 
+        /** Milliseconds until the next position, which often comes a little sooner than a second later. */
+        private const val REPEATED_MS = 900
+
         /** The share of the newest position in the averages, and after how many seconds without one the average begins anew. */
         private const val NEWEST = .25
         private const val NEWEST_SLOWLY = .04
@@ -148,6 +180,9 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
 
         /** More metres than this along the way are getting on, not staying. */
         private const val GOES_ON = 10.0
+
+        /** The averages are so far apart after about ten metres of walking, but not by a straying position. */
+        private const val SET_OFF = 6.0
         private const val CLEARLY = 8.0
         private const val ONWARD = 8.0
         private const val BACKWARDS = 3.0

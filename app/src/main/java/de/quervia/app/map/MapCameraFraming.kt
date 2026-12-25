@@ -77,7 +77,8 @@ internal fun planRouteFrame(state: PlannerState, size: IntSize, context: RouteFr
 
 /** The flights of [map]'s camera to a place or a route. */
 internal class FramingFlight(val map: MapLibreMap) {
-    private var underWay: MapLibreMap.CancelableCallback? = null
+    private var current: MapLibreMap.CancelableCallback? = null
+    val underWay get() = current != null
 
     /** Whether the last [cancel] stopped such a flight before it had arrived. */
     var interrupted = false
@@ -89,18 +90,19 @@ internal class FramingFlight(val map: MapLibreMap) {
             override fun onCancel() = end(this)
             override fun onFinish() = end(this)
         }
-        underWay = flight
+        current = flight
         map.animateCamera(update, CAMERA_MOVE_MS, flight)
     }
 
     /** Stops whatever moves the camera. */
     fun cancel() {
-        interrupted = underWay != null
+        interrupted = underWay
+        current = null
         map.cancelTransitions()
     }
 
     private fun end(flight: MapLibreMap.CancelableCallback) {
-        if (underWay === flight) underWay = null
+        if (current === flight) current = null
     }
 }
 
@@ -361,8 +363,6 @@ private fun RouteFramingEffect(
         // Marked only once framed: a run cancelled while waiting for the frame (new legs, new size) leaves it to the next run.
         saved.framed.intValue = plan.key
         saved.stripSize.intValue = plan.nextStripSize
-        // A move still running, e.g. to the place just opened, would end after this check and leave the start off the map.
-        loaded.cancel()
         applyPlannedRouteFrame(
             loaded,
             Size(view.width.toFloat(), view.height.toFloat()),

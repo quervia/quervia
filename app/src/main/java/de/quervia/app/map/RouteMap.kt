@@ -372,6 +372,8 @@ internal fun followStreetCamera(
 }
 
 internal fun applyPlannedRouteFrame(flight: FramingFlight, viewSize: Size, density: Float, plan: RouteFramePlan, args: FrameRouteArgs) {
+    // A move still running, e.g. to the place just opened, would end after the checks below and leave the start off the map.
+    flight.cancel()
     if (plan.showAsPlace) {
         val destination = args.state.destination ?: return
         val own = args.state.position?.takeIf { !it.approximate }

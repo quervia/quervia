@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.unit.IntSize
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
@@ -28,14 +29,24 @@ import de.quervia.app.data.PlanningService
 import de.quervia.app.data.TRANSIT_PREFERENCES
 import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NBSP
+import de.quervia.app.map.FrameRouteArgs
+import de.quervia.app.map.FramingFlight
+import de.quervia.app.map.NameCover
 import de.quervia.app.map.ROUTE_LINE
+import de.quervia.app.map.RouteFrameContext
+import de.quervia.app.map.RouteNames
 import de.quervia.app.map.WALK_ROUTE
+import de.quervia.app.map.applyPlannedRouteFrame
+import de.quervia.app.map.planRouteFrame
 import de.quervia.app.planner.Endpoint
+import de.quervia.app.planner.PlannerState
+import de.quervia.app.planner.RouteAnswer
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Rental
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
+import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.cssHex
 import de.quervia.app.ui.Palette
 import java.time.Instant
@@ -44,18 +55,19 @@ import java.time.ZonedDateTime
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -1312,40 +1324,56 @@ class TransitFlowTest {
         }
     }
 
-    @Test fun aRouteThatChangesWhileTheMapFliesToItIsShownAsLargeAsAnyOther() {
-        answer(listOf(viaHbf, direct, unnamed))
+    @Test fun aRouteThatArrivesDuringAFlightIsShownAsLargeAsAnyOther() {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            // The start screen has no route, so the app itself leaves the camera alone.
             val map = compose.loadedMap(scenario)
-            chooseEndpointsAndSwitchToTransit()
-            val ends = listOf(bonn.point, zoo.point)
-            val germany = CameraUpdateFactory.newLatLngZoom(LatLng(51.16, 10.45), 5.0)
-            fun rested(): Double {
-                compose.waitForIdle()
-                compose.waitForStillCamera(scenario, map)
-                val zoom = AtomicReference<Double>()
-                scenario.onActivity { zoom.set(map.cameraPosition.zoom) }
-                return zoom.get()
-            }
-            rested()
-            compose.runOnIdle { map.moveCamera(germany) }
-            compose.onNodeWithTag("modeBicycle").performClick()
-            val undisturbed = rested()
-
-            compose.runOnIdle { map.moveCamera(germany) }
-            // Back to the bicycle in the middle of the flight to the connection, once the route takes a quarter of the map's height.
-            val toBicycle = compose.onNodeWithTag("modeBicycle").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
-            val changed = AtomicBoolean(false)
-            scenario.onActivity { activity ->
+            val state = PlannerState(
+                start = Endpoint(bonn.point, "Bonn"),
+                destination = Endpoint(zoo.point, "Köln"),
+                mode = TravelMode.BICYCLE,
+                bicycle = RouteAnswer(route = BicycleRoute(listOf(bonn.point, zoo.point), meters = 30_000.0, seconds = 6_000.0))
+            )
+            fun routeArrives(activity: MainActivity, flight: FramingFlight) {
                 val view = findMapView(activity.window.decorView)!!
-                map.addOnCameraMoveListener {
-                    val (from, to) = ends.map { map.projection.toScreenLocation(LatLng(it.latitude, it.longitude)) }
-                    if (abs(from.y - to.y) >= view.height / 4f && !changed.getAndSet(true)) toBicycle()
-                }
+                val plan = planRouteFrame(state, IntSize(view.width, view.height), RouteFrameContext(0, 0, strip = false, frameKey = 0))!!
+                val args = FrameRouteArgs(state, null, NameCover(null), 1f, trip = false, RouteNames())
+                val size = Size(view.width.toFloat(), view.height.toFloat())
+                applyPlannedRouteFrame(flight, size, activity.resources.displayMetrics.density, plan, args)
             }
-            compose.onNodeWithTag("modeTransit").performClick()
-            compose.waitUntil(5_000) { changed.get() }
-            assertEquals("Zoom nach dem unterbrochenen Flug", undisturbed, rested(), .1)
+            fun landed(flight: FramingFlight): CameraPosition {
+                val camera = AtomicReference<CameraPosition>()
+                compose.waitUntil(15_000) {
+                    scenario.onActivity { if (!flight.underWay) camera.set(map.cameraPosition) }
+                    camera.get() != null
+                }
+                return camera.get()
+            }
+            val germany = CameraUpdateFactory.newLatLngZoom(LatLng(51.16, 10.45), 5.0)
+            val undisturbed = FramingFlight(map)
+            scenario.onActivity { activity ->
+                map.moveCamera(germany)
+                routeArrives(activity, undisturbed)
+                assertTrue("Flug zur Route", undisturbed.underWay)
+            }
+            val whole = landed(undisturbed)
+
+            val halfway = CameraPosition.Builder(whole).zoom(whole.zoom - 1).build()
+            val cutShort = FramingFlight(map)
+            // All in one go on the main thread, where MapLibre moves the camera too: the flight cannot end before the route arrives.
+            scenario.onActivity { activity ->
+                map.moveCamera(CameraUpdateFactory.newCameraPosition(halfway))
+                val chosen = FramingFlight(map)
+                routeArrives(activity, chosen)
+                assertFalse("Eine selbst gewählte Ansicht dieser Größe bleibt", chosen.underWay)
+
+                cutShort.start(germany)
+                assertTrue("Flug, den die Route unterbricht", cutShort.underWay)
+                assertEquals("Zoom beim Eintreffen der Route", halfway.zoom, map.cameraPosition.zoom, .01)
+                routeArrives(activity, cutShort)
+            }
+            assertEquals("Zoom nach dem unterbrochenen Flug", whole.zoom, landed(cutShort).zoom, .01)
         } finally {
             scenario.close()
         }

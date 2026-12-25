@@ -33,8 +33,9 @@ private const val MAX_REQUESTS = 2
 /**
  * The keyboard of the search's fields. One that starts cold takes a second or more to open. When the app changes its wish meanwhile,
  * the requests overlap, and Android can carry out an earlier one last or drop the latest: the field stands without its keyboard, or the
- * keyboard over the planned route. So after such an overlap a keyboard that stays against the wish is asked again. Otherwise
- * whoever opens or closes it means it.
+ * keyboard over the planned route. The window counts a keyboard as gone at once, while its process may hide it only after the next field
+ * has asked for its own, so hiding one that has not stayed yet is an overlap too. After an overlap a keyboard that stays against the
+ * wish is asked again. Otherwise whoever opens or closes it means it.
  */
 internal class PlannerKeyboard(private val android: SoftwareKeyboardController?) : SoftwareKeyboardController {
     /** Whether the app wants the keyboard: a field is focused, and no search was sent since. */
@@ -54,19 +55,22 @@ internal class PlannerKeyboard(private val android: SoftwareKeyboardController?)
     suspend fun follow(visible: () -> Boolean, hold: suspend (Long) -> Unit) {
         var wish = wanted
         var followed = false
+        var settled = false
         var overlap = false
         var requests = 0
         snapshotFlow { wanted to visible() }.collectLatest { (wanted, visible) ->
             if (wanted != wish) {
-                // A keyboard that had followed the last wish and is gone since was closed by the user: nothing is on its way.
-                overlap = overlap || !followed
+                overlap = overlap || !settled
                 wish = wanted
                 followed = false
+                settled = false
                 requests = 0
             }
             followed = followed || visible == wanted
-            if (!overlap) return@collectLatest
             if (visible) hold(HOLD_MILLIS)
+            // Reached once the keyboard has stayed, or when one that had come is gone: the user closed it, nothing is on its way.
+            settled = followed
+            if (!overlap) return@collectLatest
             if (!visible || !wanted) {
                 if (visible) android?.hide()
                 // More than once: it can come and go too quickly to be seen. Not without end: the user may be the one who closes it.

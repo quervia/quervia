@@ -196,6 +196,64 @@ internal class PlannerKeyboardTest {
         assertLeft(there = false, requests = 2)
     }
 
+    /** The search is sent as soon as the keyboard is there. */
+    private fun sendAtOnceAndLetGo() {
+        tap("destinationField")
+        compose.onNodeWithTag("destinationField").performTextInput("Bonn")
+        keyboard(true)
+        compose.sendSearch("destinationField")
+        letGoOfTheField()
+        compose.runOnIdle { assertEquals("sending the search hides the keyboard", false, seen) }
+    }
+
+    /** The window counts it as gone at once, but its process can hide it only after the next field was tapped. */
+    @Test fun aKeyboardHiddenAsSoonAsItWasThereDoesNotTakeTheNextFieldsAlong() {
+        sendAtOnceAndLetGo()
+        tap("startField")
+        asked = 0
+        keyboard(true)
+        keyboard(false)
+        letItStay()
+        assertLeft(there = true, requests = 1)
+        compose.onNodeWithTag("startField").assertIsFocused()
+    }
+
+    /** One tap can ask for the keyboard twice, and the second request can bring it back after the search was sent. */
+    @Test fun aKeyboardThatCameBackAfterTheSearchDoesNotLeaveTheNextFieldWithoutOne() {
+        sendAtOnceAndLetGo()
+        keyboard(true)
+        tap("startField")
+        asked = 0
+        keyboard(false)
+        letItStay()
+        assertLeft(there = true, requests = 1)
+        compose.onNodeWithTag("startField").assertIsFocused()
+    }
+
+    /** Also one that stood: the next field was tapped before the keyboard went. */
+    @Test fun aHidingThatComesOnlyAtTheNextFieldDoesNotLeaveItWithoutAKeyboard() {
+        tap("destinationField")
+        keyboard(true)
+        letItStay()
+        letGoOfTheField()
+        tap("startField")
+        asked = 0
+        keyboard(false)
+        letItStay()
+        assertLeft(there = true, requests = 1)
+    }
+
+    /** The usual search: the keyboard stood while typing, so nothing is on its way once it was sent. */
+    @Test fun afterASearchTypedOnAKeyboardThatStoodTheNextOneStaysClosed() {
+        tap("destinationField")
+        keyboard(true)
+        letItStay()
+        compose.onNodeWithTag("destinationField").performTextInput("Bonn")
+        compose.sendSearch("destinationField")
+        letGoOfTheField()
+        assertAKeyboardClosedAtOnceStaysClosed("startField")
+    }
+
     /** Asked between two hidings on their way, it would run into the second. */
     @Test fun itIsAskedOnlyOnceTheKeyboardStays() {
         interruptOneAndTapTheNext()

@@ -540,6 +540,18 @@ class DrawnClosureTest(unittest.TestCase):
         )
         self.assert_counts(True, self.STREET, [(0, 200), (0, 330), (24, 350), (0, 370), (0, 500)])
 
+    def test_the_spot_on_a_loop_leaves_the_ramp_before_it_open(self):
+        """The box around this loop's ends holds only its first and last metres."""
+        start = [(0, 0), (3.6, 5.8), (10.9, 12.8), (18.5, 18.5), (31.5, 25.6), (45.7, 30.7), (63, 33.6), (77.5, 33.9), (90.6, 31.7)]
+        end = [(103.9, 25.6), (116, 13.1), (120, 1.2), (120.7, -6), (119.9, -16.2), (117, -29.8), (112.5, -43.6), (102.6, -67.1)]
+        loop = start + end
+        before = ("motorway", True, [(-20, -30), (0, 0)])
+        _, [spot] = self.drive((before, ("motorway", True, loop), ("motorway", False, [(102.6, -67.1), (90, -100), (60, -600)])), loop)
+        [centre] = centres([spot])
+        for junction in (loop[0], loop[-1]):
+            reach = max(services.metres(centre, corner) for corner in spot.area) / math.sqrt(2)
+            self.assertGreater(services.metres(centre, at(*junction)), reach)
+
     def test_the_spots_of_a_closure_at_a_junction_keep_off_the_crossing_street(self):
         crossing = [at(-200, 300), at(200, 300)]
         for name, line in (("at the junction", [(0, 296), (0, 304)]), ("up to it", [(0, 200), (0, 300)])):

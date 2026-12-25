@@ -598,8 +598,9 @@ class Course:
         (west, east), (south, north) = (sorted(point[axis] for point in ends) for axis in (0, 1))
         pieces = max(2, math.ceil((end - start) / 2))
         places = [start + (end - start) * piece / pieces for piece in range(1, pieces)]
-        # Half as wide as the way to the junction; just across the junction only where a bend leaves no other place.
-        for share in (0.5, 1.25):
+        # Half as wide as the way to the junction; wider, and at last just across the junction, only where a bend leaves no other
+        # place.
+        for share in (0.5, 0.7, 0.9, 1.25):
             seen = []
             for along in places:
                 clear = min(along - start, end - along)

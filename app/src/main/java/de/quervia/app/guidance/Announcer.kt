@@ -104,21 +104,20 @@ internal class Reached(
 )
 
 /**
- * When a place much farther along the way than the one where it goes on has to hold before it is believed ([RoutePlace]). Who has
- * moved [setOff] metres away from where they began, in the averaged positions, and then stays at the destination for [staysSeconds]
- * has arrived; [acrossToo] also where the position says they are across from it. There a position may be off by [strays] times its
- * accuracy where that is more than the distances for a good one.
+ * When a place much farther along the way than the one where it goes on has to hold before it is believed ([RoutePlace]). Who stays
+ * at the destination for [staysSeconds] has arrived. By bicycle and car a position may be off by [strays] times its accuracy where
+ * that is more than the distances for a good one.
  */
-internal enum class Leaps(val staysSeconds: Int, val setOff: Double, val strays: Double, val acrossToo: Boolean) {
+internal enum class Leaps(val staysSeconds: Int, val strays: Double) {
     /**
-     * Only behind the last turn, where a leap would end the guidance too early and costs no turn. The stay is longer than most
-     * traffic lights are red: the way there may pass one across from the destination. Nobody parks so near to it for anything else,
-     * so it needs no other condition. Nine positions in ten stray no farther than this.
+     * Behind the last turn, where a leap would end the guidance too early and holding it costs no turn; before it only until the
+     * next position. The stay is longer than most traffic lights are red: the way there may pass one across from the destination.
+     * Nobody parks so near to it for anything else, so it needs no other condition. Nine positions in ten stray no farther than this.
      */
-    HELD_AT_THE_END(staysSeconds = 60, setOff = 0.0, strays = 1.5, acrossToo = true),
+    HELD_AT_THE_END(staysSeconds = 60, strays = 1.5),
 
-    /** Everywhere. The averages are so far apart after about ten metres of walking, but not by a straying position. */
-    HELD(staysSeconds = 40, setOff = 6.0, strays = 0.0, acrossToo = false)
+    /** Everywhere. */
+    HELD(staysSeconds = 40, strays = 0.0)
 }
 
 /** Decides what to say along a street route, at most one thing per position. */

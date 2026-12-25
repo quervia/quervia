@@ -6,16 +6,30 @@ import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.PixelFormat
+import android.graphics.Rect as AreaRect
 import android.graphics.RectF
 import android.hardware.display.DisplayManager
+import android.media.ImageReader
+import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.car.app.CarContext
+import androidx.car.app.SurfaceContainer
+import androidx.car.app.navigation.model.RoutePreviewNavigationTemplate
+import androidx.car.app.testing.SessionController
+import androidx.car.app.testing.TestAppManager
+import androidx.car.app.testing.TestCarContext
+import androidx.car.app.testing.TestScreenManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
@@ -40,6 +54,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import de.quervia.app.car.CarMap
+import de.quervia.app.car.QuerviaCarSession
 import de.quervia.app.data.AvoidedClosure
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.DataStatus
@@ -59,6 +75,7 @@ import de.quervia.app.guidance.Haptic
 import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NavigationService
 import de.quervia.app.guidance.NavigationSession
+import de.quervia.app.guidance.Pace
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
 import de.quervia.app.guidance.Way
@@ -77,8 +94,10 @@ import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -89,6 +108,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 
@@ -116,15 +136,6 @@ class NavigationFlowTest {
     )
     private val fixes = Channel<LocationOutcome>(Channel.UNLIMITED)
     private val planned = java.util.concurrent.atomic.AtomicInteger()
-    private fun detour(from: MapPoint, to: MapPoint) = BicycleRoute(
-        listOf(from, MapPoint(from.latitude, to.longitude), to),
-        600.0,
-        150.0,
-        listOf(
-            RouteStep(Turn.DEPART, "Umweg", from, 300.0),
-            RouteStep(Turn.LEFT, "Ehrenfeldgürtel", MapPoint(from.latitude, to.longitude), 300.0)
-        )
-    )
     private val said = java.util.Collections.synchronizedList(mutableListOf<Pair<Announcement, Boolean>>())
 
     @Before fun setUp() {
@@ -180,6 +191,22 @@ class NavigationFlowTest {
 
     /** Street and town names of the base map that lie on the car's band move beside it or give way while guiding. */
     @Test fun noNameOfTheBaseMapLiesOnTheCarRoute() = compose.guidedClearOfBaseNames(application, fixes, corner) { planByCar(route) }
+
+    @OnlyIn("hoch")
+    @Test
+    fun onlyACarGuidanceLeadsTheCarsMap() = compose.carGuidancesAmongOthers(application)
+
+    @OnlyIn("hoch")
+    @Test
+    fun aRoutePlannedBeforeTheCarShowsTheMapIsFramedWhole() = compose.previewBeforeTheMap(application)
+
+    @OnlyIn("hoch")
+    @Test
+    fun aRoutePreviewedDuringACarGuidanceIsFramedWhole() = compose.previewDuringGuidance(application)
+
+    @OnlyIn("hoch")
+    @Test
+    fun theCarsMapRestsWhileTheCarsControlsComeAndGo() = compose.controlsOverTheCarsMap(application)
 
     private fun waitForText(tag: String, text: String) = compose.waitUntil(5_000) {
         compose.onAllNodes(hasTestTag(tag) and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
@@ -1315,6 +1342,16 @@ internal fun runAll(vararg steps: () -> Unit) {
 }
 
 /** Where the Gottesweg starts. */
+private fun detour(from: MapPoint, to: MapPoint) = BicycleRoute(
+    listOf(from, MapPoint(from.latitude, to.longitude), to),
+    600.0,
+    150.0,
+    listOf(
+        RouteStep(Turn.DEPART, "Umweg", from, 300.0),
+        RouteStep(Turn.LEFT, "Ehrenfeldgürtel", MapPoint(from.latitude, to.longitude), 300.0)
+    )
+)
+
 private val GOTTESWEG = MapPoint(50.9300, 6.9300)
 
 /** [meters] north of the Gottesweg's start, then [east] metres east. */
@@ -1561,4 +1598,242 @@ private fun drawnAt(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, 
         found = map.queryRenderedFeatures(RectF(screen.x - 4, screen.y - 4, screen.x + 4, screen.y + 4), layer).isNotEmpty()
     }
     return found
+}
+
+private const val CAR_WIDTH = 1280
+private const val CAR_HEIGHT = 720
+private const val MAP_MILLIS = 15_000L
+private val CAR_START = MapPoint(50.9600, 6.9000)
+
+/** What the car's cards leave free of its display. */
+private val FREE_MAP = AreaRect(520, 20, 1260, 700)
+
+/** The same while the car's buttons show at its edges. */
+private val BESIDE_CONTROLS = AreaRect(520, 90, 1180, 630)
+
+/** The same beside a wider card. */
+private val BESIDE_CARD = AreaRect(700, 90, 1180, 630)
+
+/** East, so that the following map is turned. */
+private val ACROSS = BicycleRoute(
+    listOf(GOTTESWEG, along(0.0, 1_600.0)),
+    1_600.0,
+    200.0,
+    listOf(RouteStep(Turn.DEPART, "Gottesweg", GOTTESWEG, 1_600.0))
+)
+
+/** Where the phone is; unlike a channel it tells every new guidance, whatever the one before it still took. */
+private class CarPosition : LocationSource {
+    val now = MutableStateFlow<LocationOutcome>(LocationOutcome.NoFix)
+    override fun access() = LocationAccess.PRECISE
+    override fun lastPosition(maxAgeMs: Long) = CAR_START
+    override suspend fun currentFix() = LocationOutcome.Fix(CAR_START, 8f, false)
+    override fun fixes(): Flow<LocationOutcome> = now
+}
+
+/** Runs [check] beside the phone's app, which holds the guidance; the car plans [LONG_RIDE] to wherever it is asked to go. */
+private fun withCar(application: QuerviaApplication, check: (CarDisplay, CarPosition) -> Unit) {
+    val position = CarPosition()
+    application.testLocation = position
+    val bicycles = application.testService!!
+    application.testService = object : PlanningService by bicycles {
+        override suspend fun carRoute(start: MapPoint, destination: MapPoint) = LONG_RIDE
+    }
+    ActivityScenario.launch(MainActivity::class.java).use { CarDisplay(application).use { check(it, position) } }
+}
+
+/** A bicycle or walking guidance stays on the phone and the car's map plain; a car guidance before or after it leads the map. */
+private fun ComposeTestRule.carGuidancesAmongOthers(application: QuerviaApplication) = withCar(application) { car, position ->
+    fun guide(route: BicycleRoute, pace: Pace, at: MapPoint) = car.onMain {
+        position.now.value = LocationOutcome.Fix(at, 5f, false)
+        application.navigation.start(route, "Venloer Straße", position, pace)
+    }
+    guide(ACROSS, Pace.BICYCLE, GOTTESWEG)
+    car.connect(Intent())
+    car.show(FREE_MAP)
+    waitUntil(MAP_MILLIS) { car.at(CAR_START) }
+    assertTrue("no route of a bicycle guidance", car.route().isEmpty())
+    car.onMain { car.surface.onScroll(200f, 100f) }
+
+    guide(LONG_RIDE, Pace.CAR, along(1_000.0))
+    waitUntil(MAP_MILLIS) { car.at(along(1_000.0)) && car.route().isNotEmpty() }
+
+    guide(ACROSS, Pace.WALK, GOTTESWEG)
+    waitUntil(MAP_MILLIS) { car.route().isEmpty() }
+    assertTrue("the map stays where the drive left it", car.at(along(1_000.0)))
+
+    guide(LONG_RIDE, Pace.CAR, along(2_000.0))
+    waitUntil(MAP_MILLIS) { car.at(along(2_000.0)) && car.route().isNotEmpty() }
+    car.onMain { application.navigation.stop() }
+    waitUntil(MAP_MILLIS) { car.route().isEmpty() }
+}
+
+/** A request planned while the car shows another app: Quervia's map comes later, and its free part changes after that. */
+private fun ComposeTestRule.previewBeforeTheMap(application: QuerviaApplication) = withCar(application) { car, _ ->
+    val whole = AreaRect(0, 0, CAR_WIDTH, CAR_HEIGHT)
+    car.connect(car.request(LONG_RIDE))
+    waitUntil(MAP_MILLIS) { car.previews() }
+    car.show(whole)
+    waitUntil(MAP_MILLIS) { car.frames(LONG_RIDE, whole) }
+    car.onMain { car.surface.onVisibleAreaChanged(FREE_MAP) }
+    waitUntil(MAP_MILLIS) { car.frames(LONG_RIDE, FREE_MAP) }
+
+    car.onMain { car.surface.onScroll(200f, 100f) }
+    val own = car.camera().target
+    car.onMain { car.surface.onVisibleAreaChanged(whole) }
+    assertEquals("a map moved by hand stays there", own, car.camera().target)
+}
+
+/** The following map is tilted, turned and set off its middle; the preview over it shows the whole route all the same. */
+private fun ComposeTestRule.previewDuringGuidance(application: QuerviaApplication) = withCar(application) { car, position ->
+    val here = along(0.0, 400.0)
+    car.connect(Intent())
+    car.show(FREE_MAP)
+    position.now.value = LocationOutcome.Fix(here, 5f, false)
+    car.onMain { application.navigation.start(ACROSS, "Rheinufer", position, Pace.CAR) }
+    waitUntil(MAP_MILLIS) { car.at(here) && car.camera().bearing > 80 && car.camera().tilt > 40 }
+
+    car.onMain { car.session.onNewIntent(car.request(LONG_RIDE)) }
+    waitUntil(MAP_MILLIS) { car.frames(LONG_RIDE, FREE_MAP) }
+
+    car.onMain { car.surface.onScroll(200f, 100f) }
+    car.onMain { car.screens.popToRoot() }
+    waitUntil(MAP_MILLIS) { car.at(here) && car.camera().tilt > 40 }
+}
+
+/** What Android Auto tells of the free map moves neither the following map nor a preview unless they have to give way. */
+private fun ComposeTestRule.controlsOverTheCarsMap(application: QuerviaApplication) = withCar(application) { car, position ->
+    val here = along(0.0, 400.0)
+    car.connect(Intent())
+    car.show(FREE_MAP)
+    car.onMain { car.surface.onStableAreaChanged(BESIDE_CONTROLS) }
+    position.now.value = LocationOutcome.Fix(here, 5f, false)
+    car.onMain { application.navigation.start(ACROSS, "Rheinufer", position, Pace.CAR) }
+    waitUntil(MAP_MILLIS) { car.at(here) && car.camera().tilt > 44.9 && car.resting() }
+
+    // Half a metre on, the map rests where it is.
+    position.now.value = LocationOutcome.Fix(along(0.0, 400.5), 5f, false)
+    waitUntil(MAP_MILLIS) { car.onMain { application.navigation.state.value!!.rider != here } }
+    assertEquals("the same area again, following", 0, car.moves { onVisibleAreaChanged(FREE_MAP) })
+    assertEquals("a changed area, following", 1, car.moves { onVisibleAreaChanged(BESIDE_CONTROLS) })
+    waitUntil(MAP_MILLIS) { car.resting() }
+    val padding = car.camera().padding!!.toList()
+    car.moves {
+        onVisibleAreaChanged(FREE_MAP)
+        onVisibleAreaChanged(BESIDE_CONTROLS)
+    }
+    waitUntil(MAP_MILLIS) { car.resting() }
+    car.camera().padding!!.zip(padding).forEach { (now, before) -> assertEquals("an area back at once", before, now, 1.0) }
+
+    car.onMain { car.surface.preview(LONG_RIDE) }
+    waitUntil(MAP_MILLIS) { car.resting() && car.frames(LONG_RIDE, BESIDE_CONTROLS) }
+    val gone = car.moves { repeat(3) { listOf(FREE_MAP, BESIDE_CONTROLS).forEach(::onVisibleAreaChanged) } }
+    assertEquals("controls coming and going over a preview", 0, gone)
+
+    // While the camera is still on its way to the next preview.
+    car.onMain {
+        car.surface.preview(ACROSS)
+        val before = car.surface.map!!.cameraPosition
+        car.surface.onVisibleAreaChanged(BESIDE_CONTROLS)
+        car.surface.onVisibleAreaChanged(BESIDE_CARD)
+        car.surface.onStableAreaChanged(BESIDE_CARD)
+        val after = car.surface.map!!.cameraPosition
+        assertEquals("no jump on the way, in metres", 0.0, before.target!!.distanceTo(after.target!!), 1.0)
+        assertEquals("no jump on the way, in zoom", before.zoom, after.zoom, .01)
+    }
+    waitUntil(MAP_MILLIS) { car.resting() && car.frames(ACROSS, BESIDE_CARD) }
+}
+
+/** Android Auto with an off-screen surface as its display: the session, its screens and the map are the real ones. */
+private class CarDisplay(application: QuerviaApplication) : AutoCloseable {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val frames = HandlerThread("car display").apply { start() }
+    private val reader = ImageReader.newInstance(CAR_WIDTH, CAR_HEIGHT, PixelFormat.RGBA_8888, 3).apply {
+        // Without someone taking the frames the map could not draw the next one.
+        setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, Handler(frames.looper))
+    }
+    private val container = SurfaceContainer(reader.surface, CAR_WIDTH, CAR_HEIGHT, 160)
+    private val context by lazy { TestCarContext.createCarContext(application) }
+    private var controller: SessionController? = null
+    val session by lazy { QuerviaCarSession() }
+    val screens: TestScreenManager get() = context.getCarService(TestScreenManager::class.java)
+    val surface get() = context.getCarService(TestAppManager::class.java).surfaceCallback as CarMap
+
+    fun <T> onMain(action: () -> T): T {
+        var result: Result<T>? = null
+        instrumentation.runOnMainSync { result = runCatching(action) }
+        return result!!.getOrThrow()
+    }
+
+    fun request(route: BicycleRoute): Intent {
+        val to = route.points.last()
+        return Intent(CarContext.ACTION_NAVIGATE, Uri.parse("google.navigation:q=${to.latitude},${to.longitude}"))
+    }
+
+    fun connect(intent: Intent) = onMain {
+        context.lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        controller = SessionController(session, context, intent).moveToState(Lifecycle.State.RESUMED)
+    }
+
+    fun show(free: AreaRect) = onMain {
+        surface.onSurfaceAvailable(container)
+        surface.onVisibleAreaChanged(free)
+    }
+
+    /** Whether the planned route stands on the car's screen. */
+    fun previews() = onMain { (screens.top.onGetTemplate() as? RoutePreviewNavigationTemplate)?.itemList != null }
+
+    private var watched: MapLibreMap? = null
+    private var underWay = false
+
+    /** Whether the camera has arrived. */
+    fun resting() = onMain {
+        val map = surface.map
+        if (map != null && map !== watched) {
+            watched = map
+            map.addOnCameraMoveStartedListener { underWay = true }
+            map.addOnCameraIdleListener { underWay = false }
+        }
+        map != null && !underWay
+    }
+
+    /** How often the camera sets out because of [told]; MapLibre tells of it in a message of its own right after. */
+    fun moves(told: CarMap.() -> Unit): Int {
+        var moves = 0
+        val count = MapLibreMap.OnCameraMoveStartedListener { moves++ }
+        onMain {
+            surface.map!!.addOnCameraMoveStartedListener(count)
+            surface.told()
+        }
+        onMain { surface.map!!.removeOnCameraMoveStartedListener(count) }
+        return moves
+    }
+
+    fun camera(): CameraPosition = onMain { surface.map!!.cameraPosition }
+
+    fun at(point: MapPoint) = onMain {
+        surface.map?.cameraPosition?.target?.let { it.distanceTo(LatLng(point.latitude, point.longitude)) < 5 } == true
+    }
+
+    /** What is drawn of a route anywhere on the display. */
+    fun route() = onMain {
+        surface.map?.queryRenderedFeatures(RectF(0f, 0f, CAR_WIDTH.toFloat(), CAR_HEIGHT.toFloat()), "car-route").orEmpty()
+    }
+
+    /** Whether all of [route] lies in the middle of the [free] map and fills most of its height or width. */
+    fun frames(route: BicycleRoute, free: AreaRect) = onMain {
+        val map = surface.map ?: return@onMain false
+        val on = route.points.map { map.projection.toScreenLocation(LatLng(it.latitude, it.longitude)) }
+        val box = RectF(on.minOf { it.x }, on.minOf { it.y }, on.maxOf { it.x }, on.maxOf { it.y })
+        RectF(free).contains(box) &&
+            abs(box.centerX() - free.exactCenterX()) < 5 &&
+            abs(box.centerY() - free.exactCenterY()) < 5 &&
+            (box.height() > free.height() * .7 || box.width() > free.width() * .7)
+    }
+
+    override fun close() {
+        onMain { controller?.moveToState(Lifecycle.State.DESTROYED) }
+        reader.close()
+        frames.quitSafely()
+    }
 }

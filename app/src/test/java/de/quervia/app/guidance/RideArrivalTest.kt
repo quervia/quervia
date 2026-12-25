@@ -185,6 +185,93 @@ class RideArrivalTest {
         }
     }
 
+    @Test fun whoLeavesOutADetourArrivesAfterAMinuteThoughAPositionStraysAhead() {
+        // Past the destination, on to a far place and back on the same street; the rider stops at the destination at once.
+        val route = way(0.0 to 0.0, 0.0 to 400.0, 0.0 to 200.0)
+        for ((before, ahead) in listOf(0.0 to 12.0, 10.0 to 28.0)) {
+            val parked = route.points.last().moved(0.0, -before)
+            val stay = List(150) { Second(parked, 0.0, if (it == 30) parked.moved(0.0, ahead) else parked) }
+            assertEndsInTime("$before m before it, $ahead m ahead", route, along(route, 5.0, to = 195.0 - before) + stay, 5.0)
+        }
+    }
+
+    /** Past the destination, twelve metres across from it, with six hundred metres to go over the bridge. */
+    private fun passing(vararg moves: Pair<Double, Int>): List<Second> {
+        val line = WalkLine(canal(12.0))
+        var along = 120.0
+        return moves.flatMap { (speed, seconds) -> List(seconds) { Second(line.at(along), line.length - along).also { along += speed } } }
+    }
+
+    @Test fun whoGetsOnPastTheDestinationHoweverSlowlyHasNotArrived() {
+        val queue = List(12) { listOf(0.0 to 18, 1.5 to 10) }.flatten().toTypedArray()
+        val slowly = mapOf(
+            "at 0.5 m/s" to passing(.5 to 300),
+            "at 0.7 m/s" to passing(.7 to 230),
+            "red light 20 m before it" to passing(5.0 to 12, 0.0 to 45, 1.5 to 60),
+            "pulling away faster" to passing(5.0 to 12, 0.0 to 45, 4.0 to 30),
+            "stop and go" to passing(*queue),
+            "looking for parking" to passing(3.0 to 23, 0.0 to 25, 1.5 to 12, 0.0 to 25, 1.5 to 12, 0.0 to 25, 3.0 to 30)
+        )
+        for ((how, ride) in slowly) {
+            for (accuracy in listOf(5.0, 8.0)) assertNotOver("$how, $accuracy m", canal(12.0), ride, accuracy)
+        }
+    }
+
+    @Test fun aSmallBlockAroundTheDestinationIsDrivenToItsEnd() {
+        val block = way(-60.0 to 0.0, 35.0 to 0.0, 35.0 to 35.0, 0.0 to 35.0, 0.0 to 0.0, 17.0 to 0.0)
+        assertEndsInTime("at 0.8 m/s", block, along(block, .8) + stand(block.points.last(), 90), 8.0)
+    }
+
+    @Test fun aStrayPositionRightAfterTheFirstOneOrAfterAShortCutPassesNoTurn() {
+        val route = way(0.0 to 0.0, 0.0 to 400.0, 20.0 to 400.0, 20.0 to -300.0, 200.0 to -300.0)
+        for (pace in rides) {
+            for (begin in listOf(0.0, 15.0, 25.0, 100.0)) {
+                val navigator = Navigator(route, pace)
+                val line = WalkLine(route)
+                val left = List(3) { second ->
+                    val at = line.at(begin + second * 5.0)
+                    val seen = if (second == 1) at.moved(20.0, 0.0) else at
+                    navigator.update(LocationOutcome.Fix(seen, 12f, false), second * 1_000L)!!.remainingMeters
+                }
+                assertEquals("$pace from $begin m", line.length - begin - 10, left.last(), 15.0)
+            }
+        }
+        // Three legs side by side: over from the first to the second, and a stray position on the third a second later.
+        val legs = way(0.0 to 0.0, 0.0 to 300.0, 20.0 to 300.0, 20.0 to 0.0, 40.0 to 0.0, 40.0 to 300.0)
+        for (pace in rides) {
+            val navigator = Navigator(legs, pace)
+            val places = List(20) { 0.0 to 5.0 * it } + listOf(20.0 to 100.0, 20.0 to 95.0, 40.0 to 90.0, 20.0 to 85.0)
+            val left = places.mapIndexed { second, (east, north) ->
+                val at = legs.points.first().moved(east, north)
+                navigator.update(LocationOutcome.Fix(at, 12f, false), second * 1_000L)!!.remainingMeters
+            }
+            assertEquals("$pace: over on the second leg", 415.0, left[21], 15.0)
+            assertEquals("$pace: still on it", 405.0, left.last(), 15.0)
+        }
+    }
+
+    @Test fun aPositionBetweenTwoCarriagewaysPassesNoTurn() {
+        // Out on one carriageway, round at its end, back on the other one and far on from there.
+        val places = listOf(0.0 to 0.0, 0.0 to 400.0, 20.0 to 400.0, 20.0 to -300.0, 200.0 to -300.0)
+        val route = way(*places.toTypedArray()).let {
+            val streets = listOf("Hinweg", "Wendeplatz", "Rückweg", "Domstraße")
+            it.copy(steps = streets.mapIndexed { i, name -> RouteStep(if (i == 0) Turn.DEPART else Turn.RIGHT, name, it.points[i], 0.0) })
+        }
+        for (pace in rides) {
+            var now = 0L
+            val navigator = Navigator(route, pace)
+            val announcer = turnAnnouncer(pace) { now }
+            val said = along(route, 5.0, to = 420.0).mapIndexedNotNull { second, ridden ->
+                now = second * 1_000L
+                val seen = if (second == 30) ridden.at.moved(12.0, 0.0) else ridden.at
+                navigator.update(LocationOutcome.Fix(seen, 12f, false), now)?.let { announcer.next(it) }
+            }
+            for (street in listOf("Wendeplatz", "Rückweg")) {
+                assertTrue("$pace, $street: $said", said.any { it.text.startsWith("Jetzt") && street in it.text })
+            }
+        }
+    }
+
     @Test fun aTurnRightBehindACrossingToTheOtherCarriagewayIsNamed() {
         // Two hundred metres out, twenty across, back past the crossing to a turn, and seventy more to the destination.
         val places = listOf(0.0 to 0.0, 0.0 to 200.0, 20.0 to 200.0, 20.0 to 60.0, -50.0 to 60.0)

@@ -65,7 +65,7 @@ import org.maplibre.android.maps.MapLibreMap
  */
 private val GUIDANCE_ROWS_LEAST = 48.dp
 
-/** Guidance along the shown route or connection; the screen stays on until the destination is reached. */
+/** Guidance along the shown route or connection; the screen stays on until the destination is reached, unless a car shows the drive. */
 @Composable
 internal fun NavigationScreen(
     navigation: Navigation,
@@ -82,8 +82,10 @@ internal fun NavigationScreen(
     val context = LocalContext.current
     val notificationsOff = remember { !notificationsAllowed(context) }
     val view = LocalView.current
-    DisposableEffect(view, navigation.arrived) {
-        view.keepScreenOn = !navigation.arrived
+    val inCar by session.inCar.collectAsStateWithLifecycle()
+    val keepOn = !navigation.arrived && !(inCar && navigation.pace == Pace.CAR)
+    DisposableEffect(view, keepOn) {
+        view.keepScreenOn = keepOn
         onDispose { view.keepScreenOn = false }
     }
     // The guidance's own clock, so that minutes to a departure agree with the stage shown; one for screen, notification and car.

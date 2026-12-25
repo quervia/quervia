@@ -152,6 +152,25 @@ internal class NavigationSession(
 
     /** Silences speech only; vibration stays. Kept for the next ride. */
     val muted: StateFlow<Boolean> = mutableMuted.asStateFlow()
+
+    /** The car screen in view now; a session that connects anew may show its own before the old one's is gone. */
+    private var carScreen: Any? = null
+    private val mutableInCar = MutableStateFlow(false)
+
+    /** Whether the car's display shows the guidance's screen; what stands on it is only a hint unless the guidance is by car. */
+    val inCar: StateFlow<Boolean> = mutableInCar.asStateFlow()
+
+    fun shownInCar(screen: Any) {
+        carScreen = screen
+        mutableInCar.value = true
+    }
+
+    fun goneFromCar(screen: Any) {
+        if (carScreen !== screen) return
+        carScreen = null
+        mutableInCar.value = false
+    }
+
     private var job: Job? = null
     private var output: Guidance? = null
 

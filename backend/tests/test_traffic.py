@@ -262,21 +262,32 @@ class IncidentsTest(unittest.TestCase):
 
         drawn = "8.0,51.0 8.001,51.001\n 8.03,51.02"
         found = closure(drawn, carriageway="exitSlipRoad")
-        self.assertEqual(([[8.0, 51.0], [8.001, 51.001], [8.03, 51.02]], [0, 0]), (found["points"], found["offsets"]))
-        # The codes still name the road.
-        self.assertEqual(("line", "A7", True), (found["placed"], found["road"], found["slip"]))
+        self.assertEqual(([[8.0, 51.0], [8.001, 51.001], [8.03, 51.02]], "A7", True), (found["line"], found["road"], found["slip"]))
+        # A gateway from before the line reads only these, so they stay what they were.
+        self.assertEqual(([[8.0, 51.0], [8.05, 51.05]], [0, 0], "codes"), (found["points"], found["offsets"], found["placed"]))
+        without_codes = closure(drawn, places="")
+        self.assertEqual(([[8.0, 51.0], [8.03, 51.02]], "ends"), (without_codes["points"], without_codes["placed"]))
         self.assertNotIn("both", found)
         self.assertIs(False, closure(drawn, carriageway="mainCarriageway")["slip"])
         self.assertNotIn("slip", closure(drawn, carriageway="serviceRoad"))
         self.assertIs(True, closure(drawn, direction="bothWays")["both"])
-        # Two points far apart may cut across a winding road; two close ones are a straight street.
-        self.assertEqual(["ends", "line"], [closure(line)["placed"] for line in ("8.0,51.0 8.03,51.02", "8.0,51.0 8.001,51.001")])
-        for unusable in ("", "8.0,51.0", "8.0,51.0 8.0,51.0", "8.0,51.0 x,51.02", "8.0 51.0 8.1 51.1", "8.0,51.0 8.0,151.0"):
+        self.assertEqual([[8.0, 51.0], [8.001, 51.001]], closure("8.0,51.0 8.001,51.001")["line"])
+        # Two points far apart may cut across a winding road.
+        for unusable in (
+            "8.0,51.0 8.03,51.02",
+            "",
+            "8.0,51.0",
+            "8.0,51.0 8.0,51.0",
+            "8.0,51.0 x,51.02",
+            "8.0 51.0 8.1 51.1",
+            "8.0,51.0 8.0,151.0",
+        ):
             with self.subTest(line=unusable):
-                found = closure(unusable)
-                self.assertEqual(("codes", [[8.0, 51.0], [8.05, 51.05]]), (found["placed"], found["points"]))
-                found = closure(unusable, places="")
-                self.assertEqual(("ends", [[8.0, 51.0], [8.03, 51.02]]), (found["placed"], found["points"]))
+                self.assertNotIn("line", closure(unusable))
+
+        # Drawn against the ends it names, as 7 of 1000 reports were on 25.12.2026: nobody can tell which direction is meant.
+        self.assertIs(True, closure("8.03,51.02 8.02,51.01 8.0,51.0")["both"])
+        self.assertIs(True, closure("8.0012,51.0012 8.0010,51.0010", places="")["both"])
 
     def test_what_holds_now_is_a_closure_or_a_notice_with_its_text_and_line_in_the_direction_of_travel(self):
         found = self.at("2026-12-07T20:30:00+00:00")

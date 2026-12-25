@@ -12,7 +12,8 @@ A jam ends by leaving the publication; there are no end records. Nor are there c
 The closures, roadworks and accidents come from the Mobilithek subscription of the traffic information centre NRW (VIZ.NRW) as
 DATEX II 2.2, also a whole publication every minute. Each situation there carries a German text, and its place both as ALERT-C
 codes of the same table and as TPEG coordinates from start to end in the direction of travel, and nearly always as a line drawn
-along the road, which is the one used; it affects one direction or, marked so, both. Much of it is planned for later; only what holds now is written.
+along the road, which a route is compared with first; it affects one direction or, marked so, both. Much of it is planned for
+later; only what holds now is written.
 
 Municipal subscriptions (CITY_SUBSCRIPTIONS) add the reports of some cities, placed by the coordinates of a street section
 (a linear element or a GML line) without a direction; a section counts in the order it is drawn. A city report the national
@@ -317,41 +318,59 @@ def drawn(places):
     line = [[number(part) for part in value.split(",")[:2]] for value in values]
     if len(line) < 2 or not all(len(point) == 2 and None not in point and abs(point[0]) <= 180 and abs(point[1]) <= 90 for point in line):
         return None
-    return line if any(point != line[0] for point in line) else None
+    return line if any(point != line[0] for point in line) and not sparse(line) else None
 
 
-def traits(record):
-    """What the record says about its stretch besides the place: "both" when both directions are affected, and "slip", whether it
-    is a slip road, when a carriageway is named."""
+def sparse(line):
+    return len(line) == 2 and metres(*line) > SPARSE
+
+
+def tpeg_ends(places):
+    """[start, end] in the direction of travel, or None."""
+    tpeg = child(places, "tpegLinearLocation")
+    ends = [coordinates(child(tpeg, end, "pointCoordinates")) for end in ("from", "to")] if tpeg is not None else [[None]]
+    return None if any(value is None for end in ends for value in end) or ends[0] == ends[1] else ends
+
+
+def traits(record, points):
+    """What the record says about its stretch beyond points and offsets: "line", the road as drawn; "both" when both directions
+    are affected; and "slip", whether it is a slip road, when a carriageway is named. A stretch that runs against the ends named
+    beside it counts as both: which of the two is right cannot be told, and a closure must not be missed."""
     places = child(record, "groupOfLocations")
+    line, ends = drawn(places), tpeg_ends(places)
+    against = ends is not None and heading(line or points, ends) <= 0
     carriageway = text(places, "supplementaryPositionalDescription", "affectedCarriagewayAndLanes", "carriageway")
-    found = {"both": True} if text(places, "tpegLinearLocation", "tpegDirection") == "bothWays" else {}
-    return found | ({"slip": carriageway in SLIP_ROADS} if carriageway in ("mainCarriageway", *SLIP_ROADS) else {})
+    return {
+        **({"line": line} if line else {}),
+        **({"both": True} if against or text(places, "tpegLinearLocation", "tpegDirection") == "bothWays" else {}),
+        **({"slip": carriageway in SLIP_ROADS} if carriageway in ("mainCarriageway", *SLIP_ROADS) else {}),
+    }
+
+
+def heading(line, other):
+    """Positive when both lead the same way from their first to their last point, negative when the opposite way."""
+    east, north = ((line[-1][i] - line[0][i]) * (other[-1][i] - other[0][i]) for i in (0, 1))
+    return east * math.cos(math.radians(line[0][1])) ** 2 + north
 
 
 def stretch(record, points):
     """([lon, lat] points in the direction of travel, [start offset, end offset], road, how it is placed) of a linear location:
-    the drawn line ("line"), else the ALERT-C codes when the table places them ("codes"), else the TPEG start and end ("ends");
-    None for a point or a place this service cannot read."""
+    the ALERT-C codes when the table places them ("codes"), else the TPEG start and end ("ends"), else a city's or a drawn line
+    ("line"); None for a point or a place this service cannot read."""
     places = child(record, "groupOfLocations")
+    if places is None:
+        return None
     found = coded(places, points)
+    if found:
+        return found
+    ends = tpeg_ends(places)
+    if ends:
+        return ends, [0, 0], None, "ends"
     line = drawn(places)
     if line:
-        return line, [0, 0], found[2] if found else None, how(line)
-    if found or places is None:
-        return found
-    tpeg = child(places, "tpegLinearLocation")
-    if tpeg is None:
-        extended = extended_line(places)
-        return (*extended, how(extended[0])) if extended else None
-    ends = [coordinates(child(tpeg, end, "pointCoordinates")) for end in ("from", "to")]
-    if any(value is None for end in ends for value in end) or ends[0] == ends[1]:
-        return None
-    return ends, [0, 0], None, "ends"
-
-
-def how(line):
-    return "ends" if len(line) == 2 and metres(*line) > SPARSE else "line"
+        return line, [0, 0], None, "line"
+    extended = extended_line(places) if child(places, "tpegLinearLocation") is None else None
+    return (*extended, "ends" if sparse(extended[0]) else "line") if extended else None
 
 
 def coded(places, points):
@@ -371,8 +390,8 @@ def coded(places, points):
 def incidents(body, points, now, coverage=None):
     """The publication's closures and notices that hold at now, one per report: a situation with a closed carriageway is a
     closure, else one with roadworks, an accident, an obstruction or congestion on a B, L or K road is a notice; each with
-    id, road, kind, text, points and offsets like a jam, how it is placed (stretch) and its traits. A report published under several situations is listed once. A
-    situation that holds now but cannot be placed or read is counted as unplaced."""
+    id, road, kind, text, points and offsets like a jam, how these are placed (stretch), and its traits. A report published under
+    several situations is listed once. A situation that holds now but cannot be placed or read is counted as unplaced."""
     found = {"closures": [], "notices": [], "unplaced": 0}
     # VIZ.NRW publishes one report under several situations (one per source and record), identical in text and place.
     seen = set()
@@ -389,7 +408,7 @@ def incidents(body, points, now, coverage=None):
             found["unplaced"] += 1
         elif entry is not None:
             key, value = entry
-            same = (key, value["text"], json.dumps(value["points"]), json.dumps(value["offsets"]))
+            same = (key, value["text"], json.dumps([value["points"], value["offsets"], value.get("line")]))
             if same not in seen:
                 seen.add(same)
                 found[key].append(value)
@@ -428,7 +447,8 @@ def incident(situation, points, now, coverage=None):
         "points": line,
         "offsets": offsets,
         "placed": placed_by,
-        **traits(record),
+        **({"line": line} if placed_by == "line" else {}),
+        **traits(record, line),
     }
 
 

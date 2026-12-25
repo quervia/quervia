@@ -330,6 +330,20 @@ class IncidentsOnRouteTest(unittest.TestCase):
         self.assertGreater(services.metres([7.0005, 50.0], [first, 50.0]), services.CLOSED_MARGIN)
         self.assertGreater(services.metres([last, 50.0], [7.0045, 50.0]), services.CLOSED_MARGIN)
 
+    def test_a_closure_placed_by_codes_counts_against_its_order_only_when_both_directions_are_closed(self):
+        southbound = list(reversed(JamsOnRouteTest.NORTHBOUND))
+        length = sum(services.metres(a, b) for a, b in itertools.pairwise(southbound))
+        for both in (False, True):
+            closure = {**self.CLOSURE, "placed": "codes", "both": both}
+            cells = services.jam_cells([closure])
+            north = services.incidents_on_route(JamsOnRouteTest.NORTHBOUND, [closure], cells, services.Roads())
+            self.assertEqual(1, len(north))
+            south = services.incidents_on_route(southbound, [closure], cells, services.Roads())
+            self.assertEqual(both, bool(south))
+        # The same stretch of road, its offsets on their own ends.
+        self.assertAlmostEqual(length - north[0]["to"], south[0]["from"], delta=2)
+        self.assertAlmostEqual(length - north[0]["from"], south[0]["to"], delta=2)
+
     def test_a_closure_known_by_its_ends_counts_only_when_the_route_passes_both_closely_on_a_direct_way(self):
         """The ends alone do not show the way between them, so a winding road counts and a way round the block does not."""
         closure = {**self.CLOSURE, "placed": "ends", "road": None, "points": [at(0, 0), at(0, 400)], "offsets": [0, 0]}
@@ -377,8 +391,9 @@ class DrawnClosureTest(unittest.TestCase):
             count = len(places) - 1
             classes, links, numbers = classes + [road_class] * count, links + [link] * count, numbers + [number] * count
         roads = services.Roads(classes, links, numbers)
-        closure = {"id": "1", "road": None, "kind": "roadClosed", "text": "gesperrt", "offsets": [0, 0], "placed": "line"}
-        closures = [{**closure, "points": [at(*place) for place in line], **traits}]
+        closure = {"id": "1", "road": None, "kind": "roadClosed", "text": "gesperrt", "offsets": [0, 0], "placed": "ends"}
+        drawn = [at(*place) for place in line]
+        closures = [{**closure, "points": [drawn[0], drawn[-1]], "line": drawn, **traits}]
         found = services.incidents_on_route(coordinates, closures, services.jam_cells(closures), roads)
         return found, services.closure_areas(coordinates, found, roads)
 
@@ -492,10 +507,58 @@ class DrawnClosureTest(unittest.TestCase):
         distance = min(services.metres(centres([spot])[0], at(*place)) for place in services.stepped(loop, 1.0))
         self.assertLess(distance, 1)
 
+    def test_a_few_metres_inside_a_closure_count_wherever_the_route_has_them(self):
+        """Its start and its destination may lie just inside, and a route may use the closed street only from one side street to
+        the next: each time the driver meets the barrier."""
+        closed = [(0, 200), (0, 400)]
+        starting = (("residential", False, [(0, 380), (0, 900)]),)
+        ending = (("residential", False, [(0, 0), (0, 220)]),)
+        between = (
+            ("residential", False, [(-300, 300), (0, 300)]),
+            ("residential", False, [(0, 300), (0, 320)]),
+            ("residential", False, [(0, 320), (300, 320)]),
+        )
+        for name, route in (("starting", starting), ("ending", ending), ("between two turns", between)):
+            with self.subTest(name):
+                [closure] = self.drive(route, closed)[0]
+                self.assertAlmostEqual(20, closure["to"] - closure["from"], delta=6)
+        # A drawing is only this exact: a few metres past the junction where the route turns off are not a drive through.
+        turning = (*self.STREET[:2], ("residential", False, [(0, 200), (300, 200)]))
+        self.assert_counts(False, turning, [(0, 192), (0, 400)])
+        # Nor is a short street beside the mouth of a closed tunnel.
+        beside = tuple((road_class, link, [(x + 13, y) for x, y in places]) for road_class, link, places in between)
+        self.assert_counts(False, beside, closed)
+
+    def test_a_road_that_leaves_the_closed_one_and_returns_to_it_does_not_count(self):
+        """The road graph leaves out a road its map already calls closed, and with it the junctions there: the way around can be
+        one edge with the last metres before the closure and the first behind it."""
+        around = [(0, 0), (0, 100), (200, 150), (200, 850), (0, 900), (0, 1000)]
+        self.assert_counts(False, (("secondary", False, around),), [(0, 0), (0, 1000)])
+        # A drawing that strays for a while, as one of a tunnel does, is still the same road.
+        self.assert_counts(
+            True, (("primary", False, [(0, 0), (0, 2000)]),), [(0, 0), (0, 900), (32, 950), (32, 1100), (0, 1150), (0, 2000)]
+        )
+        self.assert_counts(True, self.STREET, [(0, 200), (0, 330), (24, 350), (0, 370), (0, 500)])
+
+    def test_the_spots_of_a_closure_at_a_junction_keep_off_the_crossing_street(self):
+        crossing = [at(-200, 300), at(200, 300)]
+        for name, line in (("at the junction", [(0, 296), (0, 304)]), ("up to it", [(0, 200), (0, 300)])):
+            with self.subTest(name):
+                found, spots = self.drive(self.STREET, line)
+                self.assertTrue(found and spots)
+                for spot in spots:
+                    self.assertGreater(min(abs(corner[1] - crossing[0][1]) * 111195 for corner in spot.area), 5)
+        # On an edge of a few metres, as between two carriageways, the spot shrinks.
+        short = (("residential", False, [(0, 0), (0, 300)]), ("residential", False, [(0, 300), (0, 308)]), self.STREET[4])
+        _, spots = self.drive((*short[:2], ("residential", False, [(0, 308), (0, 700)])), [(0, 300), (0, 308)])
+        for spot in spots:
+            for y in (300, 308):
+                self.assertGreater(min(abs(corner[1] - at(0, y)[1]) * 111195 for corner in spot.area), 1)
+
     def test_a_broken_closure_costs_only_itself(self):
-        good = {"id": "1", "road": None, "kind": "roadClosed", "text": "x", "offsets": [0, 0], "placed": "line"}
-        good["points"] = [at(0, 200), at(0, 500)]
-        broken = [{**good, "points": [at(0, 300)]}, {**good, "points": [at(0, 300)] * 2}, {"placed": "line", "points": good["points"]}]
+        good = {"id": "1", "road": None, "kind": "roadClosed", "text": "x", "offsets": [0, 0], "placed": "ends"}
+        good["points"] = good["line"] = [at(0, 200), at(0, 500)]
+        broken = [{**good, "line": [at(0, 300)]}, {**good, "line": [at(0, 300)] * 2}, {"line": good["line"]}]
         closures = [*broken, good]
         found = services.incidents_on_route([at(0, 0), at(0, 900)], closures, services.jam_cells(closures), services.Roads())
         self.assertEqual(["1"], [closure["id"] for closure in found])

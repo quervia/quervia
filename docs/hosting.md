@@ -203,6 +203,7 @@ The gateway limits requests per sender with token buckets ([`LIMITS` in server.p
 | Transit | 10 | 1 every 5 s | measured with OTP about 3.4 plans/s on four cores; one sender gets at most a sixteenth of that |
 | Bike, car and walking (`/route`) | 30 | 3 every 4 s | one person's planning with corrections; a plan asks for all three |
 | Search | 60 | 3/s | suggestions while typing: at most one request per typing pause of 0.3 s |
+| Live state of rides (`/trips`) | 10 | 1 every 10 s | the website asks about its open connection once a minute, one request per six rides, and only while the page is on screen |
 | Tiles | 600 | 30/s | one map view needs up to a few hundred tiles, panning and zooming keep adding more |
 
 Whoever exceeds it gets `429` with `Retry-After`; the app names the waiting time and keeps the inputs. The sender is the address Caddy sets in `X-Forwarded-For`; Caddy replaces a value sent along with the real peer. Requests without this header come via the loopback port from the server itself (data switch, measurements, checks) and are not throttled. `/status` and `/health` are free.

@@ -147,6 +147,36 @@ const renderedPlace = (page: Page) =>
   );
 const stored = (page: Page) => page.evaluate(() => JSON.parse(window.localStorage.getItem("quervia.destinations") ?? "null"));
 
+test("moves of the pointer over the map look for a place at most once a frame, and the hand shows over one", async ({ page }) => {
+  await setUp(page);
+  await showCafe(page);
+  const { x, y } = await onPage(page, CAFE.lon, CAFE.lat);
+  const looks = await page.evaluate(
+    async ([key, x, y]) => {
+      const map = (window as unknown as Record<string, { map: Map }>)[key as string].map;
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      await frame();
+      let count = 0;
+      const query = map.queryRenderedFeatures.bind(map);
+      map.queryRenderedFeatures = ((...given: Parameters<typeof query>) => {
+        count += 1;
+        return query(...given);
+      }) as typeof map.queryRenderedFeatures;
+      for (let i = 19; i >= 0; i--)
+        map
+          .getCanvas()
+          .dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: (x as number) + 10 * i, clientY: y as number }));
+      await frame();
+      await frame();
+      return count;
+    },
+    [quervia, x, y] as const,
+  );
+  expect(looks).toBe(1);
+  // The last move counts: it ended on the café.
+  await expect(page.locator(".maplibregl-canvas")).toHaveCSS("cursor", "pointer");
+});
+
 test.describe("place view", () => {
   test("a click on a place opens its view with name first, then what the search knows; Route hierhin plans to it", async ({ page }) => {
     const { asked, release } = await setUp(page);

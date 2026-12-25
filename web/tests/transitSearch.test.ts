@@ -1,8 +1,16 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Access, Connection, Endpoint, Leg, TripRef, TripStatus } from "../src/api";
-import { ServiceError } from "../src/failures";
-import type { Wall } from "../src/transit";
-import { LIVE_REFRESH_MS, type TransitChange, type TransitQuery, TransitSearch, withLiveStates } from "../src/transitSearch";
+import { browserClock } from "../src/clock";
+import { type Failure, ServiceError } from "../src/failures";
+import { liveSummary, notKnown, punctuality, type Wall } from "../src/transit";
+import {
+  LIVE_MAX_AGE_MS,
+  LIVE_REFRESH_MS,
+  type TransitChange,
+  type TransitQuery,
+  TransitSearch,
+  withLiveStates,
+} from "../src/transitSearch";
 import { at, leg as legAt, NOW } from "./legs";
 
 // Transit on the website without a browser: which requests reach the gateway, which answers count, and what the
@@ -90,6 +98,8 @@ function setUp(visible = true) {
         timer.stopped = true;
       };
     },
+    // Time stands still here; what happens as it passes is tested on a fake clock below.
+    after: () => () => {},
   };
   // An answer is settled, then the search's own reaction to it has run.
   const settled = () => new Promise<void>((done) => setTimeout(done, 0));
@@ -406,10 +416,9 @@ describe("live state of the open trip", () => {
     expect(setup.timers[0].stopped).toBe(true);
   });
 
-  test("is not asked for while the page is hidden, without live data or once the trip has arrived", async () => {
+  test("is not asked for while the page is hidden, without a ride or once the trip has arrived", async () => {
     for (const { trip, visible } of [
       { trip: FIRST, visible: false },
-      { trip: { ...FIRST, live: false }, visible: true },
       { trip: { ...FIRST, arrival: NOW - 1 }, visible: true },
       { trip: connection([leg("WALK", 4, 30)]), visible: true },
     ]) {
@@ -434,7 +443,303 @@ describe("live state of the open trip", () => {
   });
 });
 
+describe("live states as time passes", () => {
+  const ON_TIME: TripStatus = { cancelled: false, departureDelay: 0, arrivalDelay: 0 };
+  const late = (seconds: number): TripStatus => ({ cancelled: false, departureDelay: seconds, arrivalDelay: seconds });
+  const UNTOLD: TripStatus = { cancelled: false, departureDelay: null, arrivalDelay: null };
+  const MINUTE = 60_000;
+  type Told = (TripStatus | null)[] | Failure;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The search on the browser's own clock and timers, which the test moves; [service] tells the states of the rides asked for. */
+  async function listed(connections: Connection[], service: (refs: TripRef[]) => Told, suggested: Connection[] = []) {
+    const page = { visible: true };
+    const asked: { at: number; trips: string[] }[] = [];
+    const changes: TransitChange[] = [];
+    const search = new TransitSearch(
+      {
+        transit: async (_start, _destination, _at, _arriveBy, access) => (access === "walk" ? connections : suggested),
+        trips: async (refs) => {
+          asked.push({ at: (Date.now() - NOW) / MINUTE, trips: refs.map((ref) => ref.trip) });
+          const told = service(refs);
+          if (!Array.isArray(told)) throw new ServiceError(told);
+          return told;
+        },
+      },
+      { ...browserClock, visible: () => page.visible },
+      (change) => changes.push(change),
+    );
+    search.ask(QUERY);
+    await vi.advanceTimersByTimeAsync(0);
+    return { search, page, asked, changes };
+  }
+  const minutes = (count: number) => vi.advanceTimersByTimeAsync(count * MINUTE);
+  const down: Failure = { kind: "unavailable", service: "transit" };
+  /** [count] rides of ten minutes each, one after the other from 14:10. */
+  const long = (count: number, extra: (index: number) => Partial<Leg> = () => ({})) =>
+    connection(Array.from({ length: count }, (_, i) => ride(`L${i}`, FLORA, BONN, 10 + i * 10, 20 + i * 10, extra(i))));
+  const names = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `trip-L${from + i}-${10 + (from + i) * 10}`);
+
+  test("every ride is asked for in groups of six, a cancelled one too, and one that runs again is shown so", async () => {
+    const trip = long(8, (i) => (i === 7 ? { cancelled: true } : {}));
+    const { search, asked } = await listed([trip], (refs) => refs.map(() => ON_TIME));
+    search.open(trip);
+    await minutes(1);
+    expect(asked).toEqual([
+      { at: 1, trips: names(0, 6) },
+      { at: 1, trips: names(6, 8) },
+    ]);
+    expect(search.state.open?.legs.map((it) => [it.cancelled, it.departureDelay])).toEqual(Array(8).fill([false, 0]));
+  });
+
+  test("the current ride and those ahead come first, those already over last", async () => {
+    const trip = long(8);
+    const { search, asked } = await listed([trip], (refs) => refs.map(() => ON_TIME));
+    search.open(trip);
+    await minutes(35);
+    // 14:35: the rides until 14:20 and 14:30 are over, the third runs until 14:40.
+    expect(asked.slice(-2)).toEqual([
+      { at: 35, trips: names(2, 8) },
+      { at: 35, trips: names(0, 2) },
+    ]);
+  });
+
+  test("a group that fails leaves the next one alone; a service out of reach is not asked again before the next minute", async () => {
+    const trip = long(8);
+    let failure: Failure = down;
+    const { search, asked } = await listed([trip], (refs) => (refs.length === 6 ? failure : refs.map(() => late(120))));
+    search.open(trip);
+    await minutes(1);
+    expect(asked).toHaveLength(2);
+    expect(search.state.open?.legs.map((it) => it.departureDelay)).toEqual([null, null, null, null, null, null, 120, 120]);
+    for (failure of [
+      { kind: "unreachable", service: "transit" },
+      { kind: "timed_out", service: "transit" },
+      { kind: "rate_limited", retryAfter: "10" },
+      { kind: "maintenance" },
+    ] satisfies Failure[]) {
+      const before = asked.length;
+      await minutes(1);
+      expect(asked).toHaveLength(before + 1);
+    }
+  });
+
+  test("without fresh data for five minutes a delay goes back to the timetable, and comes back by itself", async () => {
+    let told: Told = down;
+    const { search, changes } = await listed([FIRST], () => told);
+    search.open(FIRST);
+    await vi.advanceTimersByTimeAsync(LIVE_MAX_AGE_MS - 1);
+    expect(search.state.open).toBe(FIRST);
+    expect(punctuality(search.state.open!)?.text).toBe("+2\u00A0Min.");
+
+    await vi.advanceTimersByTimeAsync(1);
+    const planned = search.state.open!;
+    expect(planned.live).toBe(false);
+    expect(notKnown(planned)).toBe(true);
+    // The tram two minutes late at Köln Hbf arrives as planned again, and the walk after it starts then.
+    expect(planned.legs[1]).toMatchObject({ arrival: at(18), departureDelay: null, arrivalDelay: null });
+    expect(planned.legs[2].departure).toBe(at(20));
+    expect(changes.at(-1)).toEqual({ kind: "live", retired: false });
+
+    told = [late(180), ON_TIME];
+    await minutes(1);
+    expect(search.state.open).toMatchObject({ live: true });
+    expect(punctuality(search.state.open!)?.text).toBe("+3\u00A0Min.");
+    expect(search.latest(FIRST)).toBe(search.state.open);
+  });
+
+  test("a cancellation without fresh data is not known any more either", async () => {
+    const trip = connection([ride("16", FLORA, BONN, 18, 60, { cancelled: true })]);
+    const { search } = await listed([trip], () => down);
+    search.open(trip);
+    expect(liveSummary(search.state.open!)).toBe("Fällt aus");
+    await minutes(5);
+    expect(liveSummary(search.state.open!)).toBeNull();
+    expect(notKnown(search.state.open!)).toBe(true);
+  });
+
+  test("each ride ages by itself: the one told goes on, the other is not known", async () => {
+    const { search } = await listed([FIRST], () => [late(120), null]);
+    search.open(FIRST);
+    // Past the refresh that falls into the same moment.
+    await minutes(5.1);
+    expect(search.state.open?.live).toBe(true);
+    expect(search.state.open?.legs.map((it) => it.arrivalDelay)).toEqual([null, 120, null, null, null]);
+    expect(punctuality(search.state.open!)).toEqual({ text: "+2\u00A0Min.", late: true, partly: " (nicht für alle Fahrten)" });
+  });
+
+  test("a fresh answer that knows nothing of a ride takes its delay away at once", async () => {
+    const { search } = await listed([FIRST], () => [UNTOLD, UNTOLD]);
+    search.open(FIRST);
+    await minutes(1);
+    expect(search.state.open?.live).toBe(true);
+    expect(notKnown(search.state.open!)).toBe(true);
+  });
+
+  test("an unchanged answer keeps the delay fresh without drawing anything anew", async () => {
+    const trip = connection([ride("18", FLORA, BONN, 8, 50, { departureDelay: 60, arrivalDelay: 60 })]);
+    const { search, changes } = await listed([trip], () => [late(60)]);
+    search.open(trip);
+    await minutes(20);
+    expect(search.state.open).toBe(trip);
+    expect(changes.map((change) => change.kind)).toEqual(["connections"]);
+  });
+
+  test("a late trip is asked for until it really arrives, also while its delay is not known", async () => {
+    // Planned 14:08 – 14:20, 30 minutes late.
+    const trip = connection([ride("18", FLORA, BONN, 38, 50, { departureDelay: 1800, arrivalDelay: 1800 })]);
+    let told: Told = down;
+    const { search, asked } = await listed([trip], () => told);
+    search.open(trip);
+    await minutes(25);
+    expect(search.state.open?.arrival).toBe(at(20));
+    told = [late(1800)];
+    await minutes(1);
+    expect(search.state.open?.arrival).toBe(at(50));
+    await minutes(60);
+    expect(asked.at(-1)?.at).toBe(50);
+  });
+
+  test("a connection planned without live data gets them once the service has some", async () => {
+    const trip = connection([ride("18", FLORA, BONN, 8, 50)], false);
+    let told: Told = [null];
+    const { search } = await listed([trip], () => told);
+    search.open(trip);
+    await minutes(3);
+    expect(search.state.open).toBe(trip);
+    told = [ON_TIME];
+    await minutes(1);
+    expect(search.state.open?.live).toBe(true);
+    expect(punctuality(search.state.open!)?.text).toBe("pünktlich");
+  });
+
+  test("the list ages without a request; the trip opened from it is asked for at once", async () => {
+    const { search, asked, changes } = await listed([FIRST, THIRD], () => [ON_TIME, ON_TIME]);
+    await minutes(5);
+    expect(asked).toEqual([]);
+    expect(search.state.connections?.map((it) => it.live)).toEqual([false, false]);
+    expect(changes.at(-1)).toEqual({ kind: "live", retired: false });
+    search.open(search.latest(FIRST));
+    await minutes(0);
+    expect(asked).toHaveLength(1);
+    expect(punctuality(search.state.open!)?.text).toBe("pünktlich");
+    // Opened again right away it was asked for just now.
+    const open = search.state.open!;
+    search.close();
+    search.open(open);
+    await minutes(0);
+    expect(asked).toHaveLength(1);
+  });
+
+  test("behind an open trip the list stays as it was and ages when the trip closes", async () => {
+    const other = connection([ride("5", FLORA, BONN, 20, 60, { departureDelay: 60, arrivalDelay: 60 })]);
+    const { search } = await listed([FIRST, other], () => [ON_TIME, ON_TIME]);
+    search.open(FIRST);
+    await minutes(6);
+    expect(search.state.connections?.[1]).toBe(other);
+    search.close();
+    expect(notKnown(search.state.connections![1])).toBe(true);
+    expect(punctuality(search.state.connections![0])?.text).toBe("pünktlich");
+  });
+
+  test("a hidden page asks nothing; back on screen old states go and the trip is asked for once, then every minute", async () => {
+    let told: Told = down;
+    const { search, page, asked, changes } = await listed([FIRST], () => told);
+    search.open(FIRST);
+    page.visible = false;
+    await minutes(7.5);
+    expect(asked).toEqual([]);
+    told = [late(240), late(240)];
+    page.visible = true;
+    search.resume();
+    await minutes(0);
+    expect(asked.map(({ at }) => at)).toEqual([7.5]);
+    expect(punctuality(search.state.open!)?.text).toBe("+4\u00A0Min.");
+    expect(changes.at(-1)?.kind).toBe("live");
+    // Looking away and back within the minute asks nothing more.
+    search.resume();
+    await minutes(1);
+    expect(asked.map(({ at }) => at)).toEqual([7.5, 8.5]);
+  });
+
+  test("an open page asks once a minute for up to six rides, twice for up to twelve, and never for the list", async () => {
+    for (const [rides, perMinute] of [
+      [2, 1],
+      [6, 1],
+      [7, 2],
+      [12, 2],
+    ]) {
+      const trip = long(rides);
+      const { search, asked } = await listed([trip], (refs) => refs.map(() => ON_TIME));
+      await minutes(0.5);
+      search.open(trip);
+      await minutes(10);
+      expect(asked).toHaveLength(10 * perMinute);
+      search.close();
+      await minutes(10);
+      expect(asked).toHaveLength(10 * perMinute);
+      search.clear();
+      vi.setSystemTime(NOW);
+    }
+  });
+
+  test("a page asked for while states grow old joins the list as it is then", async () => {
+    let answerPage: (page: Connection[]) => void = () => {};
+    let calls = 0;
+    const search = new TransitSearch(
+      {
+        transit: () => (++calls === 1 ? Promise.resolve([FIRST]) : new Promise((resolve) => (answerPage = resolve))),
+        trips: async () => [],
+      },
+      { ...browserClock, visible: () => true },
+      () => {},
+    );
+    search.ask(QUERY);
+    await minutes(4.9);
+    search.more("later");
+    await minutes(0.2);
+    answerPage([LATER]);
+    await minutes(0);
+    expect(search.state.connections).toEqual([search.latest(FIRST), LATER]);
+    expect(notKnown(search.state.connections![0])).toBe(true);
+  });
+});
+
+describe("the rental bicycle once the status names it", () => {
+  test("is asked for later, Bike & Ride not again", async () => {
+    const { search, by, asked } = setUp();
+    search.ask(QUERY);
+    await asked[0].answer([FIRST]);
+    expect(search.suggest(false)).toBe(true);
+    expect(search.suggest(false)).toBe(false);
+    expect(search.suggest(true)).toBe(true);
+    expect(search.suggest(true)).toBe(false);
+    expect([by("park").length, by("rental").length]).toEqual([1, 1]);
+  });
+});
+
 describe("withLiveStates", () => {
+  test("the way to the first ride never ends after it leaves, and the stops in between move with the departure", () => {
+    const stops = [{ name: "Brühl", at: [6.9, 50.83] as [number, number], arrival: at(40) }];
+    const trip = connection([
+      leg("WALK", 25, 30, { to: FLORA }),
+      ride("RE 5", FLORA, BONN, 30, 60, { departureDelay: 300, arrivalDelay: 300, stops }),
+    ]);
+    const planned = withLiveStates(trip, [{ index: 1, state: { cancelled: false, departureDelay: null, arrivalDelay: null } }]);
+    expect(planned.legs.map((it) => [it.departure, it.arrival])).toEqual([
+      [at(20), at(25)],
+      [at(25), at(55)],
+    ]);
+    expect(planned.departure).toBe(at(20));
+    expect(planned.legs[1].stops[0].arrival).toBe(at(35));
+  });
+
   test("a ride without delays before keeps its planned times plus the new delay", () => {
     const plain = connection([ride("S 23", FLORA, BONN, 28, 70), leg("WALK", 70, 75)]);
     const moved = withLiveStates(plain, [{ index: 0, state: { cancelled: false, departureDelay: -60, arrivalDelay: 120 } }]);

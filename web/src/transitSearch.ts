@@ -1,4 +1,5 @@
 import { type Connection, type Endpoint, type TripRef, type TripStatus, type transit, tripRef, type trips } from "./api";
+import type { Clock } from "./clock";
 import { ServiceError } from "./failures";
 import {
   atMostThreeRunning,
@@ -18,6 +19,11 @@ import {
 export const LIVE_REFRESH_MS = 60_000;
 /** The gateway's /trips answers for at most this many rides at once. */
 const LIVE_RIDES = 6;
+/** A live state is shown as live for this long after the service last told it: the age at which it drops its own live data. */
+export const LIVE_MAX_AGE_MS = 5 * 60_000;
+
+/** What a ride falls back to: the timetable, with nothing known about today. */
+const NOT_KNOWN: TripStatus = { cancelled: false, departureDelay: null, arrivalDelay: null };
 
 /** What a transit search asks: both points, the wall-clock time in Köln and its instant [at], and the regional choice. */
 export interface TransitQuery {
@@ -36,13 +42,20 @@ export interface TransitGateway {
   trips: typeof trips;
 }
 
-/** Time and the page's visibility: the browser's in the page, a stand-in in the tests. */
-export interface TransitClock {
-  now(): number;
-  /** Runs [run] every [ms] until the returned function is called. */
-  every(ms: number, run: () => void): () => void;
-  /** Whether the page is on screen; live states are only asked for then. */
-  visible(): boolean;
+/** A ride /trips can be asked for, by its place among the connection's legs. */
+interface LiveRide {
+  index: number;
+  ref: TripRef;
+}
+
+/** How old what is known about a connection is; kept beside it, because the connection itself is only what is shown. */
+interface Heard {
+  /** By leg: when the service last told the ride's live state, null for one it did not or that is too old. */
+  at: (number | null)[];
+  /** When the service was last asked about the connection, with or without an answer. */
+  asked: number;
+  /** The latest arrival ever told: a late connection falling back to the timetable has not arrived yet. */
+  arrival: number;
 }
 
 /** What the search knows, as one snapshot; a new one after every change. */
@@ -101,17 +114,20 @@ export class TransitSearch {
   /** Raw suggestions; [state] shows them only while they are faster than every connection. */
   #bikeAndRide: Connection | null = null;
   #rental: Connection | null = null;
-  #suggested = false;
+  #suggested = { bikeAndRide: false, rental: false };
+  readonly #heard = new WeakMap<Connection, Heard>();
+  readonly #renewed = new WeakMap<Connection, Connection>();
   #request: AbortController | null = null;
   #page: AbortController | null = null;
   #bikeAndRideRequest: AbortController | null = null;
   #rentalRequest: AbortController | null = null;
   #liveRequest: AbortController | null = null;
   #stopLive: (() => void) | null = null;
+  #stopAging: (() => void) | null = null;
 
   constructor(
     private readonly gateway: TransitGateway,
-    private readonly clock: TransitClock,
+    private readonly clock: Clock,
     private readonly onChange: (change: TransitChange) => void,
   ) {}
 
@@ -125,8 +141,17 @@ export class TransitSearch {
     this.#request = this.#page = this.#bikeAndRideRequest = this.#rentalRequest = null;
     this.#stopLiveRefresh();
     this.#bikeAndRide = this.#rental = null;
-    this.#suggested = false;
+    this.#suggested = { bikeAndRide: false, rental: false };
+    this.#stopAging?.();
+    this.#stopAging = null;
     this.#state = EMPTY;
+  }
+
+  /** What became of [connection]: the same one after its live state changed, or itself. */
+  latest(connection: Connection): Connection {
+    let latest = connection;
+    for (let next = this.#renewed.get(latest); next; next = this.#renewed.get(latest)) latest = next;
+    return latest;
   }
 
   /** Asks for the connections of [query]; whatever was shown before goes at once. */
@@ -139,6 +164,7 @@ export class TransitSearch {
       (found) => {
         if (this.#request !== controller) return;
         this.#request = null;
+        this.#hear(found);
         if (found.length === 0)
           this.#set({
             loading: false,
@@ -157,23 +183,26 @@ export class TransitSearch {
   }
 
   /**
-   * Asks once for Bike & Ride, and with [rental] for the rental bicycle, for the same query as the shown connections; false
+   * Asks once for Bike & Ride, and once with [rental] for the rental bicycle, for the same query as the shown connections; false
    * when there is nothing to ask for them or they were asked already. Any refusal, also "cycling is faster" or a rate limit,
    * just leaves a suggestion out.
    */
   suggest(rental: boolean): boolean {
     const query = this.#state.query;
-    if (this.#suggested || !this.#state.connections || !query) return false;
-    this.#suggested = true;
-    this.#bikeAndRideRequest = this.#suggestion(
-      query,
-      "park",
-      (found) => {
-        this.#bikeAndRide = quickestBikeAndRide(found);
-      },
-      () => this.#bikeAndRideRequest,
-    );
-    if (rental)
+    if (!this.#state.connections || !query) return false;
+    const asks = { bikeAndRide: !this.#suggested.bikeAndRide, rental: rental && !this.#suggested.rental };
+    if (!asks.bikeAndRide && !asks.rental) return false;
+    this.#suggested = { bikeAndRide: true, rental: this.#suggested.rental || rental };
+    if (asks.bikeAndRide)
+      this.#bikeAndRideRequest = this.#suggestion(
+        query,
+        "park",
+        (found) => {
+          this.#bikeAndRide = quickestBikeAndRide(found);
+        },
+        () => this.#bikeAndRideRequest,
+      );
+    if (asks.rental)
       this.#rentalRequest = this.#suggestion(
         query,
         "rental",
@@ -202,6 +231,7 @@ export class TransitSearch {
     this.gateway.transit(query.start, query.destination, query.wall, query.arriveBy, access, query.regionalOnly, controller.signal).then(
       (found) => {
         if (current() !== controller) return;
+        this.#hear(found);
         keep(found);
         done();
       },
@@ -244,8 +274,11 @@ export class TransitSearch {
       .then(
         (page) => {
           if (this.#page !== controller) return;
-          const merged = withPage(connections, atMostThreeRunning(page));
-          finish({ connections: merged }, merged.length === connections.length ? none : null);
+          this.#hear(page);
+          // The live states of the shown ones may have changed meanwhile.
+          const shown = this.#state.connections ?? [];
+          const merged = withPage(shown, atMostThreeRunning(page));
+          finish({ connections: merged }, merged.length === shown.length ? none : null);
         },
         (error: unknown) => {
           if (this.#page !== controller || (error as Error).name === "AbortError") return;
@@ -257,51 +290,174 @@ export class TransitSearch {
     return true;
   }
 
-  /** Opens [connection] as the trip; its live state is asked for about once a minute while it stays open. */
+  /**
+   * Opens [connection] as the trip; its live state is asked for about once a minute while it stays open, and at once where
+   * nothing was asked about it for that long.
+   */
   open(connection: Connection) {
     this.#stopLiveRefresh();
     this.#set({ open: connection });
-    this.#stopLive = this.clock.every(LIVE_REFRESH_MS, () => void this.tick());
+    this.#keepLive();
   }
 
-  /** Closes the trip; the list stays. */
+  /** Closes the trip; the list stays, without what became too old while the trip stood in its place. */
   close() {
     this.#stopLiveRefresh();
     this.#set({ open: null });
+    this.#age();
+  }
+
+  /** The page is on screen again: what became too old goes, and the open trip is asked for if its minute has passed. */
+  resume() {
+    if (this.#age()) this.onChange({ kind: "live", retired: false });
+    const { open } = this.#state;
+    if (open && this.clock.now() - this.#of(open).asked >= LIVE_REFRESH_MS) this.#keepLive();
+  }
+
+  /** Asks about the open trip every minute from now on, and right now unless it was asked for within the last one. */
+  #keepLive() {
+    this.#stopLive?.();
+    this.#stopLive = this.clock.every(LIVE_REFRESH_MS, () => void this.tick());
+    if (this.clock.now() - this.#of(this.#state.open!).asked >= LIVE_REFRESH_MS) void this.tick();
   }
 
   /**
-   * Asks /trips for the rides of the open connection, while the page is visible, the gateway had live data and the connection
-   * has not arrived yet. A failed refresh keeps what is shown; the next one tries again.
+   * Asks /trips for the rides of the open connection, while the page is visible and the connection has not arrived yet: one group
+   * after the other, the rides still ahead first. A failed group keeps what is shown until that is too old; the next minute tries
+   * again.
    */
   async tick(): Promise<void> {
-    const connection = this.#state.open;
-    if (!connection?.live || !this.clock.visible() || this.clock.now() > connection.arrival) return;
-    const asked = liveRides(connection);
-    if (asked.length === 0) return;
+    const { open } = this.#state;
+    if (!open || !this.clock.visible()) return;
+    const heard = this.#of(open);
+    if (this.clock.now() > heard.arrival) return;
+    const groups = liveRides(open, this.clock.now());
+    if (groups.length === 0) return;
+    heard.asked = this.clock.now();
     this.#liveRequest?.abort();
     const controller = new AbortController();
     this.#liveRequest = controller;
-    let states: TripStatus[];
+    for (const group of groups) {
+      const states = await this.#states(group, controller.signal);
+      if (this.#liveRequest !== controller) return;
+      if (!states) break;
+      this.#told(states);
+      // The answer may have closed the trip.
+      if (this.#liveRequest !== controller) return;
+    }
+    this.#liveRequest = null;
+  }
+
+  /**
+   * What the service tells of the rides in [group], none where only this answer failed; null where asking for the next group is no
+   * use either, because the service is out of reach, overrun or in maintenance.
+   */
+  async #states(group: LiveRide[], signal: AbortSignal): Promise<{ index: number; state: TripStatus }[] | null> {
     try {
-      states = await this.gateway.trips(
-        asked.map((ride) => ride.ref),
-        controller.signal,
+      const states = await this.gateway.trips(
+        group.map((ride) => ride.ref),
+        signal,
       );
-    } catch {
+      return group.flatMap(({ index }, i) => {
+        const state = states[i];
+        return state ? [{ index, state }] : [];
+      });
+    } catch (error) {
+      const kind = error instanceof ServiceError ? error.failure.kind : null;
+      return kind === "unavailable" || kind === "invalid_answer" ? [] : null;
+    }
+  }
+
+  /** The service told [states] of the open connection's rides. */
+  #told(states: { index: number; state: TripStatus }[]) {
+    const { open } = this.#state;
+    if (!open || states.length === 0) return;
+    const heard = this.#of(open);
+    const at = [...heard.at];
+    for (const { index } of states) at[index] = this.clock.now();
+    const updated = { ...withLiveStates(open, states), live: true };
+    const now = { ...heard, at, arrival: Math.max(heard.arrival, updated.arrival) };
+    if (sameState(open, updated)) {
+      this.#heard.set(open, now);
+      this.#watchAge();
       return;
     }
-    if (this.#liveRequest !== controller || this.#state.open !== connection) return;
-    this.#liveRequest = null;
-    const updated = withLiveStates(
-      connection,
-      asked.map((ride, i) => ({ index: ride.index, state: states[i] })),
-    );
-    const swap = (it: Connection | null) => (it === connection ? updated : it);
+    this.#heard.set(updated, now);
+    this.#replace(new Map([[open, updated]]));
+    this.onChange({ kind: "live", retired: this.#retire() });
+  }
+
+  /** Every ride of [found] was just heard of, where the service had live data at all. */
+  #hear(found: Connection[]) {
+    const now = this.clock.now();
+    for (const connection of found)
+      this.#heard.set(connection, {
+        at: connection.legs.map(() => (connection.live ? now : null)),
+        asked: now,
+        arrival: connection.arrival,
+      });
+  }
+
+  #of(connection: Connection): Heard {
+    const heard = this.#heard.get(connection);
+    if (!heard) throw new Error("not a connection of this search");
+    return heard;
+  }
+
+  /** What is on screen: the open trip, or the list with its suggestions. */
+  #onScreen(): Connection[] {
+    const { open, connections } = this.#state;
+    if (open) return [open];
+    return [...(connections ?? []), this.#bikeAndRide, this.#rental].filter((it): it is Connection => it !== null);
+  }
+
+  /** Takes live states too old to be shown as live off what is on screen; true if there were any. */
+  #age(): boolean {
+    const now = this.clock.now();
+    const changes = new Map<Connection, Connection>();
+    for (const connection of this.#onScreen()) {
+      const heard = this.#of(connection);
+      const old = (at: number | null) => at !== null && now - at >= LIVE_MAX_AGE_MS;
+      if (!heard.at.some(old)) continue;
+      const at = heard.at.map((it) => (old(it) ? null : it));
+      const gone = connection.legs.flatMap((leg, index) => (!onStreet(leg) && old(heard.at[index]) ? [{ index, state: NOT_KNOWN }] : []));
+      const aged = { ...withLiveStates(connection, gone), live: at.some((it) => it !== null) };
+      if (sameState(connection, aged)) {
+        this.#heard.set(connection, { ...heard, at });
+        continue;
+      }
+      this.#heard.set(aged, { ...heard, at });
+      changes.set(connection, aged);
+    }
+    if (changes.size === 0) {
+      this.#watchAge();
+      return false;
+    }
+    this.#replace(changes);
+    return true;
+  }
+
+  /** Runs [#age] when the oldest live state on screen is due. */
+  #watchAge() {
+    this.#stopAging?.();
+    this.#stopAging = null;
+    const heard = this.#onScreen().flatMap((connection) => this.#of(connection).at.filter((at): at is number => at !== null));
+    if (heard.length === 0) return;
+    const left = Math.min(...heard) + LIVE_MAX_AGE_MS - this.clock.now();
+    this.#stopAging = this.clock.after(Math.max(0, left), () => {
+      if (this.#age()) this.onChange({ kind: "live", retired: false });
+    });
+  }
+
+  /** Puts each connection's new state in its place, wherever it stands. */
+  #replace(changes: Map<Connection, Connection>) {
+    for (const [before, after] of changes) this.#renewed.set(before, after);
+    const now = (it: Connection) => changes.get(it) ?? it;
+    const swap = (it: Connection | null) => it && now(it);
     this.#bikeAndRide = swap(this.#bikeAndRide);
     this.#rental = swap(this.#rental);
-    this.#set({ preview: swap(this.#state.preview), connections: this.#state.connections?.map((it) => swap(it)!) ?? null, open: updated });
-    this.onChange({ kind: "live", retired: this.#retire() });
+    const { preview, connections, open } = this.#state;
+    this.#set({ preview: swap(preview), connections: connections?.map(now) ?? null, open: swap(open) });
   }
 
   /** An open trip that is no longer listed (a cancelled or slower suggestion) closes; true if it did. */
@@ -331,22 +487,39 @@ export class TransitSearch {
       askingBikeAndRide: this.#bikeAndRideRequest !== null,
       askingRental: this.#rentalRequest !== null,
     };
+    this.#watchAge();
   }
 }
 
-/** The rides of [connection] whose live state the gateway can tell, by their place among its legs; at most six. */
-export function liveRides(connection: Connection): { index: number; ref: TripRef }[] {
-  return connection.legs
-    .flatMap((leg, index) => {
-      const ref = onStreet(leg) || leg.cancelled ? null : tripRef(leg);
-      return ref ? [{ index, ref }] : [];
+/** Whether both show the same live state, so nothing on the page changes. */
+function sameState(a: Connection, b: Connection): boolean {
+  return (
+    a.live === b.live &&
+    a.legs.every((leg, index) => {
+      const other = b.legs[index];
+      return (["departure", "arrival", "departureDelay", "arrivalDelay", "cancelled"] as const).every((key) => leg[key] === other[key]);
     })
-    .slice(0, LIVE_RIDES);
+  );
+}
+
+/**
+ * The rides of [connection] whose live state the gateway can tell, by their place among its legs, in groups of the size it answers
+ * for at once: the current ride and those ahead first, then those already over. A cancelled one is among them, it may run again.
+ */
+export function liveRides(connection: Connection, now: number): LiveRide[][] {
+  const rides = connection.legs.flatMap((leg, index) => {
+    const ref = onStreet(leg) ? null : tripRef(leg);
+    return ref ? [{ index, ref, over: leg.arrival < now }] : [];
+  });
+  const ordered = [...rides.filter((ride) => !ride.over), ...rides.filter((ride) => ride.over)].map(({ index, ref }) => ({ index, ref }));
+  return Array.from({ length: Math.ceil(ordered.length / LIVE_RIDES) }, (_, i) => ordered.slice(i * LIVE_RIDES, (i + 1) * LIVE_RIDES));
 }
 
 /**
  * [connection] with the live states of its rides: times move by the change in delay, and the walk or ride by bicycle after a
- * ride starts when it arrives. A new connection; the one given stays as it was.
+ * ride starts when it arrives. The way to the first ride starts earlier where that ride now leaves before its end. The stops in
+ * between move with the ride's departure, as in the app: /trips tells only the delays at both ends. A new connection; the one given
+ * stays as it was.
  */
 export function withLiveStates(connection: Connection, states: { index: number; state: TripStatus }[]): Connection {
   const legs = connection.legs.map((leg) => ({ ...leg }));
@@ -355,8 +528,10 @@ export function withLiveStates(connection: Connection, states: { index: number; 
     const departure = leg.departure - (leg.departureDelay ?? 0) * 1000 + (state.departureDelay ?? 0) * 1000;
     const arrival = leg.arrival - (leg.arrivalDelay ?? 0) * 1000 + (state.arrivalDelay ?? 0) * 1000;
     const shift = arrival - leg.arrival;
+    const moved = departure - leg.departure;
     legs[index] = {
       ...leg,
+      stops: leg.stops.map((stop) => ({ ...stop, arrival: Math.min(Math.max(stop.arrival + moved, departure), arrival) })),
       departure,
       arrival,
       departureDelay: state.departureDelay,
@@ -366,6 +541,12 @@ export function withLiveStates(connection: Connection, states: { index: number; 
     for (let next = index + 1; next < legs.length && onStreet(legs[next]); next++) {
       legs[next].departure += shift;
       legs[next].arrival += shift;
+    }
+    const before = legs.slice(0, index);
+    const missed = index > 0 && before.every(onStreet) ? Math.max(0, before[index - 1].arrival - departure) : 0;
+    for (const way of before) {
+      way.departure -= missed;
+      way.arrival -= missed;
     }
   }
   return { ...connection, legs, departure: legs[0].departure, arrival: legs[legs.length - 1].arrival };

@@ -12,6 +12,8 @@ import {
   lineLabel,
   liveSummary,
   modeLabel,
+  NO_LIVE,
+  notKnown,
   onFoot,
   onStreet,
   punctuality,
@@ -115,6 +117,8 @@ function rowNotes(connection: Connection, gone: boolean, note: string | null): H
   const notes: HTMLElement[] = [];
   const live = liveSummary(connection);
   if (live) notes.push(gone ? el("span", "row-note warn", live) : hidden(` ${live}`));
+  // Without live data for any connection the line below the list says so; read out it belongs to every row.
+  if (notKnown(connection)) notes.push(connection.live ? el("span", "row-note muted", NO_LIVE) : hidden(` ${NO_LIVE}`));
   const endangered = gone ? null : endangeredConnection(connection);
   if (endangered) notes.push(el("span", "row-note transfer", `Anschluss an ${lineLabel(endangered)} ist laut Live-Daten gefährdet.`));
   if (note) notes.push(el("span", "row-note muted", note));
@@ -191,7 +195,7 @@ function stopState(delay: number | null, leg: Leg, connection: Connection): HTML
   const late = delay !== null ? delayLabel(delay) : null;
   if (late) return el("strong", "late", `${DOT}${late}`);
   if (delay !== null) return el("span", "on-time", `${DOT}pünktlich`);
-  return connection.live ? el("span", "muted", `${DOT}ohne Live-Daten`) : null;
+  return connection.live ? el("span", "muted", `${DOT}${NO_LIVE}`) : null;
 }
 
 /** A ride with a rental bicycle: where to pick it up and leave it, and the operator's own page. */
@@ -254,18 +258,24 @@ function tripFirstLine(connection: Connection, first: Leg | null): string | null
     .join(DOT);
 }
 
+/** How the whole connection runs: cancelled, late or on time, or that it is not known; bold where it is worse than planned. */
+function tripState(connection: Connection): HTMLElement | string | null {
+  if (cancelled(connection)) return el("strong", null, liveSummary(connection));
+  const state = punctuality(connection);
+  if (!state) return notKnown(connection) ? NO_LIVE : null;
+  const text = `${state.text}${state.partly}`;
+  return state.late ? el("strong", null, text) : text;
+}
+
 /** Boarding stop, transfer count, bike note and live state joined with non-breaking dots. */
-function tripSummary(connection: Connection, first: Leg | null, gone: boolean): HTMLElement | null {
+function tripSummary(connection: Connection, first: Leg | null): HTMLElement | null {
   const count = transfers(connection);
   const transferText = count === 0 ? null : count === 1 ? `1${NBSP}Umstieg` : `${count}${NBSP}Umstiege`;
-  const punctualityState = punctuality(connection);
-  const state = gone ? liveSummary(connection) : (punctualityState?.text ?? null);
-  const late = gone || punctualityState?.late === true;
   const parts = [
     first?.from ? `ab ${stopLabel(first.from, first.mode)}` : null,
     transferText,
     first ? wayNote(connection) : null,
-    state ? (late ? el("strong", null, state) : state) : null,
+    tripState(connection),
   ].filter((part): part is string | HTMLElement => part !== null);
   if (parts.length === 0) return null;
   const summary = el("p", "trip-summary");
@@ -305,7 +315,7 @@ function tripHead(connection: Connection, options: TripOptions): HTMLElement {
   head.append(title);
   const ride = tripFirstLine(connection, first);
   if (ride) head.append(el("p", "trip-line", ride));
-  const summary = tripSummary(connection, first, gone);
+  const summary = tripSummary(connection, first);
   if (summary) head.append(summary);
   return head;
 }

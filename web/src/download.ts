@@ -1,8 +1,7 @@
-import "./download.css";
 import { qrSvg } from "./qr";
 
 /**
- * The Android download page (quervia.de/app). The APK is not part of the website's build: scripts/publish-apk.sh uploads
+ * The Android download page (quervia.de/app); downloadPage.ts starts it. The APK is not part of the website's build: scripts/publish-apk.sh uploads
  * it with `latest.json` next to it, so a website deploy never touches it and a new version needs no website deploy.
  */
 export const RELEASE_PATH = "/downloads/latest.json";
@@ -61,11 +60,11 @@ async function load(): Promise<Release | null | "unavailable"> {
   }
 }
 
-async function show() {
+async function showRelease() {
   const message = element<HTMLParagraphElement>("release-message");
   const release = await load();
   if (release === null) {
-    message.textContent = "Gerade gibt es hier keine Testversion. Frag Niels, wann die nächste kommt.";
+    message.textContent = "Gerade gibt es hier keine Testversion. Bitte später noch einmal nachsehen.";
     return;
   }
   if (release === "unavailable") {
@@ -86,9 +85,11 @@ async function show() {
   element("release").hidden = false;
 }
 
-// On a computer the APK is no use: the page offers itself to the phone instead.
-if (!/Android/i.test(navigator.userAgent)) {
-  element("phone-qr").replaceChildren(qrSvg(`${location.origin}/app`));
-  element("phone").hidden = false;
+export function showDownloadPage() {
+  // On a computer the APK is no use: the page offers itself to the phone instead.
+  if (!/Android/i.test(navigator.userAgent)) {
+    element("phone-qr").replaceChildren(qrSvg(`${location.origin}/app`));
+    element("phone").hidden = false;
+  }
+  void showRelease();
 }
-void show();

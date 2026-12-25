@@ -43,6 +43,23 @@ export function required<T>(found: T | null | undefined, what: string): T {
 /** An element of the page by id; a missing one stops the script at once with its name, instead of failing later on null. */
 export const element = <T extends HTMLElement>(id: string) => required(document.getElementById(id), `#${id}`) as T;
 
+/** [run] at most once a frame, with the latest value given to it: a pointer reports more moves than the screen shows. */
+export function oncePerFrame<T>(run: (value: T) => void): (value: T) => void {
+  let next: { value: T } | null = null;
+  return (value) => {
+    if (next) {
+      next.value = value;
+      return;
+    }
+    const waiting = { value };
+    next = waiting;
+    requestAnimationFrame(() => {
+      next = null;
+      run(waiting.value);
+    });
+  };
+}
+
 export interface Action {
   label: string;
   run: () => void;

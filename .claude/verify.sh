@@ -207,6 +207,31 @@ ADB="adb"
 command -v adb >/dev/null 2>&1 || ADB="$SDK/platform-tools/adb"
 
 if [ $DEVICE_ONLY = 0 ]; then
+# --- 0. Secrets, in every stage and before all tools --------------------------------------------
+# The repository is public: no secrets, and none of the operator's private data (address, private e-mail).
+# Secrets are found by their shape. A bcrypt hash needs its full 53 characters, so the placeholder '$2a$14$…' in the docs passes.
+SECRETS='-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[abpr]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{32,}|\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}'
+# search COMMAND...: runs a grep and prints what it prints. Returns 0 for a match, 1 for none, 2 when it could not search: any other
+# exit code, or an error message, as git grep ends with 1 when it cannot read a file, too. The message itself is not repeated: for
+# an invalid pattern it quotes the pattern, which may be private.
+search() {
+  local errors rc
+  { errors=$("$@" 2>&1 >&3); rc=$?; } 3>&1
+  [ -z "$errors" ] && [ $rc -le 1 ] || return 2
+  return $rc
+}
+# Both checks name files and commits, never the value they found.
+check_secrets() {
+  search git grep -IlE --untracked -e "$SECRETS"
+  case $? in
+    0) echo "Looks like a secret (files above)."; return 1 ;;
+    1) return 0 ;;
+    *) echo "git grep failed: not checked for secrets."; return 1 ;;
+  esac
+}
+run secrets check_secrets
+SECRETS_CHECKED=$((1 - FAILED))   # nothing ran before it
+
 if stage rest; then
 # --- 1. Feature map and test classes stay in step ------------------------------------------
 check_feature_map() {
@@ -243,28 +268,6 @@ check_artifact_retention() {
 }
 run artifact-retention check_artifact_retention
 
-# The repository is public: no secrets, and none of the operator's private data (address, private e-mail).
-# Secrets are found by their shape. A bcrypt hash needs its full 53 characters, so the placeholder '$2a$14$…' in the docs passes.
-SECRETS='-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[abpr]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{32,}|\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}'
-# search COMMAND...: runs a grep and prints what it prints. Returns 0 for a match, 1 for none, 2 when it could not search: any other
-# exit code, or an error message, as git grep ends with 1 when it cannot read a file, too. The message itself is not repeated: for
-# an invalid pattern it quotes the pattern, which may be private.
-search() {
-  local errors rc
-  { errors=$("$@" 2>&1 >&3); rc=$?; } 3>&1
-  [ -z "$errors" ] && [ $rc -le 1 ] || return 2
-  return $rc
-}
-# Both checks name files and commits, never the value they found.
-check_secrets() {
-  search git grep -IlE --untracked -e "$SECRETS"
-  case $? in
-    0) echo "Looks like a secret (files above)."; return 1 ;;
-    1) return 0 ;;
-    *) echo "git grep failed: not checked for secrets."; return 1 ;;
-  esac
-}
-run secrets check_secrets
 # The private patterns cannot live in the public repository, so they come from a file on the maintainer's machines
 # (extended regular expressions, one per line, matched case-insensitively).
 PRIVATE_PATTERNS="${QUERVIA_PRIVATE_PATTERNS:-$HOME/.quervia-release/private-patterns.txt}"
@@ -343,7 +346,7 @@ python_tools_ready() {
 # python_style [FILE...]: lint and format check, of the whole repository without files. Fix with: ruff check --fix; ruff format
 python_style() {
   python_tools_ready || return 1
-  "$PY_TOOLS/bin/ruff" check --output-format=concise "$@" && "$PY_TOOLS/bin/ruff" format --check "$@"
+  "$PY_TOOLS/bin/ruff" check "$@" && "$PY_TOOLS/bin/ruff" format --check "$@"
 }
 # python_types: strict type check of the gateway modules (mypy.ini).
 python_types() {
@@ -358,9 +361,7 @@ shell_style() {
   while IFS= read -r file; do [ -f "$file" ] && scripts+=("$file"); done <<< "$listed"
   [ ${#scripts[@]} -gt 0 ] || { echo "no shell scripts found"; return 1; }
   # Below "warning" shellcheck reports style, such as words split on purpose, which these scripts do a lot.
-  # Both name the place only: their usual output repeats the line, and with it a secret that the check "secrets" does not show.
-  "$PY_TOOLS/bin/shellcheck" --severity=warning --format=gcc -- "${scripts[@]}" \
-    && "$PY_TOOLS/bin/actionlint" -oneline -shellcheck "$PY_TOOLS/bin/shellcheck" -pyflakes=
+  "$PY_TOOLS/bin/shellcheck" --severity=warning -- "${scripts[@]}" && "$PY_TOOLS/bin/actionlint" -shellcheck "$PY_TOOLS/bin/shellcheck" -pyflakes=
 }
 KOTLIN_STYLE=":app:ktlintCheck :app:detekt"   # fix the layout with ./gradlew :app:ktlintFormat
 
@@ -463,7 +464,11 @@ fast_stage() {
   return 0
 }
 
-if [ $FAST = 1 ]; then
+if [ $SECRETS_CHECKED = 0 ]; then
+  # Linters, compilers and tests quote the code they complain about, and CI's logs are public.
+  record SKIP tools "the check secrets is not green; linters, tests and builds could print what it found"
+  DEVICE=0; SERVER=0
+elif [ $FAST = 1 ]; then
   fast_stage
 else
 # --- 3. Backend ------------------------------------------------------------------------------

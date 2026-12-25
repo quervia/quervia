@@ -17,12 +17,6 @@ ROOT = Path(__file__).resolve().parents[2]
 PASSING = "#!/bin/sh\nexit 0\n"
 # A tool that is installed and finds something in the files it was given.
 FINDING = '#!/bin/sh\n[ "$1" != --version ] || exit 0\necho "$@"\nexit 1\n'
-# A linter that repeats the file it complains about, unless it is given an option.
-QUOTING_LINTER = """#!/bin/sh
-[ "$1" != --version ] || exit 0
-case " $* " in *" {option} "*) echo "note" ;; *) cat "{file}" ;; esac
-exit 1
-"""
 # git whose command $BROKEN reports an error and ends with $CODE.
 FAILING_GIT = """#!/usr/bin/env bash
 case " $* " in *" $BROKEN "*) echo "error: broken" >&2; exit "$CODE" ;; esac
@@ -242,21 +236,29 @@ class ForbiddenContentTest(unittest.TestCase):
         self.assert_not_shown(token)
         self.assert_not_shown("Hidden Street 12")
 
-    def test_the_linters_do_not_show_a_secret_either(self) -> None:
-        token = "ghp_" + "a1B2" * 9
-        for tool, option, file, check in (
-            ("shellcheck", "--format=gcc", "scripts/a.sh", "fast-shell-style"),
-            ("actionlint", "-oneline", ".github/workflows/a.yml", "fast-shell-style"),
-            ("ruff", "--output-format=concise", "tools/a.py", "fast-python-style"),
-        ):
-            with self.subTest(tool):
-                executable(self.checkout.tools / tool, QUOTING_LINTER.format(option=option, file=file))
-                self.checkout.write(file, f"TOKEN = '{token}'\n")
-                _, results = self.checkout.verify("--fast")
-                self.assertEqual((results["secrets"].split()[0], results[check].split()[0]), ("FAIL", "FAIL"))
-                self.assertIn("note", (self.checkout.out / f"{check}.log").read_text())
-                self.assert_not_shown(token)
-                executable(self.checkout.tools / tool, PASSING)
+    def test_nothing_that_could_print_a_secret_runs_unless_the_search_found_none(self) -> None:
+        # Every tool notes that it ran, and what it was started on could hold the secret.
+        noted = '#!/bin/sh\necho "$0" >> "$MARKS/ran"\n'
+        for tool in ("ruff", "mypy", "shellcheck", "actionlint"):
+            executable(self.checkout.tools / tool, noted)
+        for tool in ("npm", "adb"):
+            executable(self.checkout.bin / tool, noted)
+        executable(self.checkout.bin / "git", FAILING_GIT)
+        ran = self.checkout.marks / "ran"
+        every_stage = [("--fast",), ("--stage", "rest"), ("--stage", "web"), ("--stage", "android"), ("--device",)]
+        self.checkout.write("scripts/a.sh")
+        for arguments in every_stage[:3]:
+            self.checkout.verify(*arguments, BROKEN="none")
+            self.assertTrue(ran.exists(), arguments)
+            ran.unlink()
+        could_not_search = {"BROKEN": "grep", "CODE": "128"}
+        for env in (could_not_search, {"BROKEN": "none"}):
+            for arguments in every_stage:
+                with self.subTest(arguments=arguments, env=env):
+                    code, results = self.checkout.verify(*arguments, **env)
+                    self.assertFalse(ran.exists())
+                    self.assertEqual((code, results["secrets"].split()[0], results["tools"].split()[0]), (1, "FAIL", "SKIP"))
+            self.checkout.write("scripts/a.sh", "TOKEN=ghp_" + "a1B2" * 9)
 
     def test_a_match_in_a_commit_is_red_and_names_the_commit_only(self) -> None:
         self.patterns.write_text("test@example\n")

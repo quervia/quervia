@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import temporary
+from test_hang_guard import executable
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / ".github" / "ci" / "end-emulator.sh"
@@ -63,6 +64,15 @@ class EndEmulatorTest(unittest.TestCase):
         emulators = subprocess.Popen(["bash", "-c", '"$1" 2; "$1" 6; exit $?', "emulators", str(self.emulator)])
         self.assertEqual(subprocess.run([str(SCRIPT), "4", "true"], env=self.env, timeout=50).returncode, 0)
         self.assertEqual(emulators.wait(timeout=50), 0)
+        self.assertFalse(self.killed.exists())
+
+    def test_an_emulator_started_right_after_is_left_alone(self) -> None:
+        # A slow ps: whatever the script still looks up after it has ended, it looks up once the next emulator runs.
+        executable(self.folder / "ps", f'#!/bin/sh\nsleep 1\nexec "{shutil.which("ps")}" "$@"\n')
+        env = self.env | {"PATH": f"{self.folder}{os.pathsep}{os.environ['PATH']}"}
+        self.assertEqual(subprocess.run([str(SCRIPT), "1", "true"], env=env, timeout=50).returncode, 0)
+        emulator = subprocess.Popen([str(self.emulator), "6"])
+        self.assertEqual(emulator.wait(timeout=50), 0)
         self.assertFalse(self.killed.exists())
 
     def test_a_missing_argument_ends_red(self) -> None:

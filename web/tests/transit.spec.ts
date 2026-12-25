@@ -537,7 +537,7 @@ test.describe("live state of the open connection", () => {
     await expect(row.locator("s")).toHaveText("00:10 (+1) – 00:40 (+1)");
     await expect(row.locator(".row-note")).toHaveText(/^Fällt aus \(Stand\s23:5\d\)$/);
     await row.getByRole("button").click();
-    await expect(trip(page).locator(".trip-summary")).toContainText(/Fällt aus \(Stand\s23:5\d\)$/);
+    await expect(page.locator(".trip-summary")).toContainText(/Fällt aus \(Stand\s23:5\d\)$/);
   });
 });
 

@@ -365,13 +365,9 @@ internal fun followStreetCamera(
         FOLLOW_ZOOM
     }
     val zoom = steadyZoom(previousZoom, wanted)
-    loaded.animateCamera(
-        CameraUpdateFactory.newCameraPosition(
-            CameraPosition.Builder().target(target.latLng())
-                .zoom(zoom).tilt(FOLLOW_TILT).bearing(heading ?: 0.0).padding(0.0, padTop, 0.0, bottom).build()
-        ),
-        RIDE_MOVE_MS
-    )
+    val camera = CameraPosition.Builder().target(target.latLng())
+        .zoom(zoom).tilt(FOLLOW_TILT).bearing(heading ?: 0.0).padding(0.0, padTop, 0.0, bottom).build()
+    loaded.followTo(camera, RIDE_MOVE_MS)
     return zoom
 }
 
@@ -500,7 +496,7 @@ internal fun MapLibreMap.followFrame(frame: NameFrame, size: Size, cover: MapCov
     val fit = frameName(frame.onFree(free, density), free, density, minOf(most, FRAME_MAX_ZOOM)) ?: return false
     val camera = CameraPosition.Builder().target(fit.target.latLng()).zoom(fit.zoom).tilt(0.0).bearing(frame.bearing)
         .padding(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()).build()
-    animateCamera(CameraUpdateFactory.newCameraPosition(camera), RIDE_MOVE_MS)
+    followTo(camera, RIDE_MOVE_MS)
     return true
 }
 

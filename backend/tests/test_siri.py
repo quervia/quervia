@@ -20,12 +20,17 @@ DAY = date(2026, 12, 5)
 
 
 S3_STATIONS = ["de:08111:1", "de:08111:2", "de:08111:3", "de:08111:4", "de:08111:5"]
+RE6_STATIONS = ["de:05315:1", "de:05315:2", "de:05315:3"]
+
+
+S9_MINUTES = range(0, 50, 5)
 
 
 def delfi_zip(folder):
     """A small DELFI timetable: S3 trains, a bus that is also called S3, an S3 branch that does not run on 5.12. and one that runs
     past midnight; an RE5 listed twice (other platform ids, same stations), and RE6 trains on two lines' tracks at the very same
-    minutes; trams called 1 in Cologne and in Bonn at the very same minutes, a Berlin U7 both ways at the same minutes, and a
+    minutes; an S9 over all stations of the S3 and the RE6, long enough to teach where EVA numbers lie; an RB45 one of whose trains calls
+    at DELFI's second entries for the same stations; trams called 1 in Cologne and in Bonn at the very same minutes, a Berlin U7 both ways at the same minutes, and a
     Hamburg bus 19 most of whose stops have no IFOPT id."""
     path = folder / "delfi.gtfs.zip"
     trips = {
@@ -39,6 +44,9 @@ def delfi_zip(folder):
         "re6-x": ("re6", "daily", ["15:00", "15:10", "15:20"], ["de:05314:8000101", "de:05314:8000102:1:1", "de:05314:8000103"]),
         "re6-y": ("re6", "daily", ["15:00", "15:10", "15:20"], ["de:05315:1", "de:05315:2", "de:05315:3"]),
         "re6-z": ("re6", "daily", ["16:00", "16:10", "16:20"], ["de:05315:1", "de:05315:2", "de:05315:3"]),
+        "s9": ("s9", "daily", [f"09:{minute:02}" for minute in S9_MINUTES], [*S3_STATIONS, *RE6_STATIONS, "de:08111:6", "de:08111:7"]),
+        "rb45-a": ("rb45", "daily", ["10:00", "10:10", "10:20"], ["de:14627:1", "de:14627:2", "de:14627:3"]),
+        "rb45-b": ("rb45", "daily", ["11:00", "11:10", "11:20"], ["de:14627:1", "de:14627:2_G", "de:14627:3_G_G"]),
         "tram1-k": ("tram1k", "daily", ["17:00", "17:05", "17:10"], ["de:05315:901:1:1", "de:05315:902:1:1", "de:05315:903:1:1"]),
         "tram1-b": ("tram1b", "daily", ["17:00", "17:05", "17:10"], ["de:05314:901:1:1", "de:05314:902:1:1", "de:05314:903:1:1"]),
         "u7-a": ("u7", "daily", ["17:00", "17:02", "17:04", "17:06"], [f"de:11000:90010{n}:1:1" for n in range(4)]),
@@ -54,6 +62,7 @@ def delfi_zip(folder):
         timetable.writestr(
             "routes.txt",
             "route_id,agency_id,route_short_name,route_type\ns3,1,S 3,109\nbus,2,S3,700\nre5,1,RE5,106\nre6,1,RE6,106\n"
+            "s9,1,S9,109\nrb45,1,RB45,106\n"
             "tram1k,3,1,0\ntram1b,4,1,900\nu7,5,U7,400\nbus19,6,19,700\n",
         )
         timetable.writestr(
@@ -108,7 +117,8 @@ def tram(stops, day="2026-12-05", line="1", minutes=(0, 5, 10), hour=17, late=2)
         line,
         day=day,
         estimated=[
-            call(f"{day}T{hour}:{m:02}:00+01:00", f"{day}T{hour}:{m + late:02}:00+01:00", stop=stop) for m, stop in zip(minutes, stops)
+            call(f"{day}T{hour:02}:{m:02}:00+01:00", f"{day}T{hour:02}:{m + late:02}:00+01:00", stop=stop)
+            for m, stop in zip(minutes, stops)
         ],
     )
 
@@ -134,6 +144,13 @@ S3_LATE = journey(
         call("2026-12-05T13:20:00+01:00", "2026-12-05T13:22:00+01:00", kind="Arrival", stop=S3_NUMBERS[4]),
     ],
 )
+
+RE6_NUMBERS = ["8000206", "8000207", "8000208"]
+
+
+def lesson(numbers=(*S3_NUMBERS, *RE6_NUMBERS, "8000209", "8000210")):
+    """The S9 with every planned minute: it shows which EVA number is which station."""
+    return tram(numbers, line="S9", hour=9, minutes=S9_MINUTES)
 
 
 def stops(entity):
@@ -281,13 +298,13 @@ class SiriTest(unittest.TestCase):
         # IFOPT ids name DELFI's stations, down to the platform.
         found, _, _ = self.updates(late(15, ["de:05315:1:4:4", "de:05315:2", "de:05315:3"]))
         self.assertEqual(["re6-y"], list(found))
-        # EVA numbers are not in DELFI: alone they leave a tie, but re6-z, found by its times, shows where they are, and then the
-        # tied journey is tried again.
-        eva = ["8000206", "8000207", "8000208"]
+        # EVA numbers are not in DELFI: alone they leave a tie, but a long train found by its times shows where they are, and then
+        # the tied journey is tried again.
+        eva = RE6_NUMBERS
         found, counts, _ = self.updates(late(15, eva))
         self.assertEqual(({}, 1), (found, counts["ambiguous"]))
-        found, counts, _ = self.updates(late(15, eva), late(16, eva))
-        self.assertEqual((["re6-y", "re6-z"], 2, 0), (sorted(found), counts["matched"], counts["ambiguous"]))
+        found, counts, _ = self.updates(late(15, eva), late(16, eva), lesson())
+        self.assertEqual((["re6-y", "re6-z", "s9"], 3, 0), (sorted(found), counts["matched"], counts["ambiguous"]))
         # An EVA number inside a DELFI station's IFOPT id is known from the start.
         found, _, _ = self.updates(late(15, ["8000101", "8000102", "8000103"]))
         self.assertEqual(["re6-x"], list(found))
@@ -380,9 +397,9 @@ class SiriTest(unittest.TestCase):
         )
         found, counts, _ = self.updates(lacking[0])
         self.assertEqual(({}, 0, 1), (found, counts["matched"], counts["stationsDoNotFit"]))
-        # The same with EVA numbers, once a train that does run has shown where they lie.
-        found, counts, _ = self.updates(S3_LATE, lacking[1])
-        self.assertEqual((["s3-a"], 1, 1), (list(found), counts["matched"], counts["stationsDoNotFit"]))
+        # The same with EVA numbers, once a long train has shown where they lie.
+        found, counts, _ = self.updates(lesson(), S3_LATE, lacking[1])
+        self.assertEqual((["s3-a", "s9"], 2, 1), (sorted(found), counts["matched"], counts["stationsDoNotFit"]))
         self.assertEqual([(0, None, 90, None), (1, None, 120, None)], stops(found["s3-a"])[:2])
         # On the train's own minutes and stations it is found, also with one of the five calls at another station.
         found, _, _ = self.updates(tram([*S3_STATIONS[:4], "de:08111:3"], line="S3", hour=13, minutes=(30, 35, 40, 45, 50)))
@@ -398,8 +415,43 @@ class SiriTest(unittest.TestCase):
         )
         self.assertEqual([(n, None, 120, None) for n in range(4)], stops(found["bus19"]))
 
+    def test_a_missing_train_reported_for_hours_never_teaches_and_never_matches_another(self):
+        """An RE6 and an S3 the timetable lacks share minutes with trains elsewhere. The RE6's numbers are part of DELFI's own ids, the
+        S3's were learned: round after round neither may move a number or reach the other train."""
+        self.updates(lesson())
+        numbers = [*S3_NUMBERS, *RE6_NUMBERS, "8000101", "8000102", "8000103"]
+        known = {number: self.lines.station_of(number) for number in numbers}
+        self.assertEqual([*S3_STATIONS, *RE6_STATIONS, *(f"de:05314:{number}" for number in numbers[-3:])], list(known.values()))
+        missing = [
+            tram(numbers[-3:], line="RE6", hour=16, minutes=(0, 10, 20)),
+            tram(S3_NUMBERS, line="S3", hour=13, minutes=(10, 15, 20, 25, 28)),
+        ]
+        for round_number in range(24):
+            found, counts, _ = self.updates(*missing[:: 1 if round_number % 2 else -1])
+            self.assertEqual(({}, 2), (found, counts["stationsDoNotFit"]), round_number)
+            self.assertEqual(known, {number: self.lines.station_of(number) for number in numbers}, round_number)
+
+    def test_a_number_two_trains_put_at_different_stations_stays_unknown(self):
+        self.updates(lesson())
+        first, second, *others = S3_NUMBERS
+        self.assertEqual(S3_STATIONS[:2], [self.lines.station_of(number) for number in (first, second)])
+        self.updates(lesson((second, first, *others, *RE6_NUMBERS, "8000209", "8000210")))
+        for _ in range(3):
+            self.assertEqual([None, None], [self.lines.station_of(number) for number in (first, second)])
+            self.assertEqual(S3_STATIONS[2:], [self.lines.station_of(number) for number in others])
+            self.updates(lesson())
+
+    def test_a_number_that_is_part_of_delfis_own_ids_is_never_learned_anew(self):
+        for _ in range(3):
+            self.updates(lesson(("8000101", *S3_NUMBERS[1:], *RE6_NUMBERS, "8000209", "8000210")))
+        self.assertEqual("de:05314:8000101", self.lines.station_of("8000101"))
+
+    def test_a_station_delfi_lists_twice_is_the_same_station(self):
+        found, _, _ = self.updates(tram(["de:14627:1", "de:14627:2", "de:14627:3"], line="RB45", hour=11, minutes=(0, 10, 20)))
+        self.assertEqual(["rb45-b"], list(found))
+
     def test_numbers_learned_from_a_wrong_train_do_not_turn_the_right_ones_away_for_good(self):
-        # The first delivery has only a train the timetable lacks: nothing speaks against s3-a yet, and it teaches wrong stations.
+        # The first delivery has only a train the timetable lacks: nothing speaks against s3-a yet. What it would teach is wrong.
         found, _, _ = self.updates(tram(S3_NUMBERS, line="S3", hour=13, minutes=(10, 15, 20, 25, 28)))
         self.assertEqual(["s3-a"], list(found))
         right = [tram(S3_NUMBERS[:3], line="S3", day=f"2026-12-0{day}", hour=13, minutes=(30, 35, 40)) for day in (7, 8, 9)]

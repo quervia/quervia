@@ -35,6 +35,8 @@ CANCELED = 3
 # Of the calls whose station can be told, as many tenths must lie there on that trip.
 SHARE_TENTHS = 6
 MIN_SHARED = 3
+# Planned minutes a journey must have, all of them on its trip, to teach where its EVA numbers lie.
+MIN_TEACHING = 10
 # Rail in GTFS and the extended route types: SIRI ET Bahndaten report regional and suburban trains only, so their journeys are
 # matched to these trips alone (a replacement bus can carry the train's line name and minutes).
 RAIL = re.compile(r"2|1\d\d")
@@ -84,6 +86,11 @@ def station(stop):
     if stop and stop.startswith("de:"):
         return sys.intern(":".join(stop.split(":")[:3]))
     return stop
+
+
+def plain(place):
+    """A station without the "_G" DELFI appends, once or more, where it lists the same station again."""
+    return place.split("_")[0] if place and place.startswith("de:") else place
 
 
 def german(stop):
@@ -154,32 +161,33 @@ class Lines:
     """The release's DELFI trips for matching SIRI journeys: per trip its line name, service, whether it is rail and its stations
     by stop sequence (one shared tuple per distinct value); per station and line the stop patterns calling there; the services'
     days; the trips by line and hour and by line and pattern, indexed once for every day, as planned minutes count from the
-    service day; and the DELFI station of each EVA number seen so far."""
+    service day; the DELFI station of the EVA numbers that are part of its own ids; and that of those learned, None for a number
+    that two matches put at different stations: it stays unknown."""
 
     def __init__(self):
         self.trips, self.calendar, self.exceptions, self.patterns = {}, {}, {}, {}
-        self.learned = collections.defaultdict(collections.Counter)
+        self.numbers, self.learned = {}, {}
         self.by_hour = self.by_pattern = self.rail_lines = None
 
     def stations(self, trip):
         value = self.trips.get(trip)
         return (value and value[3]) or ()
 
+    def given_station_of(self, stop):
+        """The DELFI station an IFOPT id or an EVA number inside one of DELFI's own ids names, without anything learned."""
+        return station(stop) if stop and stop.startswith("de:") else self.numbers.get(stop)
+
     def station_of(self, stop):
-        """The DELFI station a SIRI stop names: an IFOPT id directly, an EVA number as learned; None while unknown."""
-        if not stop:
-            return None
-        if stop.startswith("de:"):
-            return station(stop)
-        seen = self.learned.get(stop)
-        return seen.most_common(1)[0][0] if seen else None
+        """The DELFI station a SIRI stop names, EVA numbers also as learned; None while unknown."""
+        return self.given_station_of(stop) or self.learned.get(stop)
 
     def learn(self, journey, trip, times):
-        """Each call's EVA number is the station of the stop it lands on."""
+        """Each call's EVA number is the station of the stop it lands on, unless DELFI's own ids say so already."""
         stations = self.stations(trip)
         for call, at in zip(journey.calls, placed(journey, times)):
-            if at is not None and at < len(stations) and stations[at] and call.stop and not call.stop.startswith("de:"):
-                self.learned[call.stop][stations[at]] += 1
+            if at is not None and at < len(stations) and stations[at] and call.stop and not self.given_station_of(call.stop):
+                place = plain(stations[at])
+                self.learned[call.stop] = place if self.learned.get(call.stop, place) == place else None
 
     def __bool__(self):
         return bool(self.trips)
@@ -330,20 +338,24 @@ def read_stations(lines, timetable, shared):
     for key in {place for place, _ in lines.patterns}:
         number = key.rsplit(":", 1)[-1]
         if german(number) and not number.startswith("de:"):
-            lines.learned[number][key] += 1
+            lines.numbers[number] = key
 
 
 def planned_minutes(times):
     return {minute for stop in times or () if stop for minute in (stop[0] // 60, stop[1] // 60)}
 
 
+def aimed_minutes(journey):
+    return {minute for call in journey.calls for minute in (call.arrival, call.departure) if minute is not None}
+
+
 def match(journey, lines, planned, minutes=None, rail=True):
     """The DELFI trips the journey is (one, or several listed twice in DELFI), or why there are none: "line", "times",
     "stations" or "ambiguous". minutes caches each trip's planned minutes across the journeys of one delivery. With rail, only
-    rail trips are looked at. With "stations" the trips are those the minutes alone would give: not the journey's, but they still
-    teach (see trip_updates)."""
+    rail trips are looked at. With "stations" the trips are those the minutes alone would give: not the journey's as far as is
+    known, but teachers may be among them (see teaches)."""
     minutes = {} if minutes is None else minutes
-    aimed = {minute for call in journey.calls for minute in (call.arrival, call.departure) if minute is not None}
+    aimed = aimed_minutes(journey)
     known = {lines.station_of(call.stop) for call in journey.calls} - {None}
     candidates = lines.candidates(journey, planned, aimed, known, rail)
     if candidates is None:
@@ -388,7 +400,17 @@ def agrees(there, elsewhere):
     return there * 10 >= (there + elsewhere) * SHARE_TENTHS
 
 
-def at_their_stations(journey, lines, times, trip):
+def teaches(journey, lines, times, trip):
+    """Whether the journey is this trip for certain without any learned number: a long journey with every planned minute on it, and
+    no call elsewhere by the ids DELFI itself gives. Learned numbers have no say, for or against: a wrong one could otherwise
+    confirm itself, delivery after delivery, or keep out the trains that contradict it."""
+    aimed = aimed_minutes(journey)
+    if len(aimed) < MIN_TEACHING or not aimed <= planned_minutes(times):
+        return False
+    return not at_their_stations(journey, lines, times, trip, lines.given_station_of)[1]
+
+
+def at_their_stations(journey, lines, times, trip, station_of=None):
     """How many calls fall, by their minutes, on a stop of the trip at the very station they name, and how many do not: a line's
     trips in both directions, or one after the other, call at the same stations, often at the same minutes, but not at the same
     station at the same minute. A call tells nothing when its station is unknown, when no trip of the line calls there, or when
@@ -396,11 +418,11 @@ def at_their_stations(journey, lines, times, trip):
     "000019002808" where SIRI has their IFOPT id."""
     stations, there, elsewhere = lines.stations(trip), 0, 0
     for call, at in zip(journey.calls, placed(journey, times)):
-        named = lines.station_of(call.stop)
+        named = (station_of or lines.station_of)(call.stop)
         stop = stations[at] if at is not None and at < len(stations) else None
         if named is None:
             continue
-        if named == stop:
+        if named in (stop, plain(stop)):
             there += 1
         elif (named, journey.line) in lines.patterns and (stop is None or stop.startswith("de:")):
             elsewhere += 1
@@ -486,14 +508,13 @@ def told(journey):
 def trip_updates(data, lines, planned, rail=True):
     """{trip: FeedEntity} for the delivery's journeys, counts of how they fared, and {trip: {service day: platforms}} (see
     platforms). Journeys that tie are tried again once the others have taught their EVA numbers. With rail, journeys are matched
-    to rail trips only (the Bahndaten). A journey turned away for its stations still teaches where its EVA numbers lie, as if it
-    had matched: otherwise numbers once learned from a wrong trip would turn the right ones away for good."""
+    to rail trips only (the Bahndaten)."""
     counts = collections.Counter(journeys=0, matched=0, line=0, times=0, stations=0, ambiguous=0)
     found, minutes, tied = {}, {}, []
     named = collections.defaultdict(dict)
 
     def teach(journey, trips):
-        if trips and len(trips) == 1:
+        if trips and len(trips) == 1 and teaches(journey, lines, planned(trips[0]), trips[0]):
             lines.learn(journey, trips[0], planned(trips[0]))
 
     def matched(journey, trips):

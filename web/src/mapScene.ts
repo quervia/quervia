@@ -48,9 +48,12 @@ const FRAME_ROOM_LEAST = 8;
 /** A framed scene is never shown closer than this: a short walk would otherwise fill the screen with a few houses. */
 export const CLOSE_ZOOM = 17;
 
-/** A walk's dots as in the app, in CSS pixels; their distance grows to twice this up to the next whole zoom. */
+/**
+ * A walk's dots as in the app, in CSS pixels. MapLibre sets them anew at each whole zoom, and their distance grows to twice
+ * this up to the next: 6 to 12, around the 8.5 of DESIGN.md.
+ */
 const WALK_DOT_RADIUS = 2.2;
-const WALK_DOT_SPACING = 7;
+const WALK_DOT_SPACING = 6;
 /** Pixels of the dot's image per CSS pixel. */
 const DOT_SCALE = 4;
 
@@ -204,6 +207,9 @@ export class MapScene {
             "symbol-placement": "line",
             "symbol-spacing": WALK_DOT_SPACING,
             "icon-image": "walk-dot",
+            // There is no text, but MapLibre measures an icon's room along the line by the text size: at the default of 16 it
+            // sets no dot on a walk of a few pixels, and widens the spacing. At 0 it draws none at all.
+            "text-size": 1,
             "icon-padding": 0,
             "icon-allow-overlap": true,
             "icon-ignore-placement": true,

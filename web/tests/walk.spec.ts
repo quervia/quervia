@@ -1,15 +1,13 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
-import { answerSearchAndRoute, at, choose, DOM, json, leg, mapReady, NOW, openPage, violations } from "./fixtures";
+import { answerSearchAndRoute, at, choose, DOM, json, leg, mapReady, NOW, openPage, violations, walk } from "./fixtures";
 import { KOELN } from "./walks";
 
 // Walking on the map page: with a service that offers it and with one that does not, which is every service whose status
 // says nothing about it. The walk is a recorded answer of the gateway, from the cathedral to the Neumarkt.
 
-// axe-core is injected as an inline script, which the page's own Content-Security-Policy forbids.
-test.use({ bypassCSP: true });
-
 const NEUMARKT = { name: "Neumarkt", locality: "Altstadt-Süd, Köln", category: "place", type: "square", lat: 50.9364, lon: 6.9469 };
 const LINK = "/route#from=50.9413%2C6.9583&fromName=K%C3%B6lner+Dom&to=50.9364%2C6.9469&toName=Neumarkt&mode=walk";
+const LINK_WITHOUT_START = "/route#to=50.9364%2C6.9469&toName=Neumarkt&mode=walk";
 
 const STOP = { name: "Köln Dom/Hbf", platform: null, id: "a" };
 const TRAM = {
@@ -34,8 +32,16 @@ interface Service {
   walk?: boolean;
   /** Answers a walking route; the recorded one unless the test says otherwise. */
   route?: (route: Route) => Promise<void>;
+  /** Seconds of a mode's route where they matter; short by bicycle and long by car otherwise. */
+  seconds?: { bicycle: number; car: number };
+  /** The error every bicycle and car route is refused with. */
+  ridesDown?: string;
+  /** The connections POST /transit answers with; one tram unless the test says otherwise. */
+  connections?: unknown[];
   /** The status arrives once this settles. */
   statusAfter?: Promise<void>;
+  /** The status cannot be read. */
+  statusDown?: boolean;
 }
 
 /** The own service as [service] describes it; gives the modes POST /route was asked for, in order. */
@@ -45,7 +51,7 @@ async function serve(page: Page, service: Service): Promise<string[]> {
   await answerSearchAndRoute(page);
   await page.route("**/api/status", async (route) => {
     await service.statusAfter;
-    await json(route, status(service.walk));
+    await (service.statusDown ? json(route, {}, 502) : json(route, status(service.walk)));
   });
   await page.route("**/api/search", (route) =>
     json(route, { places: [/neumarkt/i.test(route.request().postDataJSON().query) ? NEUMARKT : DOM] }),
@@ -54,11 +60,13 @@ async function serve(page: Page, service: Service): Promise<string[]> {
     const { mode = "bicycle" } = route.request().postDataJSON();
     asked.push(mode);
     if (mode === "walk") return service.route?.(route) ?? json(route, KOELN);
-    return json(route, { ...KOELN, seconds: mode === "car" ? 18_840 : 360, steps: [] });
+    if (service.ridesDown) return json(route, { error: service.ridesDown }, 503);
+    const seconds = service.seconds ?? { bicycle: 360, car: 18_840 };
+    return json(route, { ...KOELN, seconds: mode === "car" ? seconds.car : seconds.bicycle, steps: [] });
   });
   await page.route("**/api/transit", (route) =>
     route.request().postDataJSON().bicycle === undefined
-      ? json(route, { schedule: "static", connections: [TRAM] })
+      ? json(route, { schedule: "static", connections: service.connections ?? [TRAM] })
       : json(route, { error: "no_connection" }, 422),
   );
   return asked;
@@ -164,14 +172,17 @@ test.describe("a service that plans ways on foot", () => {
   });
 
   for (const colorScheme of ["light", "dark"] as const) {
-    test(`a planned walk holds the screen reader rules (${colorScheme})`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme });
-      await serve(page, { walk: true });
-      await openPage(page);
-      await domToNeumarkt(page);
-      await field(page, "Zu Fuß").click();
-      await expect(walkCard(page)).toBeVisible();
-      expect(await violations(page)).toEqual([]);
+    test.describe(`checked by axe-core (${colorScheme})`, () => {
+      // axe-core is injected as an inline script, which the page's own Content-Security-Policy forbids.
+      test.use({ colorScheme, bypassCSP: true });
+      test("a planned walk holds the screen reader rules", async ({ page }) => {
+        await serve(page, { walk: true });
+        await openPage(page);
+        await domToNeumarkt(page);
+        await field(page, "Zu Fuß").click();
+        await expect(walkCard(page)).toBeVisible();
+        expect(await violations(page)).toEqual([]);
+      });
     });
   }
 
@@ -221,6 +232,54 @@ test.describe("a service that plans ways on foot", () => {
     }
   });
 
+  for (const [change, act] of [
+    ["swapped", (page: Page) => page.getByRole("button", { name: "Start und Ziel tauschen" }).click()],
+    ["given another destination", (page: Page) => choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/)],
+    ["given another start", (page: Page) => choose(page, "Start", "Neumarkt", /Neumarkt/)],
+  ] as const) {
+    test(`a walking link whose route was ${change} before the status is known stays with the bicycle`, async ({ page }) => {
+      let known = () => {};
+      await serve(page, { walk: true, statusAfter: new Promise<void>((resolve) => (known = resolve)) });
+      await page.goto(LINK);
+      await mapReady(page);
+      await expect(page.getByRole("region", { name: "Fahrradroute" })).toBeVisible();
+      await act(page);
+      known();
+      await expect(field(page, "Zu Fuß")).toHaveAccessibleName("Zu Fuß 19 Minuten");
+      await expect(field(page, "Rad")).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("region", { name: "Fahrradroute" })).toBeVisible();
+    });
+  }
+
+  test("a walking link without a start still turns to the walk when the start is chosen before the status is known", async ({ page }) => {
+    let known = () => {};
+    await serve(page, { walk: true, statusAfter: new Promise<void>((resolve) => (known = resolve)) });
+    await page.goto(LINK_WITHOUT_START);
+    await mapReady(page);
+    await choose(page, "Start", "Kölner Dom", /Kölner Dom/);
+    await expect(page.getByRole("region", { name: "Fahrradroute" })).toBeVisible();
+    known();
+    await expect(field(page, "Zu Fuß")).toHaveAttribute("aria-selected", "true");
+    await expect(walkCard(page)).toContainText("19 Min.");
+  });
+
+  test("a walking link opened without a readable status stays with the bicycle when a later status offers walks", async ({ page }) => {
+    const service: Service = { walk: true, statusDown: true, ridesDown: "routing_unavailable" };
+    await serve(page, service);
+    await page.goto(LINK);
+    await mapReady(page);
+    const retry = page.getByRole("button", { name: "Erneut versuchen" });
+    await expect(retry).toBeVisible();
+    await expect(names(page)).toHaveText(["Öffis", "Rad"]);
+    // Maintenance makes the page read the status again, which now arrives.
+    service.statusDown = false;
+    service.ridesDown = "maintenance";
+    await retry.click();
+    await expect(field(page, "Zu Fuß")).toHaveAccessibleName("Zu Fuß 19 Minuten");
+    await expect(field(page, "Rad")).toHaveAttribute("aria-selected", "true");
+    await expect(walkCard(page)).toBeHidden();
+  });
+
   test("a service that stops planning walks takes the field away and leaves the bicycle", async ({ page }) => {
     const service: Service = { walk: true, route: (route) => json(route, KOELN) };
     await serve(page, service);
@@ -238,12 +297,12 @@ test.describe("a service that plans ways on foot", () => {
   });
 });
 
-for (const [offer, walk] of [
+for (const [offer, planned] of [
   ["says nothing about walking", undefined],
   ["says it plans none", false],
 ] as const) {
   test(`a service that ${offer} gets no field, no request and no word about it`, async ({ page }) => {
-    const asked = await serve(page, { walk });
+    const asked = await serve(page, { walk: planned });
     await openPage(page);
     await domToNeumarkt(page);
     await expect(names(page)).toHaveText(["Öffis", "Rad", "Auto"]);
@@ -267,6 +326,21 @@ test("a walking link on a service without walks opens the route by bicycle and a
   await expect(field(page, "Rad")).toHaveAttribute("aria-selected", "true");
   await expect(durations(page)).toHaveText(["1:05 h", "6 Min.", "5:14 h"]);
   expect([...asked].sort()).toEqual(["bicycle", "car"]);
+});
+
+test("a connection's walk of a few metres keeps a dot on a map that shows the whole trip", async ({ page }) => {
+  // From the cathedral to Bonn by tram, then 90 m on foot: less than two pixels long where both cities are in view.
+  const [stop, end] = [
+    [7.0982, 50.7323],
+    [7.0987, 50.7331],
+  ] as [number, number][];
+  const ride = { ...TRAM.legs[0], coordinates: [[DOM.lon, DOM.lat] as [number, number], stop] };
+  await serve(page, { connections: [{ ...TRAM, arrival: at(71), legs: [ride, walk(69, 71, { coordinates: [stop, end] })] }] });
+  await openPage(page);
+  await domToNeumarkt(page);
+  await field(page, "Öffis").click();
+  await expect(page.locator(".connection")).toHaveCount(1);
+  await expect.poll(() => drawn(page)).toEqual(["route", "route-walk"]);
 });
 
 for (const width of [320, 360, 700, 1280]) {
@@ -293,6 +367,11 @@ for (const width of [320, 360, 700, 1280]) {
         await expect(durations(page).nth(2)).toHaveText(reason);
         await expectWholeFields(page);
       }
+      service.seconds = { bicycle: 3_540, car: 45_300 };
+      service.connections = [];
+      await page.getByRole("button", { name: "Start und Ziel tauschen" }).click();
+      await expect(durations(page)).toHaveText(["keine Fahrt", "59 Min.", "zu weit", "12:35 h"]);
+      await expectWholeFields(page);
       const widths = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
       expect(widths[0]).toBeLessThanOrEqual(widths[1]);
     });

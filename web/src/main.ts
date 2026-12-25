@@ -33,7 +33,10 @@ const plan = {
   /** Where the next search hit or map click goes, as in the app. */
   selection: "destination" as Target,
   mode: "bicycle" as Mode,
-  /** A link asked for walking before the service said whether it plans that. */
+  /**
+   * A link asked for walking while the status was still on its way: that one answer decides, for the link's own route. Another
+   * mode, another start or destination, a swap or closing the route ends it before.
+   */
   walkWanted: false,
   /** Kept across mode switches and new points, as in the app. */
   time: { kind: "now" } as TransitTime,
@@ -290,6 +293,8 @@ const labels = () => ({ start: plan.start?.label, destination: plan.destination?
 function setEndpoint(target: Target, endpoint: Endpoint) {
   search.stop();
   clearResults();
+  // A start missing in the link only completes its route; a point that is replaced makes it another one.
+  if (plan[target]) plan.walkWanted = false;
   if (target === "start") positionStart.stop();
   plan[target] = endpoint;
   plan.editing = false;
@@ -366,6 +371,7 @@ element("swap").addEventListener("click", () => {
   const { start, destination } = plan;
   if (!start || !destination) return;
   clearResults();
+  plan.walkWanted = false;
   plan.start = destination;
   plan.destination = start;
   saved.showStar();
@@ -474,6 +480,8 @@ function refreshStatus() {
     // Car routes where the status names a car area that was not known when the route was asked for.
     if (dataStatus?.carArea && plan.start && plan.destination && routes.unasked("car")) routes.ask("car");
     if (answer) offerWalk(answer.walk);
+    // Without an answer too: a later status must not change the mode of a page in use.
+    plan.walkWanted = false;
     if (plan.mode === "car") showAnswer();
     else render();
   });
@@ -488,7 +496,6 @@ function offerWalk(offered: boolean) {
     routes.drop("walk");
     if (plan.mode === "walk") selectMode("bicycle");
   }
-  plan.walkWanted = false;
 }
 
 // --- Route to and from the app -------------------------------------------------------------------------------------------------
@@ -510,8 +517,7 @@ function openSharedRoute() {
     search.say("Der Link enthält keine gültige Route. Ziel bitte suchen oder auf der Karte wählen.", true);
     return;
   }
-  // Walking has no field until the service offers it: the link opens with the bicycle, and offerWalk() switches over.
-  plan.walkWanted = route.mode === "walk" && dataStatus === null;
+  // Walking has no field until the service offers it: the link opens with the bicycle.
   const mode = route.mode === "walk" && !walkOffered() ? "bicycle" : route.mode;
   if (mode !== plan.mode) {
     plan.mode = mode;
@@ -519,6 +525,8 @@ function openSharedRoute() {
   }
   if (route.start) setEndpoint("start", route.start);
   setEndpoint("destination", route.destination);
+  // offerWalk() switches over once the status asked for at the start says so.
+  plan.walkWanted = route.mode === "walk" && !walkOffered() && statusRequest !== null;
 }
 
 // --- Start -------------------------------------------------------------------------------------------------------------------

@@ -21,8 +21,9 @@ class EndEmulatorTest(unittest.TestCase):
     def setUp(self) -> None:
         self.folder = temporary.folder(self)
         self.sdk = self.folder / "sdk"
-        # A real program under the SDK's path, as the watch finds the emulator by it.
-        self.emulator = self.sdk / "emulator" / "qemu"
+        # A real program under the SDK's path, as the watch finds the emulator by it. It keeps its name: where coreutils are one
+        # binary, that decides which program runs.
+        self.emulator = self.sdk / "emulator" / "sleep"
         self.emulator.parent.mkdir(parents=True)
         shutil.copy(shutil.which("sleep") or "sleep", self.emulator)
         self.killed = self.folder / "emulator-killed.txt"

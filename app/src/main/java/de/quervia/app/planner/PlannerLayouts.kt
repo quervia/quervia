@@ -32,7 +32,6 @@ import de.quervia.app.map.stopTextSize
 import de.quervia.app.transit.TripSheet
 import de.quervia.app.ui.COLUMN_WIDTH
 import de.quervia.app.ui.ModeSwitch
-import de.quervia.app.ui.Panel
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.StatusBarGround
 import de.quervia.app.ui.TripMapFit
@@ -132,9 +131,8 @@ private fun ColumnScope.PlannerColumn(planner: Planner) {
     val panelShown = state.view == PlannerView.ROUTE || state.view == PlannerView.CHOOSING
     val chipsInPanel = state.chipsShown && panelShown && fieldsCrowdTheColumn(state)
     if (state.chipsShown && !chipsInPanel) ColumnChips(planner, Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
-    val noticeRoom = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-    state.walkNotice?.let { MapNotice(it, "walkNotice", model::dismissWalkNotice, noticeRoom) }
-    state.locationNotice?.let { MapNotice(it, "locationNotice", model::dismissLocationNotice, noticeRoom) }
+    // Fixed above the panel, a notice would leave it no height below the open fields: it scrolls with the panel, where there is one.
+    if (!panelShown) ColumnNotices(planner, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     ColumnSheet(planner, chipsInPanel)
     if (state.modeSwitchShown) ModeSwitch(state, model::selectMode, column = true)
 }
@@ -147,7 +145,10 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
     val placeView = state.placeView
     val trip = state.trip
     val rest = Modifier.weight(1f)
-    val chips: @Composable () -> Unit = { ColumnChips(planner, Modifier.padding(bottom = 10.dp)) }
+    val top: @Composable () -> Unit = {
+        ColumnNotices(planner, Modifier.padding(bottom = 10.dp))
+        if (chipsInPanel) ColumnChips(planner, Modifier.padding(bottom = 10.dp))
+    }
     when {
         placeView != null -> PlannerPlace(planner, placeView, column = true, modifier = rest)
         trip != null -> TripSheet(
@@ -181,7 +182,7 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
             notesOpen = planner.scrolls.notesOpen,
             column = true,
             modifier = rest,
-            top = chips.takeIf { chipsInPanel }
+            top = top
         )
         else -> SavedColumn(state.saved, choose = planner.released<Endpoint> { model.chooseSaved(it) }, modifier = rest)
     }
@@ -398,17 +399,6 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
         }
         // Planning has no following to end.
         NeedleInCorner(main, free?.top, free?.right, card?.card) {}
-    }
-}
-
-@Composable
-private fun MapNotice(notice: String, tag: String, dismiss: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Quervia.colors
-    Panel(modifier) {
-        Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(notice, Modifier.weight(1f).testTag(tag), style = Quervia.type.note)
-            TextButton(onClick = dismiss, modifier = Modifier.testTag("dismiss-$tag")) { Text("OK", color = colors.accent) }
-        }
     }
 }
 

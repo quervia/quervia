@@ -242,9 +242,117 @@ internal class WalkPlanningTest : PlannerTestBase() {
         advanceUntilIdle()
         model.selectMode(TravelMode.TRANSIT)
         assertNull("not beside another mode", model.state.value.walkNotice)
+        model.selectMode(TravelMode.BICYCLE)
+        assertNull("nor back by bicycle, now chosen by hand", model.state.value.walkNotice)
         model.openShared(walkLink.copy(mode = TravelMode.BICYCLE))
         advanceUntilIdle()
         assertNull("not at a route by bicycle that was asked for", model.state.value.walkNotice)
+    }
+
+    @Test fun `another planning after a refused walk has no notice`() = runTest(dispatcher) {
+        val changes = mapOf<String, (PlannerViewModel) -> Unit>(
+            "another destination" to {
+                it.select(PointSelection.DESTINATION)
+                it.place(end)
+            },
+            "a saved destination" to { it.chooseSaved(Endpoint(end)) },
+            "another start" to {
+                it.select(PointSelection.START)
+                it.place(end)
+            },
+            "swapped" to { it.swapEndpoints() },
+            "swapped and back" to {
+                it.swapEndpoints()
+                it.swapEndpoints()
+            }
+        )
+        for ((name, change) in changes) {
+            val model = PlannerViewModel(LinkService(status(walk = false), knowsWalks = false))
+            model.openShared(walkLink)
+            advanceUntilIdle()
+            model.assertByBicycleInstead()
+            change(model)
+            advanceUntilIdle()
+            assertEquals(name, 300.0, model.state.value.route!!.seconds, 0.0)
+            assertNull(name, model.state.value.walkNotice)
+        }
+    }
+
+    @Test fun `a search on foot that is given up leaves no notice, whenever the refusal comes`() = runTest(dispatcher) {
+        for (statusDelay in listOf(0L, 9_000L)) {
+            val model = PlannerViewModel(LinkService(status(walk = false), statusDelay, knowsWalks = false))
+            model.openRequest(NavigationRequest.Search("Kölner Dom", mode = TravelMode.WALK))
+            advanceTimeBy(1_000)
+            assertTrue(model.back())
+            advanceUntilIdle()
+            assertEquals(PlannerView.START, model.state.value.view)
+            model.chooseSaved(Endpoint(north))
+            model.place(south)
+            advanceUntilIdle()
+            assertEquals(TravelMode.BICYCLE, model.state.value.mode)
+            assertNull("refusal after $statusDelay ms", model.state.value.walkNotice)
+        }
+    }
+
+    @Test fun `a place looked at from a search on foot and left again leaves no notice`() = runTest(dispatcher) {
+        val model = PlannerViewModel(LinkService(status(walk = false), knowsWalks = false))
+        model.openRequest(NavigationRequest.Search("K", mode = TravelMode.WALK))
+        advanceUntilIdle()
+        model.showMapPlace("Kölner Dom", north)
+        model.closePlace()
+        advanceUntilIdle()
+        assertEquals(PlannerView.START, model.state.value.view)
+        model.chooseSaved(Endpoint(north))
+        assertNull(model.state.value.walkNotice)
+    }
+
+    @Test fun `a place picked in a search on foot still says why it is by bicycle`() = runTest(dispatcher) {
+        val model = PlannerViewModel(LinkService(status(walk = false), knowsWalks = false))
+        model.openRequest(NavigationRequest.Search("Bonn Hauptbahnhof", mode = TravelMode.WALK))
+        advanceUntilIdle()
+        model.choose(station)
+        model.place(south)
+        advanceUntilIdle()
+        model.assertByBicycleInstead()
+    }
+
+    @Test fun `once the service offers walks the notice goes and the field comes`() = runTest(dispatcher) {
+        val service = object : FakeService() {
+            var walks = false
+            override suspend fun dataStatus() = status(walk = walks)
+            override suspend fun walkRoute(start: MapPoint, destination: MapPoint) =
+                if (walks) way else throw PlanningException(NO_WALK_SERVICE, Recovery.CHANGE_MODE)
+
+            // Maintenance asks for the status again.
+            override suspend fun carRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
+                delay(5_000)
+                throw PlanningException(MAINTENANCE, Recovery.RETRY)
+            }
+        }
+        val model = PlannerViewModel(service)
+        model.openShared(walkLink)
+        advanceTimeBy(1_000)
+        model.assertByBicycleInstead()
+        service.walks = true
+        advanceUntilIdle()
+        assertNull(model.state.value.walkNotice)
+        assertEquals("the choice stays", TravelMode.BICYCLE, model.state.value.mode)
+        assertEquals(way, model.state.value.walk.route)
+    }
+
+    @Test fun `a walk left before its refusal is asked again once the service offers walks`() = runTest(dispatcher) {
+        val service = LinkService(status(walk = true), statusDelay = 2_000, knowsWalks = false)
+        val model = PlannerViewModel(service)
+        model.openShared(walkLink)
+        runCurrent()
+        model.selectMode(TravelMode.BICYCLE)
+        advanceTimeBy(1_000)
+        assertNull("left by hand, nothing was replaced", model.state.value.walkNotice)
+        service.knowsWalks = true
+        advanceUntilIdle()
+        assertEquals(way, model.state.value.walk.route)
+        assertNull(model.state.value.walk.error)
+        assertEquals(2, service.walks)
     }
 
     @Test fun `a service that learned to walk since its last status is asked again by a link`() = runTest(dispatcher) {

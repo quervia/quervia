@@ -45,6 +45,10 @@ class NavigationRequestTest {
             "mode=b" to TravelMode.BICYCLE,
             "mode=d" to TravelMode.CAR,
             "mode=r" to TravelMode.TRANSIT,
+            "mode=W" to TravelMode.WALK,
+            "mode=D" to TravelMode.CAR,
+            // The first counts, as for the place.
+            "mode=w&mode=d" to TravelMode.WALK,
             // A motorcycle and a taxi, which Quervia has no routes for.
             "mode=l" to null,
             "mode=x" to null,

@@ -224,7 +224,10 @@ internal data class PlannerState(
     val dataStatus: DataStatus? = null,
     /** Whether the service plans ways on foot, as it last said; a failed question about its status leaves it. */
     val offersWalk: Boolean = false,
-    /** A way on foot was asked for, the service plans none, and the bicycle took its place: [walkNotice] says so until read. */
+    /**
+     * The planning shown was asked for on foot, the service plans no such ways, and the bicycle took their place: [walkNotice] says so.
+     * It goes with that planning's answers ([clearedResults]), with another mode and once the service offers walks.
+     */
     val walkRefused: Boolean = false,
     val navigation: Navigation? = null,
     /** The own position while the app is in front and location is granted; it never leaves the device. */
@@ -346,8 +349,8 @@ internal data class PlannerState(
         PlannerView.START, PlannerView.SEARCH, PlannerView.PLACE, PlannerView.TRIP -> false
     }
 
-    /** Why the bicycle is shown where a way on foot was asked for, beside the switch and while the bicycle is still chosen. */
-    val walkNotice get() = WALK_REFUSED.takeIf { walkRefused && mode == TravelMode.BICYCLE && modeSwitchShown }
+    /** Why the bicycle is shown where a way on foot was asked for, beside the switch that shows it. */
+    val walkNotice get() = WALK_REFUSED.takeIf { walkRefused && modeSwitchShown }
 
     /**
      * What back does now, the first that applies: the trip returns to the list, the place to where it was opened
@@ -415,14 +418,18 @@ internal data class PlannerState(
     fun isNoConnection(problem: PlanningProblem) = problem.message == noConnection
 }
 
-internal fun PlannerState.clearedResults() = clearedTransit().copy(bicycle = RouteAnswer(), car = RouteAnswer(), walk = RouteAnswer())
+internal fun PlannerState.clearedResults() =
+    clearedTransit().copy(bicycle = RouteAnswer(), car = RouteAnswer(), walk = RouteAnswer(), walkRefused = false)
 
 internal const val WALK_REFUSED = "Dieser Server bietet keine Fußwege an. Gezeigt wird der Weg mit dem Rad."
 
-/** The service plans no ways on foot: their answer goes, and who was looking at it sees the bicycle, as at the start. */
+/**
+ * The service plans no ways on foot: their answer goes, and who was looking at it sees the bicycle, as at the start. On the start
+ * screen nothing is asked for on foot any more, so nothing was refused.
+ */
 internal fun PlannerState.withoutWalk() = copy(
     offersWalk = false,
-    walkRefused = mode == TravelMode.WALK,
+    walkRefused = walkRefused || (mode == TravelMode.WALK && view != PlannerView.START),
     walk = RouteAnswer(),
     mode = if (mode == TravelMode.WALK) TravelMode.BICYCLE else mode
 )

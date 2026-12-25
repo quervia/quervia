@@ -44,7 +44,7 @@ internal fun navigationRequest(uri: String?): NavigationRequest? {
     val parameters = body.substringAfter('?', "").split('&')
     val query = parameters.firstOrNull { it.startsWith("q=") || it.startsWith("address=") }?.substringAfter('=')
         ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }?.trim()?.takeIf { it.isNotEmpty() }
-    val mode = MODES[parameters.firstOrNull { it.startsWith("mode=") }?.substringAfter('=')]
+    val mode = MODES[parameters.firstOrNull { it.startsWith("mode=") }?.substringAfter('=')?.lowercase()]
     return when (query) {
         null -> position?.let { NavigationRequest.Point(Endpoint(it), mode) }
         else -> point(query.substringBefore('(').trim())?.let { NavigationRequest.Point(Endpoint(it, label(query)), mode) }

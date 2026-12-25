@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -43,6 +44,7 @@ import java.time.ZonedDateTime
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -1305,6 +1307,45 @@ class TransitFlowTest {
             compose.onNodeWithTag("legDetails", useUnmergedTree = true).assertIsDisplayed()
             assertMapShows(scenario, direct.legs.flatMap { it.points })
             assertShownLarge(scenario, map, direct.legs.flatMap { it.points })
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test fun aRouteThatChangesWhileTheMapFliesToItIsShownAsLargeAsAnyOther() {
+        answer(listOf(viaHbf, direct, unnamed))
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            val map = compose.loadedMap(scenario)
+            chooseEndpointsAndSwitchToTransit()
+            val ends = listOf(bonn.point, zoo.point)
+            val germany = CameraUpdateFactory.newLatLngZoom(LatLng(51.16, 10.45), 5.0)
+            fun rested(): Double {
+                compose.waitForIdle()
+                compose.waitForStillCamera(scenario, map)
+                val zoom = AtomicReference<Double>()
+                scenario.onActivity { zoom.set(map.cameraPosition.zoom) }
+                return zoom.get()
+            }
+            rested()
+            compose.runOnIdle { map.moveCamera(germany) }
+            compose.onNodeWithTag("modeBicycle").performClick()
+            val undisturbed = rested()
+
+            compose.runOnIdle { map.moveCamera(germany) }
+            // Back to the bicycle in the middle of the flight to the connection, once the route takes a quarter of the map's height.
+            val toBicycle = compose.onNodeWithTag("modeBicycle").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+            val changed = AtomicBoolean(false)
+            scenario.onActivity { activity ->
+                val view = findMapView(activity.window.decorView)!!
+                map.addOnCameraMoveListener {
+                    val (from, to) = ends.map { map.projection.toScreenLocation(LatLng(it.latitude, it.longitude)) }
+                    if (abs(from.y - to.y) >= view.height / 4f && !changed.getAndSet(true)) toBicycle()
+                }
+            }
+            compose.onNodeWithTag("modeTransit").performClick()
+            compose.waitUntil(5_000) { changed.get() }
+            assertEquals("Zoom nach dem unterbrochenen Flug", undisturbed, rested(), .1)
         } finally {
             scenario.close()
         }

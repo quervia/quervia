@@ -74,8 +74,9 @@ internal data class DepartureStrip(
  * a transfer, [TIGHT_TRANSFER_SECONDS].
  */
 internal fun departureStrip(ride: TransitLeg, times: LegTimes?, now: Instant, from: Instant, walkSeconds: Long): DepartureStrip {
-    val departure = times?.departure ?: ride.departure
-    val delay = if (times != null) times.departureDelay else ride.departureDelay
+    val running = times?.let(ride::at) ?: ride
+    val departure = running.departure
+    val delay = running.departureDelay
     val later = delay?.let(::delayLabel)
     val unknown = NO_LIVE.takeIf { delay == null }
     val planned = departure.minusSeconds(delay ?: 0)

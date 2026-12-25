@@ -119,18 +119,19 @@ internal data class LegTimes(
 /** The connection as it runs by [times], which know each of its legs; itself where they do not. */
 internal fun TransitConnection.at(times: List<LegTimes>): TransitConnection {
     if (times.size != legs.size) return this
-    val now = legs.zip(times) { leg, at ->
-        leg.copy(
-            departure = at.departure,
-            arrival = at.arrival,
-            departureDelay = at.departureDelay,
-            arrivalDelay = at.arrivalDelay,
-            cancelled = at.cancelled,
-            lastKnown = at.lastKnown
-        )
-    }
+    val now = legs.zip(times, TransitLeg::at)
     return copy(departure = now.first().departure, arrival = now.last().arrival, legs = now)
 }
+
+/** The leg as it runs by [times]. */
+internal fun TransitLeg.at(times: LegTimes) = copy(
+    departure = times.departure,
+    arrival = times.arrival,
+    departureDelay = times.departureDelay,
+    arrivalDelay = times.arrivalDelay,
+    cancelled = times.cancelled,
+    lastKnown = times.lastKnown
+)
 
 internal data class TransitProgress(
     val stage: TransitStage,
@@ -239,7 +240,7 @@ internal class TransitGuide private constructor(
             tracks[index]?.update(fix, now)
             if (legs[index].onStreet) follow(legs[index], fix, now)
             if (!done(index, fix, now)) break
-            endedAt[index] = minOf(now, arrival(index))
+            endedAt[index] = minOf(now, expectedArrival(index))
             index++
             walkProgress = null
             walkSeen = null
@@ -261,7 +262,7 @@ internal class TransitGuide private constructor(
             leg == null -> TransitStage.Arrived
             leg.onStreet -> walk(leg, shown)
             // Seen on its way, a ride stays one, though a later answer has it leave after now.
-            now.isBefore(departure(index)) && !boarded(index) -> TransitStage.Wait(index, leg, shown[index].departure)
+            now.isBefore(expectedDeparture(index)) && !boarded(index) -> TransitStage.Wait(index, leg, shown[index].departure)
             else -> ride(leg, shown, now)
         }
     }
@@ -321,8 +322,8 @@ internal class TransitGuide private constructor(
     fun replanFrom(now: Instant, here: MapPoint?): ReplanStart {
         val i = index.coerceAtMost(legs.lastIndex)
         val leg = legs[i]
-        if (!leg.onStreet && !now.isBefore(departure(i)) && problem?.leg != i) {
-            return ReplanStart(leg.points.last(), leg.to, maxOf(now, arrival(i)), ride = i)
+        if (!leg.onStreet && !now.isBefore(expectedDeparture(i)) && problem?.leg != i) {
+            return ReplanStart(leg.points.last(), leg.to, maxOf(now, expectedArrival(i)), ride = i)
         }
         // Without any position the rider is taken to be where the current leg starts: at the stop of a ride, or where the walk began.
         return (here ?: position ?: walkProgress?.position)?.let {
@@ -379,7 +380,7 @@ internal class TransitGuide private constructor(
                 ride.first == i + 1 &&
                 distance(here, ride.second.points.first()) <= PLATFORM_METERS
             // A walk towards a ride ends at the stop or when the ride is about to leave.
-            return near || atPlatform || !now.isBefore(departure(ride.first).minusSeconds(BOARDING_SECONDS))
+            return near || atPlatform || !now.isBefore(expectedDeparture(ride.first).minusSeconds(BOARDING_SECONDS))
         }
         // On the line the position alone says whether the rider is there yet: a vehicle later than known must not end the ride
         // a stop early (Köln Süd before Köln West).
@@ -389,21 +390,21 @@ internal class TransitGuide private constructor(
             leg.points.lastOrNull()?.let {
                 distance(fix.point, it) <= NEAR_STOP * 2
             } == true
-        return !now.isBefore(arrival(i)) || (atStop && !now.isBefore(arrival(i).minusSeconds(AT_EXIT_SECONDS)))
+        return !now.isBefore(expectedArrival(i)) || (atStop && !now.isBefore(expectedArrival(i).minusSeconds(AT_EXIT_SECONDS)))
     }
 
     private fun nextRide(from: Int) = (from until legs.size).firstOrNull { !legs[it].onStreet }?.let { it to legs[it] }
 
     /** When the ride of leg [i] is expected to leave, which the guidance goes by. */
-    private fun departure(i: Int): Instant = plan[i].departure.plusSeconds(rides.expected(legs[i]).departureDelay ?: 0)
+    private fun expectedDeparture(i: Int): Instant = plan[i].departure.plusSeconds(rides.expected(legs[i]).laterDeparture)
 
     /** When leg [i] is expected to end, which the guidance goes by. */
-    private fun arrival(i: Int): Instant = plan[i].arrival.plusSeconds(arrivalShift(i))
+    private fun expectedArrival(i: Int): Instant = plan[i].arrival.plusSeconds(arrivalShift(i))
 
     private fun arrivalShift(i: Int): Long {
         // A delay carries over into the walk and the arrival after it, until the next ride.
         val ride = (i downTo 0).firstOrNull { !legs[it].onStreet } ?: return 0
-        val fed = rides.expected(legs[ride]).arrivalDelay ?: 0
+        val fed = rides.expected(legs[ride]).laterArrival
         // The delay seen on the line counts where the feed knows a smaller one or none, as when the timetable has slack before the stop.
         return maxOf(fed, tracks[ride]?.delay ?: fed)
     }
@@ -414,7 +415,7 @@ internal class TransitGuide private constructor(
         // By the clock, with the larger of the delays known: the one at the departure, at the arrival, or seen on the line. A stop
         // counts as passed a little after its arrival, when the vehicle leaves it, and never before the position says so.
         val expected = rides.expected(legs[i])
-        val shiftSeconds = maxOf(expected.departureDelay ?: 0, expected.arrivalDelay ?: 0, track?.delay ?: 0) + LEAVE_SECONDS
+        val shiftSeconds = maxOf(expected.laterDeparture, expected.laterArrival, track?.delay ?: 0) + LEAVE_SECONDS
         return plan[i].stops.indices.count { k ->
             track?.passed(k) != true && now.isBefore(plan[i].stops[k].arrival.plusSeconds(shiftSeconds))
         } + 1
@@ -424,13 +425,13 @@ internal class TransitGuide private constructor(
     private fun exitNear(i: Int, now: Instant): Boolean {
         val track = tracks[i]
         if (track != null && track.onLine(now) && track.metersToExit <= GET_OFF_METERS) return true
-        return !now.isBefore(arrival(i).minusSeconds(GET_OFF_SECONDS))
+        return !now.isBefore(expectedArrival(i).minusSeconds(GET_OFF_SECONDS))
     }
 
     private fun exitSoon(i: Int, now: Instant): Boolean {
         val track = tracks[i]
         if (track != null && track.onLine(now)) return track.metersToExit <= SOON_METERS
-        return !now.isBefore(arrival(i).minusSeconds(SOON_SECONDS))
+        return !now.isBefore(expectedArrival(i).minusSeconds(SOON_SECONDS))
     }
 
     private fun problem(now: Instant): TransitProblem? = cancelledAhead() ?: left(now) ?: lostTransfer(now) ?: walkVerdict(now)
@@ -455,10 +456,10 @@ internal class TransitGuide private constructor(
     private fun lostTransfer(now: Instant): TransitProblem? =
         legs.indices.filter { !legs[it].onStreet }.zipWithNext().firstOrNull { (a, b) ->
             val walk = (a + 1 until b).sumOf { ChronoUnit.SECONDS.between(legs[it].departure, legs[it].arrival) }
-            b >= index && (endedAt[a] ?: arrival(a)).plusSeconds(walk).isAfter(departure(b)) && !boarded(b)
+            b >= index && (endedAt[a] ?: expectedArrival(a)).plusSeconds(walk).isAfter(expectedDeparture(b)) && !boarded(b)
         }?.let { (a, b) ->
             // Only once the departure is really over is the transfer gone; until then the connecting ride may still wait.
-            val over = !now.isBefore(departure(b).plusSeconds(GONE_SECONDS))
+            val over = !now.isBefore(expectedDeparture(b).plusSeconds(GONE_SECONDS))
             val transfer = "Anschluss an ${lineOf(legs[b])}"
             TransitProblem(
                 if (over) "$transfer verpasst." else "$transfer ist laut Live-Daten nicht zu schaffen.",
@@ -471,7 +472,7 @@ internal class TransitGuide private constructor(
     /** Whether the current walk ends too late for its ride. */
     private fun walkVerdict(now: Instant): TransitProblem? {
         // In a station the fixes fade and the last good one lies well behind the rider: without a fresh fix the last verdict stands.
-        val departure = nextRide(index)?.let { departure(it.first) }
+        val departure = nextRide(index)?.let { expectedDeparture(it.first) }
         if (walkSeen?.let { Duration.between(it, now).seconds <= FRESH_SECONDS } != true) {
             // A departure moved since says nothing about the rider's way; the old verdict named the old time.
             return lastLateWalk?.takeIf { it.second == departure }?.first
@@ -491,9 +492,9 @@ internal class TransitGuide private constructor(
         // The rest at the planned pace.
         val planned = if (walking.remainingMeters > 0) walking.remainingSeconds * meters / walking.remainingMeters else 0.0
         val seconds = if (legs[index].cycling) planned else minOf(planned, meters / BRISK_WALK)
-        return if (now.plusSeconds(seconds.toLong()).isAfter(departure(ride).plusSeconds(LATE_WALK_SECONDS))) {
+        return if (now.plusSeconds(seconds.toLong()).isAfter(expectedDeparture(ride).plusSeconds(LATE_WALK_SECONDS))) {
             TransitProblem(
-                "${lineOf(leg)} um ${clock(departure(ride))} ist zu Fuß kaum noch zu schaffen.",
+                "${lineOf(leg)} um ${clock(expectedDeparture(ride))} ist zu Fuß kaum noch zu schaffen.",
                 certain = false,
                 leg = ride
             )
@@ -517,12 +518,12 @@ internal class TransitGuide private constructor(
         val point = track.lastPoint ?: return false
         if (boarded(i) || Duration.between(seen, now).seconds > FRESH_SECONDS) return false
         val fromStop = distance(point, legs[i].points.first())
-        if (fromStop <= AT_STOP_METERS) return !now.isBefore(departure(i).plusSeconds(MISSED_AT_STOP_SECONDS))
+        if (fromStop <= AT_STOP_METERS) return !now.isBefore(expectedDeparture(i).plusSeconds(MISSED_AT_STOP_SECONDS))
         return i !in seenAt &&
             track.awaySince != null &&
             fromStop > FAR_METERS &&
             !now.isBefore(
-                departure(i).plusSeconds(MISSED_AWAY_SECONDS)
+                expectedDeparture(i).plusSeconds(MISSED_AWAY_SECONDS)
             )
     }
 

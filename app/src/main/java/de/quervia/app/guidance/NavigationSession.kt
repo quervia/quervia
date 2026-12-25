@@ -105,11 +105,7 @@ internal data class TransitReplan(
     /** The same by what is known of the [rides] now: a cancelled option is none, a replaced cancellation ages like any other. */
     fun renewed(rides: LiveRides): TransitReplan? = copy(
         options = options.map(rides::shown).filterNot { it.cancelled },
-        replaced = replaced?.takeIf { it.cancelled }?.let {
-            it.copy(
-                lastKnown = rides.shown(it.ride).lastKnown ?: it.lastKnown
-            )
-        } ?: replaced
+        replaced = replaced?.run { if (cancelled) copy(lastKnown = rides.shown(ride).lastKnown ?: lastKnown) else this }
     ).takeIf { it.switched || options.isEmpty() || it.options.isNotEmpty() }
 }
 
@@ -475,7 +471,7 @@ internal class NavigationSession(
     /** A foreseen problem is offered once; again only when that search failed or the offer's first ride has left. */
     private fun answered(problem: TransitProblem, replan: TransitReplan?, now: Long): Boolean {
         val first = replan?.takeIf { it.reason == problem.text && it.failure == null }?.options?.firstOrNull()?.rides?.firstOrNull()
-        val leaves = first?.let { it.plannedDeparture.plusSeconds(feed?.rides?.expected(it)?.departureDelay ?: 0) }
+        val leaves = first?.let { it.plannedDeparture.plusSeconds(feed?.rides?.expected(it)?.laterDeparture ?: 0) }
         return declined == problem.text || leaves?.isAfter(Instant.ofEpochMilli(now)) == true
     }
 

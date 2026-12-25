@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 import de.quervia.app.guidance.LegTimes
+import de.quervia.app.guidance.at
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
@@ -46,12 +47,10 @@ internal class StopCall(val time: Instant, delay: Long?, val runs: RideRuns) {
  * The ride [leg] where it is boarded and where it is left, during guidance as it runs [now]. The guidance says "ohne Live-Daten" there
  * also where nothing is live, as its head has no line on it; the open trip only with other [live] data.
  */
-internal fun stopCalls(leg: TransitLeg, now: LegTimes?, live: Boolean): Pair<StopCall, StopCall> = if (now != null) {
-    val runs = RideRuns(now.cancelled, now.lastKnown, live = true)
-    StopCall(now.departure, now.departureDelay, runs) to StopCall(now.arrival, now.arrivalDelay, runs)
-} else {
-    val runs = RideRuns(leg.cancelled, leg.lastKnown, live)
-    StopCall(leg.departure, leg.departureDelay, runs) to StopCall(leg.arrival, leg.arrivalDelay, runs)
+internal fun stopCalls(leg: TransitLeg, now: LegTimes?, live: Boolean): Pair<StopCall, StopCall> {
+    val ride = now?.let(leg::at) ?: leg
+    val runs = RideRuns(ride.cancelled, ride.lastKnown, live || now != null)
+    return StopCall(ride.departure, ride.departureDelay, runs) to StopCall(ride.arrival, ride.arrivalDelay, runs)
 }
 
 /** What TalkBack hears for a stop [at]: a struck-through time would sound like a second departure. */

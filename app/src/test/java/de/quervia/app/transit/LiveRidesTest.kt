@@ -92,11 +92,11 @@ class LiveRidesTest {
         told(tram12 to late(240))
         told(tram12 to late(null))
         assertEquals(NOT_KNOWN, rides.shown(tram12))
-        assertEquals(240L, rides.expected(tram12).departureDelay)
+        assertEquals(240L, rides.expected(tram12).laterDeparture)
         pass(3_600)
-        assertEquals(240L, rides.expected(tram12).arrivalDelay)
+        assertEquals(240L, rides.expected(tram12).laterArrival)
         told(tram12 to late(0))
-        assertEquals(0L, rides.expected(tram12).departureDelay)
+        assertEquals(0L, rides.expected(tram12).laterDeparture)
     }
 
     @Test fun walksFollowTheRideBeforeThemAndNothingIsLostOnTheWayBack() = runTest {
@@ -196,6 +196,6 @@ class LiveRidesTest {
         pass(5_400)
         // Another search meanwhile clears out what is over.
         rides.hear(listOf(connection.copy(legs = listOf(tram18))))
-        assertEquals(3_600L, rides.expected(tram12).arrivalDelay)
+        assertEquals(3_600L, rides.expected(tram12).laterArrival)
     }
 }

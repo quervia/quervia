@@ -3,8 +3,8 @@ package de.quervia.app.planner
 import de.quervia.app.data.PlanningService
 import de.quervia.app.transit.LiveRides
 import de.quervia.app.transit.TransitConnection
+import de.quervia.app.transit.expectedArrival
 import de.quervia.app.transit.planned
-import de.quervia.app.transit.running
 import java.time.Instant
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -44,7 +44,7 @@ internal class LiveTrips(
 
     /** Milliseconds until the open trip may be asked for again; null where it is not asked for. */
     private fun asksIn(current: PlannerState): Long? = current.openConnection
-        ?.takeIf { current.navigation == null && !now().isAfter(it.running(rides::expected).arrival) }
+        ?.takeIf { current.navigation == null && !now().isAfter(it.expectedArrival(rides)) }
         ?.let { rides.dueIn(it.rides) }
 }
 

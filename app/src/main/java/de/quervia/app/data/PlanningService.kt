@@ -686,9 +686,9 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         val json = post("/trips", body, readTimeout = 15_000, "Die Fahrplanauskunft") { _, _ -> null }
         if (!json.optBoolean("live", true)) return null
         val answers = json.getJSONArray("trips")
-        return (0 until answers.length()).map { answers.getJSONObject(it) }.map {
-            TripStatus(it.optBoolean("cancelled", false), it.delay("departureDelay"), it.delay("arrivalDelay"))
-                .takeIf { _ -> !it.optBoolean("timedOut", false) }
+        return (0 until answers.length()).map { answers.getJSONObject(it) }.map { answer ->
+            answer.takeUnless { it.optBoolean("timedOut", false) }
+                ?.run { TripStatus(optBoolean("cancelled", false), delay("departureDelay"), delay("arrivalDelay")) }
         }.also { require(it.size == trips.size) }
     }
 

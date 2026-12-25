@@ -8,6 +8,14 @@ import java.time.Instant
 /** What a ride falls back to: the timetable, with nothing known about today. */
 internal val NOT_KNOWN = TripStatus(cancelled = false, departureDelay = null, arrivalDelay = null)
 
+/**
+ * Seconds behind the timetable a ride is expected to leave and arrive, 0 where no delay was ever told. Only to decide by: a type of its
+ * own, so that it is not shown in place of a [TripStatus], which knows its age and tells "not known" from on time.
+ */
+internal class Expected(val laterDeparture: Long, val laterArrival: Long)
+
+private val ON_TIMETABLE = Expected(0, 0)
+
 /** Asks the service for the live state of rides, as [de.quervia.app.data.PlanningService.tripStatus]. */
 internal typealias AskRides = suspend (List<TripRef>) -> List<TripStatus?>?
 
@@ -31,7 +39,7 @@ internal class LiveRides(
      * [status] as told [at], [since] on the clock for ages; [until] is the planned arrival. [expected]: the last delays told, also where
      * a later answer had none.
      */
-    private class Told(val status: TripStatus, val expected: TripStatus, val since: Long, val at: Instant, val until: Instant)
+    private class Told(val status: TripStatus, val expected: Expected, val since: Long, val at: Instant, val until: Instant)
 
     private val told = mutableMapOf<Ride, Told>()
 
@@ -46,8 +54,8 @@ internal class LiveRides(
     /** The service just told [status] of the ride [leg]. */
     private fun tell(leg: TransitLeg, status: TripStatus) {
         if (leg.onStreet) return
-        val before = told[leg.ride]?.expected ?: NOT_KNOWN
-        val expected = if (status.departureDelay == null && status.arrivalDelay == null) before else status.copy(cancelled = false)
+        val delayTold = status.departureDelay != null || status.arrivalDelay != null
+        val expected = if (delayTold) Expected(status.departureDelay ?: 0, status.arrivalDelay ?: 0) else expected(leg)
         told[leg.ride] = Told(status, expected, elapsed(), Instant.ofEpochMilli(clock()), leg.plannedArrival)
     }
 
@@ -66,7 +74,7 @@ internal class LiveRides(
         return found.map(::shown)
     }
 
-    /** How the ride [leg] is shown now. */
+    /** How the ride [leg] is shown now; whether it is cancelled is also decided by this. */
     fun shown(leg: TransitLeg): TripStatus {
         val last = told[leg.ride]
         return when {
@@ -81,7 +89,7 @@ internal class LiveRides(
      * The delays the ride [leg] is expected to have: the last ones told, however long ago. The guidance decides by them, so it does not
      * jump when the live data go and come back; they are never shown.
      */
-    fun expected(leg: TransitLeg): TripStatus = told[leg.ride]?.expected ?: NOT_KNOWN
+    fun expected(leg: TransitLeg): Expected = told[leg.ride]?.expected ?: ON_TIMETABLE
 
     /** [connection] by what is known of its rides now. */
     fun shown(connection: TransitConnection): TransitConnection {
@@ -177,6 +185,11 @@ internal fun TransitConnection.running(state: (TransitLeg) -> TripStatus): Trans
         answered = base
     )
 }
+
+/** When the connection is expected to arrive, by the last delays told of its [rides]; only to decide by. */
+internal fun TransitConnection.expectedArrival(rides: LiveRides): Instant = running { ride ->
+    rides.expected(ride).let { TripStatus(cancelled = false, departureDelay = it.laterDeparture, arrivalDelay = it.laterArrival) }
+}.arrival
 
 private fun TransitLeg.moved(seconds: Long) =
     if (seconds == 0L) this else copy(departure = departure.plusSeconds(seconds), arrival = arrival.plusSeconds(seconds))

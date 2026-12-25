@@ -77,47 +77,38 @@ internal fun NextStops(stage: TransitStage.Ride, times: LegTimes?, now: Instant)
     val bold = plain.copy(fontWeight = FontWeight.Bold)
     // TalkBack hears the stops as one sentence; the names stay in the tree beneath it for tests to measure.
     GuidanceBlock(Modifier.testTag("nextStops").semantics(mergeDescendants = true) { contentDescription = stops.said }) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val need = nameNeed(measurer, density, plain, bold)
-                val band = listOfNotNull(stops.passed?.let { BandStop(it.name, need(it.name, false), passed = true) }) +
-                    shown.map {
-                        BandStop(
-                            it.name,
-                            need(it.name, false)
-                        )
-                    } + BandStop(stops.exit.name, need(stops.exit.name, true), exit = true)
-                val columns = bandColumns(band, constraints.maxWidth.toFloat(), least = with(density) { STOP_LEAST_WIDTH.dp.toPx() })
-                val nodes = railNodes(
-                    columns.map { (stop, _) -> RailStop(stop.name, null, stop.passed, stop.exit) },
-                    passedFirst = columns.firstOrNull()?.first?.passed == true,
-                    dotted = stops.ahead.size > shown.size
-                )
-                // Without gaps between the stops, so their rail runs through.
-                Row(Modifier.fillMaxWidth()) {
-                    nodes.forEachIndexed { i, node ->
-                        // The vehicle may reach over the edge of the column it stands in: that one is drawn over its neighbours.
-                        Column(
-                            Modifier.width(
-                                with(density) { columns[i].second.toDp() }
-                            ).zIndex(if (node.holdsVehicle(paint.share)) 1f else 0f),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Canvas(Modifier.fillMaxWidth().height(12.dp)) { drawRailNode(node, paint, vertical = false) }
-                            BandStopName(node.stop, if (node.stop.exit) bold else plain)
-                        }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
+            val need = nameNeed(measurer, density, plain, bold)
+            val band = listOfNotNull(stops.passed?.let { BandStop(it.name, need(it.name, false), passed = true) }) +
+                shown.map { BandStop(it.name, need(it.name, false)) } + BandStop(stops.exit.name, need(stops.exit.name, true), exit = true)
+            val columns = bandColumns(band, constraints.maxWidth.toFloat(), least = with(density) { STOP_LEAST_WIDTH.dp.toPx() })
+            val nodes = railNodes(
+                columns.map { (stop, _) -> RailStop(stop.name, null, stop.passed, stop.exit) },
+                passedFirst = columns.firstOrNull()?.first?.passed == true,
+                dotted = stops.ahead.size > shown.size
+            )
+            // Without gaps between the stops, so their rail runs through.
+            Row(Modifier.fillMaxWidth()) {
+                nodes.forEachIndexed { i, node ->
+                    // The vehicle may reach over the edge of the column it stands in: that one is drawn over its neighbours.
+                    Column(
+                        Modifier.width(with(density) { columns[i].second.toDp() }).zIndex(if (node.holdsVehicle(paint.share)) 1f else 0f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Canvas(Modifier.fillMaxWidth().height(12.dp)) { drawRailNode(node, paint, vertical = false) }
+                        BandStopName(node.stop, if (node.stop.exit) bold else plain)
                     }
                 }
             }
-            // Below the stop it is about, the last of the band.
-            Text(
-                stops.exit.runs.orEmpty(),
-                style = Quervia.type.label,
-                color = Quervia.colors.muted,
-                textAlign = TextAlign.End,
-                modifier = Modifier.fillMaxWidth().testTag("exitRuns")
-            )
         }
+        // Below the stop it is about, the last of the band.
+        Text(
+            stops.exit.runs.orEmpty(),
+            style = Quervia.type.label,
+            color = Quervia.colors.muted,
+            textAlign = TextAlign.End,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag("exitRuns")
+        )
     }
 }
 

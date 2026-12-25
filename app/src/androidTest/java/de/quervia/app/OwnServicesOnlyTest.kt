@@ -167,7 +167,8 @@ class OwnServicesOnlyTest {
      * again each time it comes back into view: a loaded one must not be asked for again, a refused one must.
      */
     @OnlyIn("hoch")
-    @Test fun aTileServerThatNamesNoLifetimeIsAskedOncePerTileAndAgainOnlyAfterARefusal() {
+    @Test
+    fun aTileServerThatNamesNoLifetimeIsAskedOncePerTileAndAgainOnlyAfterARefusal() {
         clearMapCache()
         val cathedral = LatLng(50.9413, 6.9583)
         val universityOfBonn = LatLng(50.7338, 7.1022)

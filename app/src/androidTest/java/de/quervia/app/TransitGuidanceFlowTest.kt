@@ -536,7 +536,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             val linked = AtomicReference<List<List<MapPoint>>>(emptyList())
             val gone = runCatching {
                 compose.waitUntilHolds(5_000) {
-                    scenario.onActivity { linked.set(routeWalksOf(map).filter { walk -> walk.any { metersBetween(it, close) < 1.0 } }) }
+                    scenario.onActivity { linked.set(routeWalksOf(map).filter { walk -> walk.any { inTiles(it, close) } }) }
                     linked.get().isEmpty()
                 }
             }
@@ -560,20 +560,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
                                 .map { MapPoint(it.latitude(), it.longitude()) }
                         }
                     drawn.set(walks.joinToString())
-                    val link = walks.firstOrNull { (_, points) -> metersBetween(points.first(), from) < 1.0 }
-                    val end = link?.second?.last()
-                    ok = link?.first == look.name &&
-                        end != null &&
-                        (
-                            metersBetween(end, stopPoint) < 1.0 ||
-                                walks.any { (_, points) ->
-                                    metersBetween(
-                                        points.last(),
-                                        stopPoint
-                                    ) < 1.0 &&
-                                        points.any { metersBetween(it, end) < 1.0 }
-                                }
-                            )
+                    ok = walkJoins(walks, from, stopPoint, look.name)
                 }
                 ok
             }

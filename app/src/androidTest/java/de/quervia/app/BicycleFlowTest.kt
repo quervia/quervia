@@ -12,10 +12,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.text.input.ImeAction
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
@@ -40,6 +42,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -283,9 +286,26 @@ internal fun findMapView(view: View): MapView? = (view as? MapView)?.takeIf { it
 /** Types [query] into the [field] (its test tag), sends it and picks the first hit. */
 internal fun ComposeTestRule.searchAndPick(field: String, query: String, timeoutMillis: Long = 5_000) {
     onNodeWithTag(field).performTextInput(query)
-    onNodeWithTag(field).performImeAction()
+    sendImeAction(field)
     waitUntil(timeoutMillis) { onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
     tapHit()
+}
+
+/**
+ * Sends the keyboard action of the [field] (its test tag) with the checks of `performImeAction`, all in one turn of the main
+ * thread. `performImeAction` (`ui-test` 1.13.1) reads the live node on the test's thread, while the main thread may be
+ * rebuilding its list of children: a NullPointerException.
+ */
+private fun ComposeTestRule.sendImeAction(field: String) {
+    val node = onAllNodesWithTag(field).fetchSemanticsNodes().single()
+    runOnUiThread {
+        val config = node.config
+        assertNotEquals("$field: no IME action named", ImeAction.Default, config.getOrNull(SemanticsProperties.ImeAction))
+        assertFalse("$field: disabled", SemanticsProperties.Disabled in config)
+        assertEquals("$field: not focused", true, config.getOrNull(SemanticsProperties.Focused))
+        val send = checkNotNull(config.getOrNull(SemanticsActions.OnImeAction)?.action) { "$field: no IME action" }
+        assertTrue("$field: IME action not handled", send())
+    }
 }
 
 /** Taps the search hit [hit] with [tapWhereItStands]. A choice closes the search in the same turn, whatever the planning then does. */

@@ -20,6 +20,10 @@ Affected flows are the keys of `docs/feature-map.md`. Depends on is also set as 
 - **Comment / labels**: `gh issue comment <n> --body "…"`, `gh issue edit <n> --add-label …/--remove-label …`.
 - **Close**: comment first, then `gh issue close <n>` (`close --comment` on a closed issue drops the comment silently). A PR with `Fixes #<n>` closes it on merge.
 
+## Pushing workflow changes
+
+The `gh` token has no `workflow` scope, so over HTTPS GitHub rejects a push that changes `.github/workflows/` (`refusing to allow an OAuth App to create or update workflow`). Pushing that branch over SSH works: `git push git@github.com:quervia/quervia.git <branch>`, then `git fetch origin`. Leave the `origin` URL as it is; all worktrees share it.
+
 ## Project board
 
 The maintainers follow the work on https://github.com/orgs/quervia/projects/1 (Todo, In Progress, Needs human, Review, Done; linked to this repository). Keep every issue in the column of its real state with `.claude/board.sh` (needs GraphQL and the gh scope `project`, so not in cloud sessions; there name the due move in your report):

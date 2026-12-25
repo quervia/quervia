@@ -562,7 +562,7 @@ class StartScreenTest {
             waitForMap()
             compose.onNodeWithTag("destinationField").performClick()
             compose.onNodeWithTag("destinationField").performTextInput("Barbarossa")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1 }
             // Four lines, then "+2" for the rest.
             val pills = compose.onNodeWithTag("stopLinePills", useUnmergedTree = true).assertIsDisplayed().onChildren()

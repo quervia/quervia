@@ -151,7 +151,7 @@ class OwnServicesOnlyTest {
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("destinationField").performTextInput("Synthetisch $marker")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             compose.waitUntil(20_000) { compose.onAllNodesWithTag("searchEmpty").fetchSemanticsNodes().isNotEmpty() }
         } finally {
             scenario.close()
@@ -166,7 +166,9 @@ class OwnServicesOnlyTest {
      * A tile server that names no lifetime (Cache-Control: no-store), as one with an older proxy file. MapLibre takes a tile up
      * again each time it comes back into view: a loaded one must not be asked for again, a refused one must.
      */
-    @Test fun aTileServerThatNamesNoLifetimeIsAskedOncePerTileAndAgainOnlyAfterARefusal() {
+    @OnlyIn("hoch")
+    @Test
+    fun aTileServerThatNamesNoLifetimeIsAskedOncePerTileAndAgainOnlyAfterARefusal() {
         clearMapCache()
         val cathedral = LatLng(50.9413, 6.9583)
         val universityOfBonn = LatLng(50.7338, 7.1022)

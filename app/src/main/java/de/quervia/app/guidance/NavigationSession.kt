@@ -203,7 +203,8 @@ internal class NavigationSession(
                 val since = awaySince
                 var replanFrom: LocationOutcome.Fix? = null
                 val routeNotice = when {
-                    since == null -> null
+                    // The arrival is said and shown also where a poor position leaves open whether the rider is back on the way.
+                    since == null || progress?.arrived == true -> null
                     !away -> current.routeNotice
                     replanning?.isActive == true -> current.routeNotice
                     replan == null -> "Abseits der Route."

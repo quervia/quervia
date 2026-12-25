@@ -168,9 +168,13 @@ internal data class NavigationProgress(
  * never jumps back by more than a few metres, so one stray fix does not undo progress, and fixes less precise than [maxAccuracy]
  * are ignored.
  */
-internal class Navigator(private val route: BicycleRoute, pace: Pace = Pace.BICYCLE, val maxAccuracy: Float = 50f) {
+internal class Navigator(
+    private val route: BicycleRoute,
+    pace: Pace = Pace.BICYCLE,
+    val maxAccuracy: Float = 50f,
+    private val reached: Reached = pace.reached
+) {
     private val closeFollow = max(CLOSE_FOLLOW, pace.announcing.thenWithin)
-    private val reached = pace.reached
     private val origin = route.points.first()
     private val metersPerLon = metersPerDegreeLongitude(origin.latitude)
     private val xy = route.points.map(::project)
@@ -194,7 +198,7 @@ internal class Navigator(private val route: BicycleRoute, pace: Pace = Pace.BICY
 
     /** Up to where a start on stairs is the next thing to do: the first position is rarely right at the start. */
     private val startUntil = if (route.steps.startsOnStairs) min(START_SHOWN, steps[1].second / 2) else 0.0
-    private val walk = if (reached.wayHasToHold) WalkPlace(xy.last(), reached.destination) else null
+    private val held = if (reached.leaps == Leaps.BELIEVED) null else RoutePlace(xy.last(), pace)
     private var lastFix = 0L
     private var traveled = 0.0
     var progress: NavigationProgress? = null
@@ -228,7 +232,7 @@ internal class Navigator(private val route: BicycleRoute, pace: Pace = Pace.BICY
                 at - traveled
             ),
             then = following?.first, thenAfterMeters = following?.let { it.second - at },
-            remainingMeters = remaining, remainingSeconds = remaining / speed + delayAhead(jams),
+            remainingMeters = remaining, remainingSeconds = remaining / speed + jams.delayAfter(traveled),
             arrived = arrived(fix, remaining),
             jam = jams.firstOrNull()?.aheadOf(traveled),
             nextJam = jams.firstOrNull { it.fromMeters > traveled }?.aheadOf(traveled),
@@ -240,19 +244,47 @@ internal class Navigator(private val route: BicycleRoute, pace: Pace = Pace.BICY
     }
 
     /** Near the end of the way, or right beside the destination: a poor position may never come to lie at the end of the way. */
-    private fun arrived(fix: LocationOutcome.Fix, remaining: Double) = remaining < reached.destination ||
-        (remaining < reached.destinationWayLeft && dist(project(fix.point), xy.last()) < reached.destination)
+    private fun arrived(fix: LocationOutcome.Fix, remaining: Double): Boolean {
+        val strays = if (reached.leaps == Leaps.HELD_AT_THE_END) (fix.accuracyMeters ?: 0f) * RoutePlace.MOST_STRAY else 0.0
+        return remaining < reached.destination ||
+            (remaining < reached.destinationWayLeft && dist(project(fix.point), xy.last()) < max(reached.destination, strays))
+    }
 
     /** Where on the route ahead [at] lies. */
     private fun place(at: Pair<Double, Double>) = snap(at, traveled - BACKTRACK, traveled + LOOKAHEAD)
         .takeIf { it.distance <= OFF_ROUTE } ?: snap(at, traveled - BACKTRACK, Double.MAX_VALUE)
 
-    /** As [place], but on foot a place much farther along has to hold first ([WalkPlace]). */
+    /** As [place], but a place much farther along may have to hold first ([RoutePlace]). */
     private fun place(fix: LocationOutcome.Fix, now: Long): Hit {
         val at = project(fix.point)
-        val walk = walk ?: return place(at)
-        walk.move(at, now)
+        val held = held ?: return place(at)
+        held.move(at, now)
         val accuracy = (fix.accuracyMeters ?: 0f).toDouble()
+        return if (reached.leaps == Leaps.HELD) walked(held, at, accuracy) else driven(held, at, accuracy)
+    }
+
+    /** By bicycle and car a leap onto the last stretch has to hold, unless the position cannot be so wrong that it fits the way on. */
+    private fun driven(held: RoutePlace, at: Pair<Double, Double>, accuracy: Double): Hit {
+        val reach = traveled + held.driven
+        val hit = place(at)
+        val near = snap(at, traveled - BACKTRACK, reach, exactly = true)
+        val here = snap(held.average, traveled - LAGS, reach, exactly = true)
+        val far = place(held.average).takeIf { it.along > reach }
+        val stayed = held.hasStayed(OnWay(max(traveled, here.along), here.distance), accuracy)
+        val farther = held.isFarther(here.onWay, far?.onWay, accuracy)
+        val leaps = hit.along > reach && total - hit.along < LAST_STRETCH
+        // Before the first position the rider may be anywhere on the way.
+        val mostOff = OFF_ROUTE + if (progress == null) 0.0 else accuracy
+        return when {
+            stayed -> Hit(xy.last(), total, 0.0, near.bearing)
+            !leaps || (farther && held.moved) || near.distance > mostOff -> hit
+            near.distance > OFF_ROUTE -> Hit(at, traveled, hit.distance, near.bearing)
+            else -> near
+        }
+    }
+
+    /** On foot every leap has to hold. */
+    private fun walked(walk: RoutePlace, at: Pair<Double, Double>, accuracy: Double): Hit {
         val near = snap(at, traveled - BACKTRACK, traveled + walk.reach)
         val here = snap(walk.average, traveled - BACKTRACK, traveled + walk.reach)
         val far = place(walk.average).takeIf { it.along > traveled + walk.reach }
@@ -266,15 +298,12 @@ internal class Navigator(private val route: BicycleRoute, pace: Pace = Pace.BICY
         }
     }
 
-    /** A jam is only partly ahead while driving through it; the rest of its delay is what is still to come. */
-    private fun delayAhead(jams: List<Jam>) =
-        jams.sumOf { it.delaySeconds * min(1.0, (it.toMeters - traveled) / (it.toMeters - it.fromMeters)) }
-
     private data class Hit(val point: Pair<Double, Double>, val along: Double, val distance: Double, val bearing: Double) {
         val onWay get() = OnWay(along, distance)
     }
 
-    private fun snap(p: Pair<Double, Double>, from: Double, to: Double): Hit {
+    /** The place nearest to [p] on the stretches between [from] and [to]; [exactly]: no farther than [to] on the last of them. */
+    private fun snap(p: Pair<Double, Double>, from: Double, to: Double, exactly: Boolean = false): Hit {
         var best: Hit? = null
         for (i in 0 until xy.size - 1) {
             if (along[i + 1] < from || along[i] > to) continue
@@ -283,7 +312,8 @@ internal class Navigator(private val route: BicycleRoute, pace: Pace = Pace.BICY
             val dx = bx - ax
             val dy = by - ay
             val length = dx * dx + dy * dy
-            val t = if (length == 0.0) 0.0 else min(1.0, max(0.0, ((p.first - ax) * dx + (p.second - ay) * dy) / length))
+            val last = if (exactly && along[i + 1] > to) (to - along[i]) / (along[i + 1] - along[i]) else 1.0
+            val t = if (length == 0.0) 0.0 else min(last, max(0.0, ((p.first - ax) * dx + (p.second - ay) * dy) / length))
             val q = (ax + t * dx) to (ay + t * dy)
             val d = dist(p, q)
             if (best == null || d < best.distance) {
@@ -314,6 +344,12 @@ internal class Navigator(private val route: BicycleRoute, pace: Pace = Pace.BICY
         private const val BACKTRACK = 15.0
         private const val LOOKAHEAD = 400.0
 
+        /** The averaged position of a vehicle lies behind it, in metres of the way. */
+        private const val LAGS = 100.0
+
+        /** So far before the end no straying position makes a leap an arrival. */
+        private const val LAST_STRETCH = 150.0
+
         /** How far along a start on stairs is still shown and named. */
         private const val START_SHOWN = 10.0
 
@@ -321,6 +357,10 @@ internal class Navigator(private val route: BicycleRoute, pace: Pace = Pace.BICY
         internal const val OFF_ROUTE = 40.0
     }
 }
+
+/** A jam is only partly ahead while driving through it; the rest of its delay is what is still to come. */
+private fun List<Jam>.delayAfter(traveled: Double) =
+    sumOf { it.delaySeconds * min(1.0, (it.toMeters - traveled) / (it.toMeters - it.fromMeters)) }
 
 private fun dist(a: Pair<Double, Double>, b: Pair<Double, Double>) = hypot(a.first - b.first, a.second - b.second)
 

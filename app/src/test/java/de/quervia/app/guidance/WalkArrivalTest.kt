@@ -5,7 +5,6 @@ import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
@@ -22,17 +21,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class WalkArrivalTest {
-    private val from = MapPoint(50.9413, 6.9583)
-
-    /** [from] moved by metres to the [east] and [north]. */
-    private fun MapPoint.moved(east: Double, north: Double) =
-        MapPoint(latitude + north / PER_DEGREE, longitude + east / (PER_DEGREE * cos(Math.toRadians(latitude))))
-
-    /** A way through places given in metres east and north of its start. */
-    private fun way(vararg places: Pair<Double, Double>): BicycleRoute {
-        val meters = places.toList().zipWithNext { a, b -> hypot(b.first - a.first, b.second - a.second) }.sum()
-        return BicycleRoute(places.map { (east, north) -> from.moved(east, north) }, meters, meters / STEP)
-    }
+    private fun way(vararg places: Pair<Double, Double>) = way(places.toList(), STEP)
 
     /** North, [across] to the east around a building and back south. */
     private fun around(across: Double, deep: Double = 60.0) = way(0.0 to 0.0, 0.0 to deep, across to deep, across to 0.0)
@@ -185,7 +174,6 @@ class WalkArrivalTest {
     }
 
     private companion object {
-        const val PER_DEGREE = 111_195.0
         const val SET_OFF = 15.0
         const val WALKS = 4_000
 

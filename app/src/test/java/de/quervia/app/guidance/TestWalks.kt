@@ -44,9 +44,21 @@ internal data class Told(val seconds: Double, val along: Double, val announcemen
     val ahead get() = progress.ahead.firstOrNull { (step, _) -> !step.goesOn }?.second ?: progress.metersToNext
 }
 
+private const val METERS_PER_DEGREE = 111_195.0
+
+/** This place moved by metres to the [east] and [north]. */
+internal fun MapPoint.moved(east: Double, north: Double) =
+    MapPoint(latitude + north / METERS_PER_DEGREE, longitude + east / (METERS_PER_DEGREE * cos(Math.toRadians(latitude))))
+
+/** A way through [places] in metres east and north of Cologne Cathedral, planned at [speed] metres per second. */
+internal fun way(places: List<Pair<Double, Double>>, speed: Double): BicycleRoute {
+    val meters = places.zipWithNext { a, b -> hypot(b.first - a.first, b.second - a.second) }.sum()
+    return BicycleRoute(places.map { (east, north) -> MapPoint(50.9413, 6.9583).moved(east, north) }, meters, meters / speed)
+}
+
 /** Where a walker is after some metres along a route. */
 internal class WalkLine(private val route: BicycleRoute) {
-    private val perDegree = 111_195.0
+    private val perDegree = METERS_PER_DEGREE
     private val perLongitude = perDegree * cos(Math.toRadians(route.points.first().latitude))
     private val along = route.points.zipWithNext { a, b ->
         hypot((b.latitude - a.latitude) * perDegree, (b.longitude - a.longitude) * perLongitude)

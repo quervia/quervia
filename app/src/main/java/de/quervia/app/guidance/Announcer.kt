@@ -26,6 +26,9 @@ internal data class Announcement(val text: String, val haptic: Haptic?, val quie
 internal interface Guidance {
     /** Why speech is unavailable, or null when it works. */
     val problem: String? get() = null
+
+    /** Words are being said. Another announcement would cut them off. */
+    val speaking: Boolean get() = false
     fun start() = Unit
     fun announce(announcement: Announcement, speak: Boolean)
     fun stop() = Unit

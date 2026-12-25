@@ -399,6 +399,8 @@ export interface Leg {
   departureDelay: number | null;
   arrivalDelay: number | null;
   cancelled: boolean;
+  /** Of a cancelled ride without fresh live data since: when the service last told the cancellation (transitSearch.ts). */
+  lastKnown?: number;
   meters: number;
   coordinates: [number, number][];
   /** Turns of a walk or bicycle leg; empty for rides. */

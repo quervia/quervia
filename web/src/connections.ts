@@ -9,6 +9,7 @@ import {
   clock,
   delayLabel,
   endangeredConnection,
+  lastKnownNote,
   lineLabel,
   liveSummary,
   modeLabel,
@@ -191,7 +192,7 @@ function stopTime(time: number, delay: number | null, leg: Leg, day: number): HT
 
 /** How a stop is reached in live data: late, on time, without live data, or cancelled. */
 function stopState(delay: number | null, leg: Leg, connection: Connection): HTMLElement | null {
-  if (leg.cancelled) return el("strong", "late", `${DOT}fällt aus`);
+  if (leg.cancelled) return el("strong", "late", `${DOT}fällt aus${lastKnownNote([leg], connection.departure)}`);
   const late = delay !== null ? delayLabel(delay) : null;
   if (late) return el("strong", "late", `${DOT}${late}`);
   if (delay !== null) return el("span", "on-time", `${DOT}pünktlich`);

@@ -1,10 +1,11 @@
-import { type Connection, type Endpoint, type TripRef, type TripStatus, type transit, tripRef, type trips } from "./api";
+import { type Connection, type Endpoint, type Leg, type TripRef, type TripStatus, type transit, tripRef, type trips } from "./api";
 import type { Clock } from "./clock";
 import { ServiceError } from "./failures";
 import {
   atMostThreeRunning,
   cancelled,
   fasterBikeAndRide,
+  lineLabel,
   onStreet,
   type PageDirection,
   pageTime,
@@ -22,8 +23,14 @@ const LIVE_RIDES = 6;
 /** A live state is shown as live for this long after the service last told it: the age at which it drops its own live data. */
 export const LIVE_MAX_AGE_MS = 5 * 60_000;
 
+/** The state of a ride as shown: as told, or a cancellation that is only the last known one, from [lastKnown] on without fresh data. */
+type ShownStatus = TripStatus & { lastKnown?: number };
+
 /** What a ride falls back to: the timetable, with nothing known about today. */
-const NOT_KNOWN: TripStatus = { cancelled: false, departureDelay: null, arrivalDelay: null };
+const NOT_KNOWN: ShownStatus = { cancelled: false, departureDelay: null, arrivalDelay: null };
+const lastCancelled = (at: number): ShownStatus => ({ ...NOT_KNOWN, cancelled: true, lastKnown: at });
+/** By the timetable: a cancelled ride has no other end. */
+const plannedArrival = (leg: Leg) => leg.arrival - (leg.arrivalDelay ?? 0) * 1000;
 
 /** What a transit search asks: both points, the wall-clock time in Köln and its instant [at], and the regional choice. */
 export interface TransitQuery {
@@ -117,6 +124,11 @@ export class TransitSearch {
   #suggested = { bikeAndRide: false, rental: false };
   readonly #heard = new WeakMap<Connection, Heard>();
   readonly #renewed = new WeakMap<Connection, Connection>();
+  /**
+   * Rides last told as cancelled, with when that was and when they would have ended. Kept across searches: a service without fresh
+   * data plans such a ride as if it ran. Only here in memory, so a reload forgets them.
+   */
+  readonly #cancelled = new Map<string, { at: number; until: number }>();
   #request: AbortController | null = null;
   #page: AbortController | null = null;
   #bikeAndRideRequest: AbortController | null = null;
@@ -161,10 +173,10 @@ export class TransitSearch {
     this.#request = controller;
     this.#set({ query, loading: true });
     this.gateway.transit(query.start, query.destination, query.wall, query.arriveBy, "walk", query.regionalOnly, controller.signal).then(
-      (found) => {
+      (answer) => {
         if (this.#request !== controller) return;
         this.#request = null;
-        this.#hear(found);
+        const found = this.#hear(answer);
         if (found.length === 0)
           this.#set({
             loading: false,
@@ -231,8 +243,7 @@ export class TransitSearch {
     this.gateway.transit(query.start, query.destination, query.wall, query.arriveBy, access, query.regionalOnly, controller.signal).then(
       (found) => {
         if (current() !== controller) return;
-        this.#hear(found);
-        keep(found);
+        keep(this.#hear(found));
         done();
       },
       () => {
@@ -272,9 +283,11 @@ export class TransitSearch {
         controller.signal,
       )
       .then(
-        (page) => {
+        (answer) => {
           if (this.#page !== controller) return;
-          this.#hear(page);
+          const page = this.#hear(answer);
+          // It may tell of a listed ride that it runs after all.
+          this.#age();
           // The live states of the shown ones may have changed meanwhile.
           const shown = this.#state.connections ?? [];
           const merged = withPage(shown, atMostThreeRunning(page));
@@ -374,7 +387,10 @@ export class TransitSearch {
     if (!open || states.length === 0) return;
     const heard = this.#of(open);
     const at = [...heard.at];
-    for (const { index } of states) at[index] = this.clock.now();
+    for (const { index, state } of states) {
+      at[index] = this.clock.now();
+      this.#remember(open.legs[index], state.cancelled);
+    }
     const updated = { ...withLiveStates(open, states), live: true };
     const now = { ...heard, at, arrival: Math.max(heard.arrival, updated.arrival) };
     if (sameState(open, updated)) {
@@ -387,15 +403,48 @@ export class TransitSearch {
     this.onChange({ kind: "live", retired: this.#retire() });
   }
 
-  /** Every ride of [found] was just heard of, where the service had live data at all. */
-  #hear(found: Connection[]) {
+  /**
+   * [found] as it is to be shown. With live data every ride was just heard of; without, a ride last told as cancelled stays so,
+   * although the service plans it by the timetable.
+   */
+  #hear(found: Connection[]): Connection[] {
     const now = this.clock.now();
-    for (const connection of found)
+    for (const [key, { until }] of this.#cancelled) if (until <= now) this.#cancelled.delete(key);
+    return found.map((answer) => {
+      if (answer.live) for (const leg of answer.legs) this.#remember(leg, leg.cancelled);
+      const gone = answer.live
+        ? []
+        : answer.legs.flatMap((leg, index) => {
+            const told = this.#cancelled.get(rideKey(leg));
+            return told ? [{ index, state: lastCancelled(told.at) }] : [];
+          });
+      const connection = gone.length > 0 ? withLiveStates(answer, gone) : answer;
       this.#heard.set(connection, {
         at: connection.legs.map(() => (connection.live ? now : null)),
         asked: now,
         arrival: connection.arrival,
       });
+      return connection;
+    });
+  }
+
+  /** The service just told whether [leg] is cancelled. */
+  #remember(leg: Leg, cancelled: boolean) {
+    if (onStreet(leg)) return;
+    if (cancelled) this.#cancelled.set(rideKey(leg), { at: this.clock.now(), until: plannedArrival(leg) });
+    else this.#cancelled.delete(rideKey(leg));
+  }
+
+  /**
+   * What is still shown of [leg], last told [at] (null: longer ago than live states count), or null where nothing changes. Delays go
+   * with their age; a cancellation stays as the last known state until the ride would be over or the service told otherwise.
+   */
+  #aged(leg: Leg, at: number | null): ShownStatus | null {
+    const now = this.clock.now();
+    if (onStreet(leg)) return null;
+    const holds = leg.cancelled && now < plannedArrival(leg);
+    if (at !== null && now - at >= LIVE_MAX_AGE_MS) return holds ? lastCancelled(at) : NOT_KNOWN;
+    return leg.lastKnown !== undefined && !(holds && this.#cancelled.has(rideKey(leg))) ? NOT_KNOWN : null;
   }
 
   #of(connection: Connection): Heard {
@@ -418,9 +467,12 @@ export class TransitSearch {
     for (const connection of this.#onScreen()) {
       const heard = this.#of(connection);
       const old = (at: number | null) => at !== null && now - at >= LIVE_MAX_AGE_MS;
-      if (!heard.at.some(old)) continue;
+      const gone = connection.legs.flatMap((leg, index) => {
+        const state = this.#aged(leg, heard.at[index]);
+        return state ? [{ index, state }] : [];
+      });
+      if (gone.length === 0 && !heard.at.some(old)) continue;
       const at = heard.at.map((it) => (old(it) ? null : it));
-      const gone = connection.legs.flatMap((leg, index) => (!onStreet(leg) && old(heard.at[index]) ? [{ index, state: NOT_KNOWN }] : []));
       const aged = { ...withLiveStates(connection, gone), live: at.some((it) => it !== null) };
       if (sameState(connection, aged)) {
         this.#heard.set(connection, { ...heard, at });
@@ -437,13 +489,16 @@ export class TransitSearch {
     return true;
   }
 
-  /** Runs [#age] when the oldest live state on screen is due. */
+  /** Runs [#age] when the oldest live state on screen is due, or a ride last known as cancelled would be over. */
   #watchAge() {
     this.#stopAging?.();
     this.#stopAging = null;
-    const heard = this.#onScreen().flatMap((connection) => this.#of(connection).at.filter((at): at is number => at !== null));
-    if (heard.length === 0) return;
-    const left = Math.min(...heard) + LIVE_MAX_AGE_MS - this.clock.now();
+    const due = this.#onScreen().flatMap((connection) => [
+      ...this.#of(connection).at.flatMap((at) => (at === null ? [] : at + LIVE_MAX_AGE_MS)),
+      ...connection.legs.flatMap((leg) => (leg.lastKnown === undefined ? [] : plannedArrival(leg))),
+    ]);
+    if (due.length === 0) return;
+    const left = Math.min(...due) - this.clock.now();
     this.#stopAging = this.clock.after(Math.max(0, left), () => {
       if (this.#age()) this.onChange({ kind: "live", retired: false });
     });
@@ -457,6 +512,9 @@ export class TransitSearch {
     this.#bikeAndRide = swap(this.#bikeAndRide);
     this.#rental = swap(this.#rental);
     const { preview, connections, open } = this.#state;
+    // A suggestion that is cancelled is withdrawn for good, not offered again once its ride would be over.
+    if (this.#bikeAndRide && cancelled(this.#bikeAndRide)) this.#bikeAndRide = null;
+    if (this.#rental && cancelled(this.#rental)) this.#rental = null;
     this.#set({ preview: swap(preview), connections: connections?.map(now) ?? null, open: swap(open) });
   }
 
@@ -491,13 +549,18 @@ export class TransitSearch {
   }
 }
 
+/** The same ride between the same stops, in whatever connection it comes. */
+const rideKey = (leg: Leg) => JSON.stringify([leg.trip ?? [lineLabel(leg), leg.departure], leg.serviceDate, leg.from?.id, leg.to?.id]);
+
 /** Whether both show the same live state, so nothing on the page changes. */
 function sameState(a: Connection, b: Connection): boolean {
   return (
     a.live === b.live &&
     a.legs.every((leg, index) => {
       const other = b.legs[index];
-      return (["departure", "arrival", "departureDelay", "arrivalDelay", "cancelled"] as const).every((key) => leg[key] === other[key]);
+      return (["departure", "arrival", "departureDelay", "arrivalDelay", "cancelled", "lastKnown"] as const).every(
+        (key) => leg[key] === other[key],
+      );
     })
   );
 }
@@ -521,7 +584,7 @@ export function liveRides(connection: Connection, now: number): LiveRide[][] {
  * between move with the ride's departure, as in the app: /trips tells only the delays at both ends. A new connection; the one given
  * stays as it was.
  */
-export function withLiveStates(connection: Connection, states: { index: number; state: TripStatus }[]): Connection {
+export function withLiveStates(connection: Connection, states: { index: number; state: ShownStatus }[]): Connection {
   const legs = connection.legs.map((leg) => ({ ...leg }));
   for (const { index, state } of states) {
     const leg = legs[index];
@@ -537,6 +600,7 @@ export function withLiveStates(connection: Connection, states: { index: number; 
       departureDelay: state.departureDelay,
       arrivalDelay: state.arrivalDelay,
       cancelled: state.cancelled,
+      lastKnown: state.lastKnown,
     };
     for (let next = index + 1; next < legs.length && onStreet(legs[next]); next++) {
       legs[next].departure += shift;

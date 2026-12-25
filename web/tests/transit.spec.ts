@@ -468,11 +468,12 @@ test.describe("live state of the open connection", () => {
     await expect(summary).toHaveText("ab Köln Zoo/Flora · 1 Umstieg · pünktlich");
     await expect(notice).toHaveText(/^Mit Live-Daten/);
 
-    // Back in the list the cancelled one has aged; the row under the keyboard stays the same button while it ages too.
+    // Back in the list the cancelled one stays so, as last known; the row under the keyboard stays the same button while it ages too.
     await back(page).click();
     const row = cards(page).nth(0).getByRole("button");
     await expect(row).toBeFocused();
-    await expect(cards(page).nth(1)).not.toContainText("Fällt aus");
+    await expect(cards(page).nth(1).locator("s")).toHaveText("14:14 – 15:00");
+    await expect(cards(page).nth(1).getByRole("button")).toHaveAccessibleName(/Fällt aus \(Stand\s14:0\d\)/);
     await expect(row).toHaveAccessibleName(/Live: pünktlich/);
     await page.clock.runFor(5 * 60_000);
     await expect(row).toHaveAccessibleName(/ohne Live-Daten/);

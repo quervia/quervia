@@ -446,6 +446,7 @@ describe("live state of the open trip", () => {
 describe("live states as time passes", () => {
   const ON_TIME: TripStatus = { cancelled: false, departureDelay: 0, arrivalDelay: 0 };
   const late = (seconds: number): TripStatus => ({ cancelled: false, departureDelay: seconds, arrivalDelay: seconds });
+  const GONE: TripStatus = { cancelled: true, departureDelay: null, arrivalDelay: null };
   const UNTOLD: TripStatus = { cancelled: false, departureDelay: null, arrivalDelay: null };
   const MINUTE = 60_000;
   type Told = (TripStatus | null)[] | Failure;
@@ -554,14 +555,102 @@ describe("live states as time passes", () => {
     expect(search.latest(FIRST)).toBe(search.state.open);
   });
 
-  test("a cancellation without fresh data is not known any more either", async () => {
-    const trip = connection([ride("16", FLORA, BONN, 18, 60, { cancelled: true })]);
-    const { search } = await listed([trip], () => down);
+  /** Planned 14:18 – 15:00. */
+  const cancelledTrip = (live = true) =>
+    connection([leg("WALK", 14, 18, { to: FLORA }), ride("16", FLORA, BONN, 18, 60, { cancelled: live })], live);
+
+  test("a cancellation without fresh data stays, marked with when it was last told, until the ride would be over", async () => {
+    const trip = cancelledTrip();
+    let told: Told = [GONE];
+    const { search, changes } = await listed([trip], () => told);
     search.open(trip);
+    await minutes(2);
+    told = down;
+    await minutes(4.9);
     expect(liveSummary(search.state.open!)).toBe("Fällt aus");
-    await minutes(5);
+    // Told last at 14:02 (13:02 UTC), and it keeps that time however long the data are away.
+    await minutes(0.1);
+    expect(liveSummary(search.state.open!)).toBe("Fällt aus (Stand\u00A014:02)");
+    expect(changes.at(-1)).toEqual({ kind: "live", retired: false });
+    await minutes(50);
+    expect(liveSummary(search.state.open!)).toBe("Fällt aus (Stand\u00A014:02)");
+    expect(search.state.preview).toBeNull();
+    // 15:00, its planned arrival.
+    await minutes(3);
     expect(liveSummary(search.state.open!)).toBeNull();
     expect(notKnown(search.state.open!)).toBe(true);
+  });
+
+  test("a service that says its data are not fresh does not take a cancellation back; a fresh answer without it does at once", async () => {
+    const trip = cancelledTrip();
+    let told: Told = [null];
+    const { search } = await listed([trip], () => told);
+    search.open(trip);
+    await minutes(10);
+    expect(liveSummary(search.state.open!)).toBe("Fällt aus (Stand\u00A014:00)");
+    told = [UNTOLD];
+    await minutes(1);
+    expect(liveSummary(search.state.open!)).toBeNull();
+    expect(search.state.open?.legs[1]).toMatchObject({ cancelled: false, lastKnown: undefined });
+    expect(search.state.preview).toBe(search.state.open);
+  });
+
+  test("a cancellation told again is a fresh one, without a time beside it", async () => {
+    const trip = cancelledTrip();
+    let told: Told = down;
+    const { search } = await listed([trip], () => told);
+    search.open(trip);
+    await minutes(6);
+    told = [GONE];
+    await minutes(1);
+    expect(liveSummary(search.state.open!)).toBe("Fällt aus");
+  });
+
+  test("the other rides of a cancelled connection go back to the timetable, only the cancelled one is marked", async () => {
+    const trip = connection([
+      ride("18", FLORA, HBF, 8, 20, { departureDelay: 120, arrivalDelay: 120 }),
+      ride("RE 5", HBF, BONN, 28, 52, { cancelled: true }),
+    ]);
+    const { search } = await listed([trip], () => down);
+    await minutes(5);
+    const [aged] = search.state.connections!;
+    expect(liveSummary(aged)).toBe("Fällt aus: RE 5 (Stand\u00A014:00)");
+    expect(aged.legs.map((it) => [it.arrival, it.arrivalDelay, it.lastKnown])).toEqual([
+      [at(18), null, undefined],
+      [at(52), null, NOW],
+    ]);
+  });
+
+  test("a new search without fresh data still knows the cancellation; one with fresh data takes it back", async () => {
+    const answers = [cancelledTrip()];
+    const { search } = await listed(answers, () => down);
+    await minutes(3);
+    const again = async (answer: Connection) => {
+      answers[0] = answer;
+      search.ask(QUERY);
+      await minutes(0);
+      return search.state.connections![0];
+    };
+    const planned = await again(cancelledTrip(false));
+    expect(planned.live).toBe(false);
+    expect(liveSummary(planned)).toBe("Fällt aus (Stand\u00A014:00)");
+    expect(search.state.preview).toBeNull();
+    const fresh = connection([leg("WALK", 14, 18, { to: FLORA }), ride("16", FLORA, BONN, 18, 60)]);
+    expect(liveSummary(await again(fresh))).toBeNull();
+    // Taken back it stays so, also without data.
+    expect(liveSummary(await again(cancelledTrip(false)))).toBeNull();
+  });
+
+  test("a fresh page that names the ride as running takes the last known cancellation off the listed one", async () => {
+    const answers = [cancelledTrip()];
+    const { search } = await listed(answers, () => down);
+    await minutes(6);
+    expect(liveSummary(search.state.connections![0])).toContain("Stand");
+    answers[0] = connection([leg("WALK", 14, 18, { to: FLORA }), ride("16", FLORA, BONN, 18, 60)]);
+    search.more("later");
+    await minutes(0);
+    expect(search.state.connections).toHaveLength(1);
+    expect(liveSummary(search.state.connections![0])).toBeNull();
   });
 
   test("each ride ages by itself: the one told goes on, the other is not known", async () => {

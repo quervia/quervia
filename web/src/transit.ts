@@ -162,12 +162,19 @@ export function notKnown(connection: Connection): boolean {
   return all.length > 0 && !cancelled(connection) && !all.some(known);
 }
 
+/** " (Stand 14:05)" after a cancellation that is only the last known state; [day] as for the times beside it. */
+export function lastKnownNote(legs: Leg[], day: number): string {
+  const told = legs.flatMap((leg) => leg.lastKnown ?? []);
+  return told.length === 0 ? "" : ` (Stand${NBSP}${clock(Math.min(...told), day)})`;
+}
+
 /** One line on the collapsed card: a cancellation first, else the largest live delay of its rides, or null without live data. */
 export function liveSummary(connection: Connection): string | null {
   const all = rides(connection);
   if (cancelled(connection)) {
     const gone = all.filter((leg) => leg.cancelled);
-    return gone.length === all.length ? "Fällt aus" : `Fällt aus: ${gone.map(lineLabel).join(", ")}`;
+    const which = gone.length === all.length ? "" : `: ${gone.map(lineLabel).join(", ")}`;
+    return `Fällt aus${which}${lastKnownNote(gone, connection.departure)}`;
   }
   const delays = all.flatMap((leg) => [leg.departureDelay, leg.arrivalDelay].filter((delay): delay is number => delay !== null));
   if (delays.length === 0) return null;

@@ -33,10 +33,16 @@ case "$*" in
   *"pm path com.google.android.gms"|*"pm path com.android.systemui"|*"pm path android") echo package:/an.apk ;;
   *"pm path "*) exit 1 ;;
   *"am force-stop"*) [ -e "$d/stubborn" ] || rm -f "$d/dialog" ;;
-  *"settings get global "*) if [ -e "$d/${!#}-0" ]; then echo 0; else echo 1; fi ;;
-  *"svc wifi enable"*) rm -f "$d/wifi_on-0" ;;
-  *"svc data enable"*) rm -f "$d/mobile_data-0" ;;
-  *ping*) if [ -e "$d/wifi_on-0" ] || [ -e "$d/no-network" ]; then echo "ping: unknown host"; exit 2; else echo "PING api"; fi ;;
+  *"settings get global wifi_on; settings get global mobile_data"*)
+    for radio in wifi_on mobile_data; do if [ -e "$d/$radio-0" ]; then echo 0; else echo 1; fi; done ;;
+  *"svc wifi disable; svc data disable"*) touch "$d/wifi_on-0" "$d/mobile_data-0" ;;
+  *"svc wifi enable; svc data enable"*) rm -f "$d/wifi_on-0" "$d/mobile_data-0" ;;
+  # The network that was switched off goes down a moment later, at the second look at it. Until then it still answers.
+  *"dumpsys connectivity"*)
+    if [ ! -e "$d/going-down" ]; then echo "Active default network: none"; exit; fi
+    echo "Active default network: 100"
+    if [ -s "$d/going-down" ]; then rm "$d/going-down"; else echo looked > "$d/going-down"; fi ;;
+  *ping*) if [ -e "$d/going-down" ]; then echo "PING by the old network" | tee "$d/too-early"; elif [ -e "$d/wifi_on-0" ] || [ -e "$d/no-network" ]; then echo "ping: unknown host"; exit 2; else echo "PING api"; fi ;;
   "emu kill") rm -r "$d" ;;
 esac
 """
@@ -228,6 +234,7 @@ class EmulatorLockTest(unittest.TestCase):
         device = self.emulator()
         for radio in ("wifi_on", "mobile_data"):
             (device / f"{radio}-0").touch()
+        (device / "going-down").touch()
         self.assertEqual(self.run_locked(QUERVIA_GATEWAY_LOCK="1")[:2], (0, "emulator-5554"))
         self.assertEqual([path.name for path in device.iterdir()], ["state"])
 

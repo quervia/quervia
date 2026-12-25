@@ -53,9 +53,17 @@ booted() { [ "$(on "$1" getprop sys.boot_completed)" = 1 ]; }
 
 # The offline test switches Wi-Fi and mobile data off. When it is ended before it switches them on again, they stay off in the
 # AVD, through a cold boot, too.
+# Both go off first and on together: a network that is just going down still answers, and has_network would take it for the new one.
 network_on() {
-  [ "$(on "$1" settings get global wifi_on)" != 0 ] || on "$1" svc wifi enable
-  [ "$(on "$1" settings get global mobile_data)" != 0 ] || on "$1" svc data enable
+  local off
+  off=$(on "$1" "settings get global wifi_on; settings get global mobile_data")
+  grep -qx 0 <<< "$off" || return 0
+  on "$1" "svc wifi disable; svc data disable"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [[ "$(on "$1" dumpsys connectivity)" != *"Active default network: none"* ]] || break
+    sleep 1
+  done
+  on "$1" "svc wifi enable; svc data enable"
 }
 # has_network SERIAL: whether SERIAL can look up the hosted service. An emulator gets its network 10 to 20 s after it has booted.
 has_network() {

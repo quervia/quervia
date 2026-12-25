@@ -371,12 +371,14 @@ internal fun followStreetCamera(
     return zoom
 }
 
-internal fun applyPlannedRouteFrame(loaded: MapLibreMap, viewSize: Size, density: Float, plan: RouteFramePlan, args: FrameRouteArgs) {
+internal fun applyPlannedRouteFrame(flight: FramingFlight, viewSize: Size, density: Float, plan: RouteFramePlan, args: FrameRouteArgs) {
+    // A move still running, e.g. to the place just opened, would end after the checks below and leave the start off the map.
+    flight.cancel()
     if (plan.showAsPlace) {
         val destination = args.state.destination ?: return
         val own = args.state.position?.takeIf { !it.approximate }
         showPlace(
-            loaded,
+            flight,
             viewSize,
             density,
             ShownPlace(destination.point, tapped = destination.label == null, own?.point, own?.accuracyMeters),
@@ -402,10 +404,10 @@ internal fun applyPlannedRouteFrame(loaded: MapLibreMap, viewSize: Size, density
                 pointEdge = FRAME_SYMBOL_DP * density,
                 nameEdge = NAME_EDGE_DP * density
             )
-            if (frameTrip(loaded, viewSize, tripFrame, args.cover, density)) return
+            if (frameTrip(flight, viewSize, tripFrame, args.cover, density)) return
         }
         keepVisibleBetweenOverlays(
-            loaded,
+            flight,
             MapSize(viewSize.width, viewSize.height, density),
             points,
             // The start's name keeps out of the status bar's fade only where the start is the northernmost point.
@@ -546,18 +548,18 @@ internal const val OBSTACLE_REST_MS = 150L
  * Moves the camera to hold the chosen trip's [frame] in the free map under [cover] of a map of [size], below the card the cover
  * holds at its top, no closer than street level. False where it cannot be worked out or not every name fits.
  */
-internal fun frameTrip(map: MapLibreMap, size: Size, frame: NameFrame, cover: MapCover?, density: Float): Boolean {
+internal fun frameTrip(flight: FramingFlight, size: Size, frame: NameFrame, cover: MapCover?, density: Float): Boolean {
     val left = cover?.left ?: 0f
     val top = maxOf(cover?.top ?: 0f, cover?.held ?: 0f)
     val right = cover?.right ?: 0f
     val bottom = cover?.bottom ?: 0f
-    val turned = NameFrame(frame.points, frame.names, frame.course, map.cameraPosition.bearing, frame.pointEdge, frame.nameEdge)
+    val turned = NameFrame(frame.points, frame.names, frame.course, flight.map.cameraPosition.bearing, frame.pointEdge, frame.nameEdge)
     // Where a name fits nowhere, this frame would hold the points alone: the usual framing keeps the names whole or leaves them out.
     val fit = frameName(turned, Size(size.width - left - right, size.height - top - bottom), density, FRAME_MAX_ZOOM)
         ?.takeIf { it.sides.size == frame.names.size } ?: return false
     val camera = CameraPosition.Builder().target(fit.target.latLng()).zoom(fit.zoom).bearing(turned.bearing).tilt(0.0)
         .padding(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()).build()
-    map.animateCamera(CameraUpdateFactory.newCameraPosition(camera), CAMERA_MOVE_MS)
+    flight.start(CameraUpdateFactory.newCameraPosition(camera))
     return true
 }
 
@@ -683,13 +685,23 @@ private const val WALK_LEAST_ZOOM = 14.0
 /** The own position is shown at street level, unless five minutes on foot around it need the map to zoom out. */
 internal const val POSITION_WALK_ZOOM = 15.0
 
+/** The share of the free map below which a route is framed anew. */
+private fun leastShare(interrupted: Boolean, fillWhenSmall: Boolean): Float = when {
+    // Where a flight was cut short is no view anyone chose, so the route is framed however large it already is.
+    interrupted -> Float.POSITIVE_INFINITY
+    // Back from the strip to the large map a route filling the strip looks lost, so it is framed anew below half the free map.
+    fillWhenSmall -> FRAME_FILL_SHARE
+    else -> FRAME_MIN_SHARE
+}
+
 private fun keepVisibleBetweenOverlays(
-    map: MapLibreMap,
+    flight: FramingFlight,
     size: MapSize,
     points: List<LatLng>,
     cover: MapCover?,
     fillWhenSmall: Boolean = false
 ) {
+    val map = flight.map
     val width = size.width
     val height = size.height
     val density = size.density
@@ -705,8 +717,7 @@ private fun keepVisibleBetweenOverlays(
     val left = cover?.left?.takeIf { it > 0f } ?: side
     val screen = points.map { map.projection.toScreenLocation(it).let { at -> at.x to at.y } }
     val zoom = map.cameraPosition.zoom
-    // Back from the strip to the large map a route filling the strip looks lost, so it is framed anew below half the free map.
-    val share = if (fillWhenSmall) FRAME_FILL_SHARE else FRAME_MIN_SHARE
+    val share = leastShare(flight.interrupted, fillWhenSmall)
     if (!needsFraming(screen, left, top, width - right, height - bottom, zoomedIn = zoom >= FRAME_MAX_ZOOM, minShare = share)) return
     val update = if (points.toSet().size == 1) {
         CameraUpdateFactory.newLatLng(points[0])
@@ -718,7 +729,7 @@ private fun keepVisibleBetweenOverlays(
         val limit = maxOf(zoom, FRAME_MAX_ZOOM)
         fit?.let { CameraUpdateFactory.newCameraPosition(if (it.zoom > limit) CameraPosition.Builder(it).zoom(limit).build() else it) }
     }
-    if (update != null) map.animateCamera(update, CAMERA_MOVE_MS)
+    if (update != null) flight.start(update)
 }
 
 /**
@@ -832,7 +843,8 @@ private class PlaceRoom(view: Size, private val density: Float, cover: MapCover)
  * The own position's disc is then whole on the free map or wholly off it: where a frame would cut it at an edge, the map
  * shifts a little, never zooms, with the place kept in view.
  */
-internal fun showPlace(map: MapLibreMap, view: Size, density: Float, place: ShownPlace, cover: MapCover) {
+internal fun showPlace(flight: FramingFlight, view: Size, density: Float, place: ShownPlace, cover: MapCover) {
+    val map = flight.map
     if (view.width <= 0f || view.height <= 0f) return
     val room = PlaceRoom(view, density, cover)
     val now = map.cameraPosition
@@ -855,7 +867,7 @@ internal fun showPlace(map: MapLibreMap, view: Size, density: Float, place: Show
     val target = map.projection.fromScreenLocation(PointF(from.x - shift.x / scale, from.y - shift.y / scale))
     val builder = CameraPosition.Builder(now).target(target).zoom(zoom)
     if (!stays) builder.padding(room.side.toDouble(), room.top.toDouble(), room.right.toDouble(), room.bottom.toDouble())
-    map.animateCamera(CameraUpdateFactory.newCameraPosition(builder.build()), CAMERA_MOVE_MS)
+    flight.start(CameraUpdateFactory.newCameraPosition(builder.build()))
 }
 
 /** Close enough to see the streets around a place opened from the search. */

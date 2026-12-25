@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdate
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
@@ -74,6 +75,37 @@ internal fun planRouteFrame(state: PlannerState, size: IntSize, context: RouteFr
     return RouteFramePlan(key, points, nextStripSize, fromStrip, showAsPlace)
 }
 
+/** The flights of [map]'s camera to a place or a route. */
+internal class FramingFlight(val map: MapLibreMap) {
+    private var current: MapLibreMap.CancelableCallback? = null
+    val underWay get() = current != null
+
+    /** Whether the last [cancel] stopped such a flight before it had arrived. */
+    var interrupted = false
+        private set
+
+    fun start(update: CameraUpdate) {
+        // MapLibre posts the end of a flight, so that of the one before may arrive after this one has begun.
+        val flight = object : MapLibreMap.CancelableCallback {
+            override fun onCancel() = end(this)
+            override fun onFinish() = end(this)
+        }
+        current = flight
+        map.animateCamera(update, CAMERA_MOVE_MS, flight)
+    }
+
+    /** Stops whatever moves the camera. */
+    fun cancel() {
+        interrupted = underWay
+        current = null
+        map.cancelTransitions()
+    }
+
+    private fun end(flight: MapLibreMap.CancelableCallback) {
+        if (current === flight) current = null
+    }
+}
+
 /** Coordinates place framing, recentering, walk-start refitting, navigation following and route framing. */
 @Composable
 internal fun MapCameraEffects(
@@ -99,23 +131,24 @@ internal fun MapCameraEffects(
     onTouched: () -> Unit
 ) {
     val latestCover by rememberUpdatedState(cover)
+    val flight = remember(map) { map?.let(::FramingFlight) }
     // The free part of the map once the controls around it have been measured; the whole map if they never are.
     val freeMap: suspend () -> MapCover? = {
         withTimeoutOrNull(FREE_MAP_TIMEOUT_MS) { snapshotFlow { latestCover }.filterNotNull().first() }
     }
-    PlaceViewEffect(view, map, state, saved, placeCover, density)
+    PlaceViewEffect(view, flight, state, saved, placeCover, density)
     RecenterEffect(view, map, state, saved, startCamera, density, freeMap, onRecentered, onTouched)
     WalkStartEffect(view, map, mapSize, cover, state, saved, startCamera, density, freeMap)
     FollowCameraEffect(view, map, state, route, cover, stopText, density, follow, routeNames)
     RouteFramingEffect(
-        view, map, state, route, saved, cover, nameCover, stopText, density, mapSize, strip, trip, frameKey, fixedView, routeNames
+        view, flight, state, route, saved, cover, nameCover, stopText, density, mapSize, strip, trip, frameKey, fixedView, routeNames
     )
 }
 
 @Composable
 private fun PlaceViewEffect(
     view: MapView,
-    map: MapLibreMap?,
+    flight: FramingFlight?,
     state: PlannerState,
     saved: RouteMapState,
     placeCover: MapCover?,
@@ -125,12 +158,12 @@ private fun PlaceViewEffect(
     val placeView = state.placeView
     val placePoint = placeView?.place?.point
     // A place opened from the search may lie anywhere; the map moves to it once, unless it is already on free map.
-    LaunchedEffect(map, placePoint, placeCover) {
+    LaunchedEffect(flight, placePoint, placeCover) {
         if (placePoint == null) {
             saved.shownPlace.value = null
             return@LaunchedEffect
         }
-        val loaded = map ?: return@LaunchedEffect
+        val loaded = flight ?: return@LaunchedEffect
         // Waits until the place card has been measured, so the place does not end up under it.
         val free = placeCover ?: return@LaunchedEffect
         val key = "${placePoint.latitude},${placePoint.longitude}"
@@ -283,7 +316,7 @@ private fun FollowCameraEffect(
 @Composable
 private fun RouteFramingEffect(
     view: MapView,
-    map: MapLibreMap?,
+    flight: FramingFlight?,
     state: PlannerState,
     route: MapRoute,
     saved: RouteMapState,
@@ -306,12 +339,12 @@ private fun RouteFramingEffect(
     val latestTrip by rememberUpdatedState(trip)
     // [frameKey] frames anew when the edges change without the map's size: across, the status bar's height arrives after the
     // first frame, while the map beside the column keeps its size.
-    LaunchedEffect(map, state.start, state.destination, route.legs, mapSize, frameKey, fixedView) {
-        val loaded = map ?: return@LaunchedEffect
+    LaunchedEffect(flight, state.start, state.destination, route.legs, mapSize, frameKey, fixedView) {
+        val loaded = flight ?: return@LaunchedEffect
         if (fixedView != null) {
             if (mapSize.width > 0 && mapSize.height > 0) {
                 val side = (FIXED_VIEW_PADDING_DP * density).toInt()
-                loaded.moveCamera(
+                loaded.map.moveCamera(
                     CameraUpdateFactory.newLatLngBounds(
                         LatLngBounds.fromLatLngs(fixedView.points.map { it.latLng() }),
                         side,
@@ -330,8 +363,6 @@ private fun RouteFramingEffect(
         // Marked only once framed: a run cancelled while waiting for the frame (new legs, new size) leaves it to the next run.
         saved.framed.intValue = plan.key
         saved.stripSize.intValue = plan.nextStripSize
-        // A move still running, e.g. to the place just opened, would end after this check and leave the start off the map.
-        loaded.cancelTransitions()
         applyPlannedRouteFrame(
             loaded,
             Size(view.width.toFloat(), view.height.toFloat()),

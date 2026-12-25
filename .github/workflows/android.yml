@@ -34,21 +34,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # Pure documentation changes need no build; keep in step with the push paths above.
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          if [ "$EVENT" != pull_request ]; then
-            echo 'code=true' >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$BASE...$HEAD" | grep -Ev '\.md$|^docs/' | grep -q . \
-            || git diff --name-only "$BASE...$HEAD" | grep -qx 'docs/feature-map.md'; then
-            echo 'code=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'code=false' >> "$GITHUB_OUTPUT"
-          fi
+        run: .github/ci/changed-code.sh
 
   # The checks of verify.sh in three parallel jobs, one per --stage; android (unit tests, lint, build, ~4 min) is the longest.
   verify:
@@ -129,6 +120,8 @@ jobs:
           VERIFY: ${{ needs.verify.result }}
         run: |
           if [ "$CHANGES" != success ]; then echo "Job changes: $CHANGES"; exit 1; fi
-          if [ "$CODE" != true ]; then echo 'Only documentation changed, build not needed.'; exit 0; fi
+          # Only the answer "false" lets the check pass without the jobs, never a missing one.
+          if [ "$CODE" = false ]; then echo 'Only documentation changed, build not needed.'; exit 0; fi
+          if [ "$CODE" != true ]; then echo "Job changes did not say whether code changed: '$CODE'"; exit 1; fi
           if [ "$VERIFY" != success ]; then echo "verify (android, web, rest): $VERIFY"; exit 1; fi
           echo 'verify (android, web, rest) passed.'

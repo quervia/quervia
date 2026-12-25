@@ -63,7 +63,7 @@ while [ $# -gt 0 ]; do
     --variant) shift; VARIANTS=$(echo "${1:-}" | tr ',' ' ')
        [ -n "$VARIANTS" ] || { echo "--variant needs a list, e.g. hoch,quer,quer13" >&2; exit 2; }
        for v in $VARIANTS; do
-         echo "$v" | grep -qE '^(hoch|quer)(13|20)?$' || { echo "Unknown variant: $v (hoch, quer, hoch13, quer13, hoch20, quer20)" >&2; exit 2; }
+         grep -qE '^(hoch|quer)(13|20)?$' <<< "$v" || { echo "Unknown variant: $v (hoch, quer, hoch13, quer13, hoch20, quer20)" >&2; exit 2; }
        done ;;
     --stage) shift; STAGES=$(echo "${1:-}" | tr ',' ' ' | xargs)   # xargs trims, so "," counts as empty
        [ -n "$STAGES" ] || { echo "--stage needs a list of android, web, rest" >&2; exit 2; }
@@ -95,27 +95,35 @@ fi
 # Two runs in the same checkout build into the same app/build and write the same verify-out logs: Gradle then fails
 # with "Could not write XML test results" and the logs mix (#307: the stop hook started a second run next to a
 # run started by hand). So every run (also --fast) holds .claude/verify-out/verify.lock; "owner" in it names the
-# process. A lock whose process is gone is taken over.
+# process. A lock whose process is gone is taken over, by one waiting run only.
 #   VERIFY_IF_BUSY=wait (default)  wait for the other run, at most VERIFY_LOCK_WAIT seconds (default 1800)
 #   VERIFY_IF_BUSY=skip            do not wait (stop hook)
 # Either way a busy checkout ends with exit code 75 and the holder named; nothing is checked then.
 RUN_LOCK="$OUT/verify.lock"
 run_lock_release() { if [ "$(cat "$RUN_LOCK/owner" 2>/dev/null | cut -d' ' -f1)" = "$$" ]; then rm -f "$RUN_LOCK/owner"; rmdir "$RUN_LOCK" 2>/dev/null; fi; return 0; }
-try_run_lock() {
+own_run_lock() { mkdir "$RUN_LOCK" 2>/dev/null && echo "$$ $(date '+%H:%M:%S') verify.sh $ORIG_ARGS" > "$RUN_LOCK/owner"; }
+run_lock_abandoned() {
   local holder pid
-  if ! mkdir "$RUN_LOCK" 2>/dev/null; then
-    holder=$(cat "$RUN_LOCK/owner" 2>/dev/null)
-    pid=${holder%% *}
-    if expr "$pid" : '[0-9][0-9]*$' >/dev/null; then
-      kill -0 "$pid" 2>/dev/null && return 1
-    elif [ -z "$(find "$RUN_LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
-      return 1   # just created, owner not written yet
-    fi
-    echo "verify.sh: the holder of the lock ($holder) no longer runs, taking the lock over" >&2
-    rm -f "$RUN_LOCK/owner"; rmdir "$RUN_LOCK" 2>/dev/null
-    mkdir "$RUN_LOCK" 2>/dev/null || return 1
+  holder=$(cat "$RUN_LOCK/owner" 2>/dev/null)
+  pid=${holder%% *}
+  if expr "$pid" : '[0-9][0-9]*$' >/dev/null; then
+    ! kill -0 "$pid" 2>/dev/null
+  else
+    [ -n "$(find "$RUN_LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]   # younger: just created, owner not written yet
   fi
-  echo "$$ $(date '+%H:%M:%S') verify.sh $ORIG_ARGS" > "$RUN_LOCK/owner"
+}
+try_run_lock() {
+  own_run_lock && return
+  run_lock_abandoned || return 1
+  # Runs take over one after the other, and each looks again when its turn comes: a second one would otherwise remove the
+  # lock that the first has just taken. The system drops the flock with the subshell, however that ends (Python's, as macOS
+  # has no flock command).
+  (
+    python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)' && run_lock_abandoned || exit 1
+    echo "verify.sh: the holder of the lock ($(cat "$RUN_LOCK/owner" 2>/dev/null)) no longer runs, taking the lock over" >&2
+    rm -f "$RUN_LOCK/owner"; rmdir "$RUN_LOCK" 2>/dev/null
+    own_run_lock
+  ) 9> "$RUN_LOCK.takeover"
 }
 lock_waited=0
 until try_run_lock; do
@@ -153,21 +161,35 @@ BASE=""
 if git rev-parse --verify -q origin/main >/dev/null; then
   BASE=$(git merge-base origin/main HEAD 2>/dev/null || true)
 fi
+# git_names ARGUMENTS...: the file names a git command prints, one per line. Without quotePath git leaves umlauts as they are and
+# puts only names with a line break, a quote or the like in quotes. Those are refused, as every list here would misread them.
+git_names() {
+  local names
+  names=$(git -c core.quotePath=false "$@") || return
+  if grep '^"' <<< "$names" >&2; then echo "verify.sh: file names with line breaks, quotes, backslashes or control characters cannot be checked; rename the files above" >&2; return 1; fi
+  printf '%s\n' "$names"
+}
+# A moved file counts with its old path, too. Fails when git does, or a name is refused.
 changed_files() {
-  { if [ -n "$BASE" ]; then git diff --name-only "$BASE"; else git diff --name-only HEAD; fi
-    git ls-files --others --exclude-standard; } 2>/dev/null | sort -u
+  local tracked untracked
+  tracked=$(git_names diff --name-only --no-renames "${BASE:-HEAD}") || return
+  untracked=$(git_names ls-files --others --exclude-standard) || return
+  printf '%s\n%s\n' "$tracked" "$untracked" | sed '/^$/d' | sort -u
 }
 
 # --- Which parts of the fast stage run -----------------------------------------------------
+# A part is left out only when the list of changed files is there and names none of its own.
 DO_BACKEND=1; DO_ANDROID=1; DO_WEB=1
-if [ "$SCOPE" = auto ]; then
-  if [ -z "$BASE" ]; then
-    : # no base to compare against: run everything
-  else
-    files=$(changed_files)
-    echo "$files" | grep -qE '^(backend/|tools/.*\.py$|ruff\.toml$|mypy\.ini$|requirements-dev\.txt$|\.claude/verify\.sh$|\.github/)' || DO_BACKEND=0
-    echo "$files" | grep -qE '^(app/|gradle|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|\.editorconfig$|config/detekt|\.claude/verify\.sh$|\.github/)' || DO_ANDROID=0
-    echo "$files" | grep -qE '^(web/|backend/Caddyfile$|backend/compose\.proxy\.yaml$|\.claude/verify\.sh$|\.github/)' || DO_WEB=0
+if [ "$SCOPE" = auto ] && [ -n "$BASE" ]; then
+  # Exactly 1 is "no match"; an error of grep must not pass for one.
+  untouched() { grep -qE "$1" <<< "$files"; [ $? = 1 ]; }
+  if ! files=$(changed_files); then
+    echo "verify.sh: the changed files could not be listed; checking everything" >&2
+  elif [ -n "$files" ]; then
+    # The backend tests also run the scripts, and cut the device tests in app/src/androidTest into shards.
+    untouched '^(backend/|tools/.*\.py$|app/prepare_glyphs\.py$|app/src/androidTest/|ruff\.toml$|mypy\.ini$|requirements-dev\.txt$|\.claude/([^/]*|hooks/.*)\.sh$|scripts/|web/tests/(e2e\.sh|compose\.e2e\.yaml)$|\.github/)' && DO_BACKEND=0
+    untouched '^(app/|gradle|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|\.editorconfig$|config/detekt|\.claude/verify\.sh$|\.github/)' && DO_ANDROID=0
+    untouched '^(web/|backend/Caddyfile$|backend/compose\.proxy\.yaml$|\.claude/verify\.sh$|\.github/)' && DO_WEB=0
   fi
 fi
 
@@ -185,6 +207,31 @@ ADB="adb"
 command -v adb >/dev/null 2>&1 || ADB="$SDK/platform-tools/adb"
 
 if [ $DEVICE_ONLY = 0 ]; then
+# --- 0. Secrets, in every stage and before all tools --------------------------------------------
+# The repository is public: no secrets, and none of the operator's private data (address, private e-mail).
+# Secrets are found by their shape. A bcrypt hash needs its full 53 characters, so the placeholder '$2a$14$…' in the docs passes.
+SECRETS='-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[abpr]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{32,}|\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}'
+# search COMMAND...: runs a grep and prints what it prints. Returns 0 for a match, 1 for none, 2 when it could not search: any other
+# exit code, or an error message, as git grep ends with 1 when it cannot read a file, too. The message itself is not repeated: for
+# an invalid pattern it quotes the pattern, which may be private.
+search() {
+  local errors rc
+  { errors=$("$@" 2>&1 >&3); rc=$?; } 3>&1
+  [ -z "$errors" ] && [ $rc -le 1 ] || return 2
+  return $rc
+}
+# Both checks name files and commits, never the value they found.
+check_secrets() {
+  search git grep -IlE --untracked -e "$SECRETS"
+  case $? in
+    0) echo "Looks like a secret (files above)."; return 1 ;;
+    1) return 0 ;;
+    *) echo "git grep failed: not checked for secrets."; return 1 ;;
+  esac
+}
+run secrets check_secrets
+SECRETS_CHECKED=$((1 - FAILED))   # nothing ran before it
+
 if stage rest; then
 # --- 1. Feature map and test classes stay in step ------------------------------------------
 check_feature_map() {
@@ -221,43 +268,49 @@ check_artifact_retention() {
 }
 run artifact-retention check_artifact_retention
 
-# The repository is public: no secrets, and none of the operator's private data (address, private e-mail).
-# Secrets are found by their shape. A bcrypt hash needs its full 53 characters, so the placeholder '$2a$14$…' in the docs passes.
-SECRETS='-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[abpr]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{32,}|\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}'
-check_secrets() {
-  if git grep -IlE --untracked -e "$SECRETS"; then echo "Looks like a secret (files above)."; return 1; fi
-}
-run secrets check_secrets
 # The private patterns cannot live in the public repository, so they come from a file on the maintainer's machines
 # (extended regular expressions, one per line, matched case-insensitively).
 PRIVATE_PATTERNS="${QUERVIA_PRIVATE_PATTERNS:-$HOME/.quervia-release/private-patterns.txt}"
 check_private_data() {
-  local ok=0
-  if git grep -IniE --untracked -f "$PRIVATE_PATTERNS"; then echo "Private data in the files above."; ok=1; fi
-  if [ -n "$BASE" ] && git log --format='%h %an <%ae> / %cn <%ce>' "$BASE..HEAD" | grep -iE -f "$PRIVATE_PATTERNS"; then
-    echo "Private data in author or committer of the commits above."; ok=1
+  local ok=0 people found
+  search git grep -IliE --untracked -f "$PRIVATE_PATTERNS"
+  case $? in
+    0) echo "Private data in the files above."; ok=1 ;;
+    1) ;;
+    *) echo "git grep failed (an invalid pattern, a file it cannot read?): files not checked."; ok=1 ;;
+  esac
+  [ -n "$BASE" ] || return $ok
+  if ! people=$(git log --format='%h %an <%ae> / %cn <%ce>' "$BASE..HEAD"); then
+    echo "git log failed: commits not checked."; return 1
   fi
+  [ -n "$people" ] || return $ok
+  found=$(search grep -iE -f "$PRIVATE_PATTERNS" <<< "$people")
+  case $? in
+    0) cut -d' ' -f1 <<< "$found"; echo "Private data in author or committer of the commits above."; ok=1 ;;
+    1) ;;
+    *) echo "grep failed (an invalid pattern?): commits not checked."; ok=1 ;;
+  esac
   return $ok
 }
 if [ -s "$PRIVATE_PATTERNS" ]; then
   run private-data check_private_data
+  [ -n "$BASE" ] || record SKIP private-data-commits "no origin/main to compare with; authors of the commits not checked"
 else
   record SKIP private-data "no pattern file $PRIVATE_PATTERNS (only on the maintainer's machines)"
 fi
 
 # --- 2. Changes that weaken their own checks ------------------------------------------------
+TEST_DIRS=(app/src/test app/src/androidTest backend/tests web/tests)
 if [ -z "$BASE" ]; then
   record SKIP checks-unchanged "no origin/main to compare with"
+elif ! files=$(changed_files) || ! test_diff=$(git diff "$BASE" -- "${TEST_DIRS[@]}") \
+    || ! deleted=$(git diff --name-only --diff-filter=D "$BASE" -- "${TEST_DIRS[@]}" | tr '\n' ' ' | sed 's/ $//'); then
+  record FAIL checks-unchanged "no comparison with origin/main (message above)"
 else
   warn=""
-  touched=$(changed_files | grep -E '^(\.claude/verify\.sh|\.claude/verify-fast\.sh|\.claude/hooks/|\.claude/settings\.json|\.claude/reliability\.md|REVIEW\.md|\.github/workflows/|\.editorconfig$|config/detekt|ruff\.toml$|mypy\.ini$|web/biome\.jsonc$)' | tr '\n' ' ' | sed 's/ $//')
+  touched=$(grep -E '^(\.claude/verify\.sh|\.claude/verify-fast\.sh|\.claude/hooks/|\.claude/settings\.json|\.claude/reliability\.md|REVIEW\.md|\.github/workflows/|\.editorconfig$|config/detekt|ruff\.toml$|mypy\.ini$|web/biome\.jsonc$)' <<< "$files" | tr '\n' ' ' | sed 's/ $//')
   [ -n "$touched" ] && warn="changes checks: $touched"
-  TEST_DIRS="app/src/test app/src/androidTest backend/tests web/tests"
-  # shellcheck disable=SC2086
-  deleted=$(git diff --name-only --diff-filter=D "$BASE" -- $TEST_DIRS | tr '\n' ' ' | sed 's/ $//')
   [ -n "$deleted" ] && warn="$warn; deletes tests: $deleted"
-  # shellcheck disable=SC2086
-  test_diff=$(git diff "$BASE" -- $TEST_DIRS)
   weakened=$(echo "$test_diff" | grep -cE '^\+.*(@Ignore|assumeTrue|@unittest\.skip|skipTest\(|test\.skip|test\.fixme|describe\.skip|\.only\()' || true)
   [ "$weakened" != 0 ] && warn="$warn; $weakened new skip/ignore/assume/only lines"
   # More assertions gone than added: a test may have been loosened (version 2: tests are watched too).
@@ -276,18 +329,19 @@ fi
 fi  # stage rest
 
 # --- Code style -------------------------------------------------------------------------------
-# Formatters and linters (AGENTS.md, "Code style"): ruff for Python, ktlint and detekt for Kotlin, Biome for the website.
-# ruff and mypy come in the versions of requirements-dev.txt, in a virtual environment of their own under .claude/verify-out.
+# Formatters and linters (AGENTS.md, "Code style"): ruff for Python, ktlint and detekt for Kotlin, Biome for the website;
+# for shell scripts shellcheck, for the workflows and the scripts in them actionlint.
+# ruff, mypy, shellcheck and actionlint come in the versions of requirements-dev.txt, in a virtual environment of their own
+# under .claude/verify-out. It keeps the file it was installed from, so a new version there installs anew.
 PY_TOOLS="$OUT/python-tools"
 python_tools_ready() {
-  local ruff mypy
-  ruff="ruff $(sed -n 's/^ruff==//p' requirements-dev.txt)"
-  mypy="mypy $(sed -n 's/^mypy==//p' requirements-dev.txt)"
-  # mypy appends "(compiled: yes)" to its version.
-  [ "$("$PY_TOOLS/bin/ruff" --version 2>/dev/null)" = "$ruff" ] \
-    && "$PY_TOOLS/bin/mypy" --version 2>/dev/null | grep -q "^$mypy " && return 0
+  local tool installed=1
+  cmp -s requirements-dev.txt "$PY_TOOLS/requirements-dev.txt" || installed=0
+  for tool in ruff mypy shellcheck actionlint; do "$PY_TOOLS/bin/$tool" --version >/dev/null 2>&1 || installed=0; done
+  [ $installed = 0 ] || return 0
   python3 -m venv "$PY_TOOLS" && "$PY_TOOLS/bin/pip" install -q --disable-pip-version-check -r requirements-dev.txt \
-    || { echo "$ruff / $mypy cannot be installed (python3 -m venv, pip, network?)"; return 1; }
+    && cp requirements-dev.txt "$PY_TOOLS/" \
+    || { echo "requirements-dev.txt cannot be installed (python3 -m venv, pip, network?)"; return 1; }
 }
 # python_style [FILE...]: lint and format check, of the whole repository without files. Fix with: ruff check --fix; ruff format
 python_style() {
@@ -299,19 +353,34 @@ python_types() {
   python_tools_ready || return 1
   "$PY_TOOLS/bin/mypy"
 }
+# shell_style: every shell script of the repository, and the workflows with the scripts in them.
+shell_style() {
+  local listed file scripts=()
+  python_tools_ready || return 1
+  listed=$(git_names ls-files --cached --others --exclude-standard -- '*.sh') || return 1
+  while IFS= read -r file; do [ -f "$file" ] && scripts+=("$file"); done <<< "$listed"
+  [ ${#scripts[@]} -gt 0 ] || { echo "no shell scripts found"; return 1; }
+  # Below "warning" shellcheck reports style, such as words split on purpose, which these scripts do a lot.
+  "$PY_TOOLS/bin/shellcheck" --severity=warning -- "${scripts[@]}" && "$PY_TOOLS/bin/actionlint" -shellcheck "$PY_TOOLS/bin/shellcheck" -pyflakes=
+}
 KOTLIN_STYLE=":app:ktlintCheck :app:detekt"   # fix the layout with ./gradlew :app:ktlintFormat
 
 # --- Fast stage (--fast, .claude/verify-fast.sh): only what the changed files need ------------
 # The inner loop while iterating. It never replaces the full run before a PR.
 fast_stage() {
-  local files py fixtures mods m tests t f u kt cls classes gradle_args web
-  files=$(changed_files)
+  local files shell py fixtures mods m tests t f u kt cls classes gradle_args web
+  if ! files=$(changed_files); then record FAIL fast "the changed files could not be listed (message above)"; return; fi
+  if [ -z "$files$BASE" ]; then record SKIP fast "no origin/main to compare with, and nothing uncommitted"; return; fi
   if [ -z "$files" ]; then record PASS fast "nothing changed against main"; return; fi
 
-  # Backend: compile the changed files, then only the test modules that use them (or a module importing them).
-  py=$(echo "$files" | grep -E '^backend/.*\.py$' | while read -r f; do [ -f "$f" ] && echo "$f"; done)
+  # Shell: all scripts and workflows, as that takes a second.
+  shell=$(echo "$files" | grep -E '\.sh$|^\.github/workflows/')
+  [ -n "$shell" ] && run fast-shell-style shell_style
+
+  # Python: compile the changed files, then only the test modules that use them (or a module importing them).
+  py=$(echo "$files" | grep -E '^(backend|tools|\.github/ci)/.*\.py$|^app/prepare_glyphs\.py$' | while read -r f; do [ -f "$f" ] && echo "$f"; done)
   # Types cross module boundaries: any backend change, or one to the check itself, checks all gateway modules.
-  if [ -n "$py" ] || echo "$files" | grep -qE '^(mypy\.ini|requirements-dev\.txt)$'; then
+  if [ -n "$py" ] || grep -qE '^(mypy\.ini|requirements-dev\.txt)$' <<< "$files"; then
     run fast-python-types python_types
   fi
   if [ -n "$py" ]; then
@@ -329,7 +398,7 @@ fast_stage() {
       for f in $(echo "$py" | grep -vE '^backend/tests/test_.*\.py$'); do
         if [ "$f" = backend/pipeline/__init__.py ]; then m=pipeline; else m=$(basename "$f" .py); fi
         mods="$mods $m"
-        for u in backend/*.py backend/pipeline/*.py backend/tests/*.py; do
+        for u in backend/*.py backend/pipeline/*.py backend/tests/*.py tools/*.py; do
           case "$u" in backend/tests/test_*.py) continue ;; esac
           if grep -qE "^[[:space:]]*(import|from)[[:space:]](.*[^[:alnum:]_])?${m}([^[:alnum:]_]|$)" "$u"; then
             if [ "$u" = backend/pipeline/__init__.py ]; then mods="$mods pipeline"; else mods="$mods $(basename "$u" .py)"; fi
@@ -358,13 +427,13 @@ fast_stage() {
       record SKIP fast-android "no Android SDK; Kotlin not verified"
     else
       gradle_args="$KOTLIN_STYLE compileDebugKotlin compileDebugUnitTestKotlin"
-      echo "$kt" | grep -q '^app/src/androidTest/' && gradle_args="$gradle_args compileDebugAndroidTestKotlin"
+      grep -q '^app/src/androidTest/' <<< "$kt" && gradle_args="$gradle_args compileDebugAndroidTestKotlin"
       classes=""
       for f in $(echo "$kt" | grep -E '^app/src/(main|test)/.*\.kt$'); do
         cls=$(basename "$f" .kt)
         case "$f" in
           app/src/test/*) [ -f "$f" ] && classes="$classes $cls" ;;
-          *) for t in $(find app/src/test -name "${cls}Test.kt" 2>/dev/null); do classes="$classes $(basename "$t" .kt)"; done ;;
+          *) [ -z "$(find app/src/test -name "${cls}Test.kt" 2>/dev/null)" ] || classes="$classes ${cls}Test" ;;
         esac
       done
       classes=$(echo $classes | tr ' ' '\n' | sort -u | tr '\n' ' ')
@@ -391,21 +460,26 @@ fast_stage() {
       run fast-web bash -c "cd web && npm run --silent lint && npx tsc --noEmit && npx tsc --noEmit -p tsconfig.tests.json && npm run --silent test"
     fi
   fi
-  [ -z "$py$fixtures$kt$web" ] && record PASS fast "only files without a fast check changed (docs, scripts); verify.sh before the PR"
+  [ -z "$shell$py$fixtures$kt$web" ] && record PASS fast "only files without a fast check changed (docs); verify.sh before the PR"
   return 0
 }
 
-if [ $FAST = 1 ]; then
+if [ $SECRETS_CHECKED = 0 ]; then
+  # Linters, compilers and tests quote the code they complain about, and CI's logs are public.
+  record SKIP tools "the check secrets is not green; linters, tests and builds could print what it found"
+  DEVICE=0; SERVER=0
+elif [ $FAST = 1 ]; then
   fast_stage
 else
 # --- 3. Backend ------------------------------------------------------------------------------
 if stage rest; then
+run shell-style shell_style
 if [ $DO_BACKEND = 1 ]; then
   run python-style python_style
   run python-types python_types
   run backend python3 -m unittest discover -s backend/tests
 else
-  record SKIP backend "the diff does not touch backend/"
+  record SKIP backend "the diff does not touch backend/ or a script"
 fi
 fi  # stage rest
 

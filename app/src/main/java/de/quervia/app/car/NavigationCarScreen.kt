@@ -12,6 +12,8 @@ import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.navigation.model.RoutingInfo
 import androidx.core.graphics.drawable.IconCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import de.quervia.app.R
 import de.quervia.app.guidance.DONE
 import de.quervia.app.guidance.FINISH
@@ -43,6 +45,15 @@ internal class NavigationCarScreen(
     private val chooseDestination: (() -> Unit)? = null
 ) : Screen(carContext) {
     private val icons = mutableMapOf<Int, CarIcon>()
+
+    init {
+        // Started is in view on the car's display: Quervia is in front there, or beside another app, and no other screen covers this one.
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = session.shownInCar(this@NavigationCarScreen)
+
+            override fun onStop(owner: LifecycleOwner) = session.goneFromCar(this@NavigationCarScreen)
+        })
+    }
 
     private fun icon(@DrawableRes id: Int, tinted: Boolean = true): CarIcon = icons.getOrPut(if (tinted) id else -id) {
         CarIcon.Builder(IconCompat.createWithResource(carContext, id)).apply { if (tinted) setTint(CarColor.DEFAULT) }.build()

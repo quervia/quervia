@@ -8,7 +8,7 @@ import { accuracyCircle, drawnAsCapsule, framed, type Shown, sceneOf, sceneSourc
 
 const ZOO = { lat: 50.9584, lon: 6.9739 };
 const DOM = { lat: 50.9413, lon: 6.9583 };
-const nothing: Shown = { start: null, destination: null, place: null, route: null, connection: null, position: null };
+const nothing: Shown = { start: null, destination: null, place: null, route: null, onFoot: false, connection: null, position: null };
 
 function leg(mode: string, coordinates: [number, number][], extra: Partial<Leg> = {}): Leg {
   return {
@@ -73,6 +73,13 @@ describe("scene", () => {
     expect(scene.lines).toEqual([{ coordinates: [A, C], walk: false, color: null }]);
     expect(scene.stops).toEqual([]);
     expect(framed(scene)).toEqual([A, C, [ZOO.lon, ZOO.lat], [DOM.lon, DOM.lat]]);
+  });
+
+  test("a route on foot is dotted like the walks of a connection", () => {
+    const route = { coordinates: [A, C], meters: 1300, seconds: 1114, steps: [] };
+    const { lines } = sceneOf({ ...nothing, route, onFoot: true });
+    expect(lines).toEqual([{ coordinates: [A, C], walk: true, color: null }]);
+    expect(lines[0]).toMatchObject({ walk: true, color: sceneOf({ ...nothing, connection: CONNECTION }).lines[0].color });
   });
 
   test("a connection: rides in their colours, walks dotted, stops where rides begin and end, the transfer on foot as a capsule", () => {

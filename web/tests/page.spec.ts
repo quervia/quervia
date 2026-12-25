@@ -649,7 +649,7 @@ test.describe("bicycle route", () => {
     // The route lies below the map's names, so it cuts no letters out of them; start and destination lie above them, and the
     // names keep out of their way.
     const order = await layerOrder(page);
-    const firstName = order.findIndex((layer) => layer.type === "symbol" && !layer.id.endsWith("-room"));
+    const firstName = order.findIndex((layer) => layer.type === "symbol" && layer.source === "world");
     for (const id of ["route-casing", "route", "route-walk", "transfer-edge", "transfer", "stops-ridden"]) {
       expect(
         order.findIndex((layer) => layer.id === id),
@@ -881,7 +881,7 @@ test.describe("bicycle route", () => {
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
     const bicycle = page.getByRole("tab", { name: /^Rad/ });
-    await expect(bicycle).toHaveText("Rad13 Min. 13 Min.");
+    await expect(bicycle).toHaveText("Rad13 Min. 13 Minuten");
 
     await page.getByRole("button", { name: "Route schließen" }).click();
     // Only a destination: the modes are shown again, but without a start nothing is planned yet.

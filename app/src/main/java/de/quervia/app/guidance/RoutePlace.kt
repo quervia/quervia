@@ -32,8 +32,7 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
     private var slowly: Flat = destination
 
     /** Whether they have moved away from where they began. */
-    var moved = false
-        private set
+    private var moved = false
 
     /** The position averaged over the last seconds. */
     var average: Flat = destination
@@ -55,6 +54,7 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
         private set
 
     private var newest: Flat? = null
+    private var clearSince: Long? = null
 
     /** How many metres farther along the way a vehicle may be than at the position before: about as far as it is from there. */
     var driven = STRAYS
@@ -75,11 +75,22 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
         slowly = if (last == null) at else slowly.towards(at, NEWEST_SLOWLY)
         average = if (last == null || seconds > FORGOTTEN) at else average.towards(at, NEWEST)
         last = now
-        moved = moved || distance(average, slowly) > leaps.setOff
+        moved = moved || distance(average, slowly) >= leaps.setOff
     }
 
     /** Whether the walker is at [there] and not at [here], where the way goes on; [there] is null where nothing farther along fits. */
     fun isFarther(here: OnWay, there: OnWay?, accuracy: Double) = farther.believed(here, there, accuracy, last ?: 0)
+
+    /**
+     * Whether a position fits the place [there] so much better than the way on [here] that it cannot be the straying of a position
+     * with this [accuracy], for [SURE] seconds on end.
+     */
+    fun isClearly(here: OnWay, there: OnWay, accuracy: Double): Boolean {
+        val now = last ?: 0
+        val since = (clearSince ?: now).takeIf { here.off - there.off >= max(accuracy * leaps.strays, CLEARLY) }
+        clearSince = since
+        return since != null && now - since >= SURE * MILLIS_PER_SECOND
+    }
 
     /** Whether a walker [here] on the way has arrived by staying at the destination. */
     fun hasStayed(here: OnWay, accuracy: Double): Boolean {
@@ -89,7 +100,7 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
         val off = distance(average, destination)
         val now = last ?: 0
         // A position that is sure to a few metres tells the destination from the way on the other side of a wall.
-        val there = moved && off < max(within, strays) && (off <= strays || off < here.off)
+        val there = moved && off < max(within, strays) && (leaps.acrossToo || off <= strays || off < here.off)
         val since = stay?.takeIf { (_, along) -> here.along - along <= max(GOES_ON, more) } ?: (now to here.along)
         stay = since.takeIf { there }
         return there && now - since.first >= leaps.staysSeconds * MILLIS_PER_SECOND
@@ -119,6 +130,9 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
     companion object {
         /** Seconds a place farther along has to hold. */
         const val HOLDS = 8
+
+        /** Seconds it has to hold where the position leaves no doubt. */
+        private const val SURE = 2
 
         /** The share of the newest position in the averages, and after how many seconds without one the average begins anew. */
         private const val NEWEST = .25

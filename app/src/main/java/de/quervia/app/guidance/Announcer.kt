@@ -109,17 +109,19 @@ internal class Reached(
 /**
  * When a place much farther along the way than the one where it goes on has to hold before it is believed ([RoutePlace]). Who has
  * moved [setOff] metres away from where they began, in the averaged positions, and then stays at the destination for [staysSeconds]
- * has arrived. There a position may be off by [strays] times its accuracy where that is more than the distances for a good one.
+ * has arrived; [acrossToo] also where the position says they are across from it. There a position may be off by [strays] times its
+ * accuracy where that is more than the distances for a good one.
  */
-internal enum class Leaps(val staysSeconds: Int, val setOff: Double, val strays: Double) {
+internal enum class Leaps(val staysSeconds: Int, val setOff: Double, val strays: Double, val acrossToo: Boolean) {
     /**
-     * Only on the last stretch of the way, where a leap would end the guidance too early. The stay is longer than most traffic
-     * lights are red: the way there may pass one across from the destination. Nine positions in ten stray no farther than this.
+     * Only behind the last turn, where a leap would end the guidance too early and costs no turn. The stay is longer than most
+     * traffic lights are red: the way there may pass one across from the destination. Nobody parks so near to it for anything else,
+     * so it needs no other condition. Nine positions in ten stray no farther than this.
      */
-    HELD_AT_THE_END(staysSeconds = 60, setOff = 20.0, strays = 1.5),
+    HELD_AT_THE_END(staysSeconds = 60, setOff = 0.0, strays = 1.5, acrossToo = true),
 
     /** Everywhere. The averages are so far apart after about ten metres of walking, but not by a straying position. */
-    HELD(staysSeconds = 40, setOff = 6.0, strays = 0.0)
+    HELD(staysSeconds = 40, setOff = 6.0, strays = 0.0, acrossToo = false)
 }
 
 /** Decides what to say along a street route, at most one thing per position. */
@@ -127,8 +129,11 @@ internal interface TurnAnnouncer {
     /** The speed measured so far, in metres per second. */
     val speed: Double
 
-    /** [heard]: the sound is on, so what is said now can count as said. */
-    fun next(progress: NavigationProgress, heard: Boolean = true): Announcement?
+    /**
+     * [heard]: the sound is on, so what is said now can count as said. [talking]: its first words are still being said, so a manoeuvre
+     * they named is only felt.
+     */
+    fun next(progress: NavigationProgress, heard: Boolean = true, talking: Boolean = false): Announcement?
 }
 
 /** The announcer for a street route travelled at [pace]; the other parameters as in [Announcer]. */
@@ -172,7 +177,7 @@ internal class Announcer(
     private val intro: String = GUIDANCE_STARTED,
     pace: Pace = Pace.BICYCLE,
     /** A replanned route goes on at the speed already measured, so the far heads-up is not lost while it is measured again. */
-    initialSpeed: Double? = null,
+    private val initialSpeed: Double? = null,
     clock: () -> Long = System::currentTimeMillis
 ) : TurnAnnouncer {
     private val ahead = pace.announcing
@@ -181,6 +186,9 @@ internal class Announcer(
     private val warnedIncidents = mutableSetOf<Incident>()
     private var started = false
     private var arrived = false
+
+    /** The manoeuvres the first words name. */
+    private var opened = emptyList<RouteStep>()
     private val meter = SpeedMeter(pace, initialSpeed, clock)
     override val speed get() = meter.speed
 
@@ -189,11 +197,12 @@ internal class Announcer(
     private val early get() = ahead.earlyAt(speed)
     private val now get() = ahead.nowAt(speed)
 
-    override fun next(progress: NavigationProgress, heard: Boolean): Announcement? {
+    override fun next(progress: NavigationProgress, heard: Boolean, talking: Boolean): Announcement? {
         meter.measure(progress.remainingMeters)
         return when {
             progress.arrived -> if (arrived) null else Announcement("Ziel erreicht.", Haptic.ARRIVE).also { arrived = true }
             !started -> opening(progress).also { started = true }
+            talking && progress.next in opened -> now(progress)?.copy(quiet = true)
             // Without a turn to prepare for, a jam or an incident ahead is the only thing to say.
             progress.next.goesOn || progress.next.turn == Turn.ARRIVE -> trafficWarning(progress)
             else -> now(progress) ?: trafficWarning(progress) ?: headsUp(progress)
@@ -203,6 +212,14 @@ internal class Announcer(
     private fun opening(progress: NavigationProgress): Announcement {
         val step = progress.next
         if (step.turn == Turn.ARRIVE) return Announcement("$intro Dem Weg zum Ziel folgen.", null)
+        // On a replanned route the rider is moving: "In 20 Metern …" would be over only behind the turn.
+        val due = if (initialSpeed != null && !step.goesOn) now(progress) else null
+        opened = listOfNotNull(step, progress.then?.takeIf { due != null && it to Stage.EARLY in done })
+        return due?.let { it.copy(text = "$intro ${it.text}") } ?: openingAhead(progress)
+    }
+
+    private fun openingAhead(progress: NavigationProgress): Announcement {
+        val step = progress.next
         if (progress.metersToNext <= early) done += step to Stage.EARLY
         // The speed is not known yet at the start; whether the far heads-up is due is decided when the turn comes near.
         if (progress.metersToNext <= FAR_METERS) done += step to Stage.FAR

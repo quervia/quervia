@@ -198,6 +198,10 @@ internal class Navigator(
 
     /** Up to where a start on stairs is the next thing to do: the first position is rarely right at the start. */
     private val startUntil = if (route.steps.startsOnStairs) min(START_SHOWN, steps[1].second / 2) else 0.0
+
+    /** How long the way is that holds nothing to do any more but to arrive. */
+    private val lastStretch = (total - (steps.lastOrNull { (step, _) -> !step.goesOn && step.turn != Turn.ARRIVE }?.second ?: 0.0))
+        .coerceIn(SHORTEST_LAST_STRETCH, LONGEST_LAST_STRETCH)
     private val held = reached.leaps?.let { RoutePlace(xy.last(), reached.destination, it, pace.speeds.max) }
     private var lastFix = 0L
     private var traveled = 0.0
@@ -263,7 +267,10 @@ internal class Navigator(
         return if (reached.leaps == Leaps.HELD) walked(held, at, accuracy) else driven(held, at, accuracy)
     }
 
-    /** By bicycle and car a leap onto the last stretch has to hold, unless the position cannot be so wrong that it fits the way on. */
+    /**
+     * By bicycle and car a leap onto the last stretch has to hold, unless the position cannot be so wrong that it fits the way on.
+     * Before it every leap is believed at once, or the next turn could be passed unnamed.
+     */
     private fun driven(held: RoutePlace, at: Pair<Double, Double>, accuracy: Double): Hit {
         val reach = traveled + held.driven
         val hit = place(at)
@@ -272,12 +279,13 @@ internal class Navigator(
         val far = place(held.average).takeIf { it.along > reach }
         val stayed = held.hasStayed(OnWay(max(traveled, here.along), here.distance), accuracy)
         val farther = held.isFarther(here.onWay, far?.onWay, accuracy)
-        val leaps = hit.along > reach && total - hit.along < LAST_STRETCH
+        val clearly = held.isClearly(near.onWay, hit.onWay, accuracy)
+        val leaps = hit.along > reach && total - hit.along < lastStretch
         // Before the first position the rider may be anywhere on the way.
         val mostOff = OFF_ROUTE + if (progress == null) 0.0 else accuracy
         return when {
             stayed -> Hit(xy.last(), total, 0.0, near.bearing)
-            !leaps || (farther && held.moved) || near.distance > mostOff -> hit
+            !leaps || clearly || farther || near.distance > mostOff -> hit
             near.distance > OFF_ROUTE -> Hit(at, traveled, hit.distance, near.bearing)
             else -> near
         }
@@ -347,8 +355,9 @@ internal class Navigator(
         /** The averaged position of a vehicle lies behind it, in metres of the way. */
         private const val LAGS = 100.0
 
-        /** So far before the end no straying position makes a leap an arrival. */
-        private const val LAST_STRETCH = 150.0
+        /** So far before the end no straying position makes a leap an arrival; nearer than the shorter one it always may. */
+        private const val LONGEST_LAST_STRETCH = 150.0
+        private const val SHORTEST_LAST_STRETCH = 50.0
 
         /** How far along a start on stairs is still shown and named. */
         private const val START_SHOWN = 10.0
@@ -364,7 +373,7 @@ private fun List<Jam>.delayAfter(traveled: Double) =
 
 private fun dist(a: Pair<Double, Double>, b: Pair<Double, Double>) = hypot(a.first - b.first, a.second - b.second)
 
-private fun meters(a: MapPoint, b: MapPoint): Double {
+internal fun meters(a: MapPoint, b: MapPoint): Double {
     val dLat = Math.toRadians(b.latitude - a.latitude)
     val dLon = Math.toRadians(b.longitude - a.longitude)
     val h = sin(dLat / 2).pow(2) + cos(Math.toRadians(a.latitude)) * cos(Math.toRadians(b.latitude)) * sin(dLon / 2).pow(2)

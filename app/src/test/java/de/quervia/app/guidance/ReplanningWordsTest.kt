@@ -21,20 +21,24 @@ class ReplanningWordsTest {
     private val start = MapPoint(50.9413, 6.9583)
     private val route = BicycleRoute(listOf(start, start.moved(0.0, 3_000.0)), 3_000.0, 600.0)
 
-    private class Said(val text: String, val at: Long) {
+    private class Said(val text: String, val at: Long, val haptic: Haptic?) {
         var cut = false
-        override fun toString() = "$at: $text${if (cut) " (cut off)" else ""}"
+        override fun toString() = "$at: ${text.ifEmpty { "(felt)" }}${if (cut) " (cut off)" else ""}"
     }
 
     /** Takes as long for its words as a voice, and new words cut off the ones before. */
     private class Voice(private val clock: () -> Long) : Guidance {
         val said = mutableListOf<Said>()
+        val felt = mutableListOf<Said>()
         private var until = 0L
         override val speaking get() = clock() < until
         override fun announce(announcement: Announcement, speak: Boolean) {
-            if (!speak) return
+            if (!speak) {
+                felt += Said("", clock(), announcement.haptic)
+                return
+            }
             if (speaking) said.last().cut = true
-            said += Said(announcement.text, clock())
+            said += Said(announcement.text, clock(), announcement.haptic)
             until = clock() + (speechSeconds(announcement.text) * 1_000).toLong()
         }
     }
@@ -54,8 +58,9 @@ class ReplanningWordsTest {
      */
     private fun heard(
         pace: Pace,
+        speed: Double = pace.metersPerSecond,
         seconds: Int = 150,
-        at: (Double) -> MapPoint = { start.moved(it, 20 * pace.metersPerSecond) },
+        at: (Double) -> MapPoint = { start.moved(it, 20 * speed) },
         plan: suspend (Int, MapPoint) -> BicycleRoute
     ): List<Said> {
         lateinit var voice: Voice
@@ -67,19 +72,20 @@ class ReplanningWordsTest {
             session.start(route, "Kölner Dom", preciseSource(fixes), pace) { plan(++asked, it) }
             runCurrent()
             for (second in 0..seconds) {
-                val meters = second * pace.metersPerSecond
-                val off = meters - 20 * pace.metersPerSecond
+                val meters = second * speed
+                val off = meters - 20 * speed
                 fixes.emit(LocationOutcome.Fix(if (off <= 0) start.moved(0.0, meters) else at(off), 5f, false))
                 advanceTimeBy(1_000)
             }
             session.stop()
         }
-        return voice.said.filter { it.at > 0 }
+        return (voice.said + voice.felt).sortedBy { it.at }.filter { it.at > 0 }
     }
 
     private fun assertWhole(where: String, said: List<Said>) = assertTrue("$where: $said", said.none { it.cut })
 
-    private fun List<Said>.texts() = map { it.text }
+    /** What is heard; what is only felt has no words. */
+    private fun List<Said>.texts() = map { it.text }.filter { it.isNotEmpty() }
 
     @Test fun oneWholeSentenceIsHeardHoweverLongTheNewRouteTakes() {
         for (pace in Pace.entries) {
@@ -136,6 +142,39 @@ class ReplanningWordsTest {
                     "$said",
                     said.any { it.text.startsWith("Neue Route. In ") && it.text.endsWith("rechts abbiegen auf Domstraße.") }
                 )
+            }
+        }
+    }
+
+    /** The first turn [after] seconds from where the new route is asked for, which the rider then takes, and all that is said. */
+    private fun turning(pace: Pace, speed: Double, takes: Long, after: Double): Pair<Long, List<Said>> {
+        var off = 0.0
+        var corner = Double.MAX_VALUE
+        val seen = { meters: Double ->
+            off = meters
+            start.moved(minOf(meters, corner), 20 * speed - maxOf(0.0, meters - corner))
+        }
+        val said = heard(pace, speed, seconds = 100, at = seen) { _, from ->
+            corner = off + speed * after
+            delay(takes)
+            eastwards(from, turnAfter = speed * after)
+        }
+        return ((20 + corner / speed) * 1_000).toLong() to said
+    }
+
+    @Test fun wordsWaitingForOthersCostNoTurnAndNoVibration() {
+        val rides = listOf(Pace.BICYCLE to 5.0, Pace.BICYCLE to 8.0, Pace.CAR to 9.0, Pace.CAR to 14.0, Pace.WALK to 2.0)
+        for ((pace, speed) in rides) {
+            for (takes in listOf(0L, 1_500L, 2_800L, 4_000L, 5_000L)) {
+                // Only a turn still ahead by a second and a half when the answer comes.
+                for (after in (4..14).filter { it * 1_000 >= takes + 1_500 }) {
+                    val (turn, said) = turning(pace, speed, takes, after.toDouble())
+                    val how = "$pace at $speed m/s after $takes ms, turn after $after s at $turn: $said"
+                    assertTrue(how, said.any { it.at < turn && "rechts abbiegen auf Domstraße" in it.text })
+                    assertEquals(how, 1, said.count { it.at < turn && it.haptic == Haptic.RIGHT })
+                    // Only words about being away give way, and only to a turn that is near.
+                    assertTrue(how, said.zipWithNext().all { (cut, next) -> !cut.cut || (cut.text == AWAY && turn - next.at <= 6_000) })
+                }
             }
         }
     }

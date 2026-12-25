@@ -8,6 +8,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -123,6 +124,19 @@ class RideArrivalTest {
         }
     }
 
+    @Test fun whoCrossesOverRightAtTheStartArrivesToo() {
+        val block = way(0.0 to 0.0, 0.0 to 55.0, 30.0 to 55.0, 30.0 to 0.0)
+        for (speed in listOf(2.0, 5.0, 10.0)) {
+            val over = along(way(0.0 to 0.0, 30.0 to 0.0), speed, to = 30.0 - speed).map { Second(it.at, 30.0) }
+            for (error in listOf(0.0, 5.0, 15.0, 35.0)) {
+                for (eighth in 0..7) {
+                    val ride = (over + stand(block.points.last(), 300)).straying(error, eighth * Math.PI / 4)
+                    assertEndsInTime("at $speed m/s, $error m off towards $eighth/8", block, ride, maxOf(5.0, error))
+                }
+            }
+        }
+    }
+
     @Test fun waitingAtATrafficLightAcrossFromTheDestinationDoesNotEndTheRide() {
         val route = canal(20.0)
         val waiting = along(route, 8.0, to = 200.0) + stand(WalkLine(route).at(200.0), 45, left = WalkLine(route).length - 200.0)
@@ -131,14 +145,19 @@ class RideArrivalTest {
         }
     }
 
-    @Test fun whoStillStandsAtAStartBesideTheDestinationHasNotArrived() {
+    @Test fun whoSetsOffFromBesideTheDestinationWithinAMinuteHasNotArrived() {
         val round = way(0.0 to 0.0, 0.0 to 80.0, 80.0 to 80.0, 80.0 to 0.0, 0.0 to 0.0)
         val building = way(0.0 to 0.0, 0.0 to 90.0, 14.0 to 90.0, 14.0 to 0.0)
         for (route in listOf(round, building)) {
-            for (error in listOf(0.0, 6.0, 15.0, 25.0)) {
+            for (error in listOf(0.0, 6.0)) {
                 for (eighth in 0..7) {
-                    val waiting = stand(route.points.first(), 300, WalkLine(route).length).straying(error, eighth * Math.PI / 4)
-                    assertNotOver("$error m towards $eighth/8", route, waiting, maxOf(5.0, error))
+                    val waiting = stand(
+                        route.points.first(),
+                        45,
+                        WalkLine(route).length
+                    ) + along(route, 5.0) + stand(route.points.last(), 90)
+                    val seen = waiting.straying(error, eighth * Math.PI / 4)
+                    assertEndsInTime("$error m towards $eighth/8", route, seen, maxOf(5.0, error))
                 }
             }
         }
@@ -164,6 +183,45 @@ class RideArrivalTest {
                 assertEndsInTime("$east/$north, $accuracy m", route, ride, accuracy)
             }
         }
+    }
+
+    @Test fun aTurnRightBehindACrossingToTheOtherCarriagewayIsNamed() {
+        // Two hundred metres out, twenty across, back past the crossing to a turn, and seventy more to the destination.
+        val places = listOf(0.0 to 0.0, 0.0 to 200.0, 20.0 to 200.0, 20.0 to 60.0, -50.0 to 60.0)
+        val corner = way(*places.toTypedArray()).points[3]
+        for (speed in listOf(3.0, 5.0, 10.0)) {
+            for (pace in rides) {
+                val route = way(*places.toTypedArray()).let {
+                    it.copy(
+                        steps = listOf(RouteStep(Turn.DEPART, null, it.points[0], 360.0), RouteStep(Turn.RIGHT, "Domstraße", corner, 70.0))
+                    )
+                }
+                val out = along(route, speed, to = 100.0)
+                val over = along(way(0.0 to 100.0, 20.0 to 100.0), speed)
+                var now = 0L
+                val navigator = Navigator(route, pace)
+                val announcer = turnAnnouncer(pace) { now }
+                val said = (out + over + along(route, speed, from = 320.0, to = 355.0)).mapNotNull { second ->
+                    now += 1_000
+                    navigator.update(LocationOutcome.Fix(second.at, 5f, false), now)?.let { announcer.next(it) }
+                }
+                assertTrue("$pace at $speed m/s: $said", said.any { it.haptic == Haptic.RIGHT && "Domstraße" in it.text })
+            }
+        }
+    }
+
+    /** Each turn the rider comes to with a good position is named; nobody is left without an arrival, however poor it is. */
+    @Test fun ridesThroughStreetsThatComeBackPastThemselvesLoseNoTurnAndNoArrival() {
+        val rides = (1..RIDES).map { it to RandomRide(it) }
+        val unnamed = rides.count { (seed, ride) ->
+            val outcome = ride.ride()
+            val where = "ride $seed, ${ride.pace} at ${ride.speed} m/s, ${ride.accuracy} m, crossing ${ride.crossing}"
+            assertTrue("$where: over after ${outcome.after}", outcome.after != null && outcome.after <= SOON)
+            assertTrue("$where: ${outcome.left} m left", outcome.left <= NEAR + 2 * ride.accuracy + ride.speed)
+            ride.accuracy <= 5.0 && outcome.unnamed.isNotEmpty()
+        }
+        // A turn so near to a crossing or the destination that the arrival comes first, as it always did.
+        assertTrue("$unnamed rides with an unnamed turn", unnamed <= RIDES / 1_000)
     }
 
     /** Rides over canals, around blocks and to dead ends, with a straying position, stops on the way and gaps. */

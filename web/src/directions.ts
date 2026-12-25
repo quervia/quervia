@@ -1,24 +1,32 @@
 import type { Point, RouteStep } from "./api";
-import { DOT, durationMinutes, NBSP } from "./text";
+import { DOT, durationMinutes, NBSP, spokenMinutes } from "./text";
 
-type Signed = Pick<RouteStep, "turn" | "street" | "exit"> & Partial<Pick<RouteStep, "ref" | "towards" | "towardsRef" | "junction">>;
+type Signed = Pick<RouteStep, "turn" | "street" | "exit"> & Partial<Pick<RouteStep, "ref" | "towards" | "towardsRef" | "junction" | "way">>;
 
 /** Where the step leads: the street by name, else the road the signs name ("auf die A 3"), as in the app. */
-function onto(step: Signed): string {
+function onto(step: Signed, before?: Signed): string {
+  if (step.way === "stairs") return ontoStairs(step, before);
   if (step.street) return ` auf ${step.street}`;
   const road = step.towardsRef ?? step.ref;
   return road ? ` auf die ${road}` : "";
 }
 
-/** The written instruction, worded as in the app's Navigation.kt. */
-export function instruction(step: Signed): string {
-  const on = onto(step);
+/** Stairs are always named, as in the app: „auf die Kieseltreppe“ where the name says so itself, else „über die Treppe auf …“. */
+function ontoStairs({ street, turn }: Signed, before?: Signed): string {
+  if (street) return /treppe$/i.test(street) ? ` auf die ${street}` : ` über die Treppe auf ${street}`;
+  const goesOn = before?.way === "stairs" && !before.street;
+  return !goesOn ? " auf die Treppe" : turn === "CONTINUE" ? " auf der Treppe" : ", weiter auf der Treppe";
+}
+
+/** The written instruction, worded as in the app's StepWords.kt; [before] is the step ahead of it, [onFoot] a start is „Losgehen“. */
+export function instruction(step: Signed, before?: Signed, onFoot = false): string {
+  const on = onto(step, before);
   switch (step.turn) {
     case "KEEP_LEFT":
     case "KEEP_RIGHT":
       return `${step.turn === "KEEP_LEFT" ? "Links" : "Rechts"} halten${on}${signs(step)}`;
     case "DEPART":
-      return on ? `Los${on}` : "Losfahren";
+      return on ? `Los${on}` : onFoot ? "Losgehen" : "Losfahren";
     case "CONTINUE":
       return on ? `Weiter${on}` : "Geradeaus weiter";
     case "SLIGHT_LEFT":
@@ -75,8 +83,14 @@ export function duration(seconds: number): string {
   return durationMinutes(Math.ceil(seconds / 60));
 }
 
-export function switchDuration(seconds: number, transit: boolean): string {
-  return transit ? durationMinutes(Math.round(seconds / 60)) : duration(seconds);
+/**
+ * A mode field's duration: as short as four fields side by side need it („48 Min.“, from one hour „2:35 h“, only there), and in full
+ * words for a screen reader. Transit rounds like its list, street routes count started minutes.
+ */
+export function switchDuration(seconds: number, transit: boolean): { time: string; said: string } {
+  const minutes = transit ? Math.round(seconds / 60) : Math.ceil(seconds / 60);
+  const time = minutes < 60 ? durationMinutes(minutes) : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}${NBSP}h`;
+  return { time, said: spokenMinutes(minutes) };
 }
 
 // Times are those of the planning area, like the app's PlanningZone, whatever zone the browser is in.

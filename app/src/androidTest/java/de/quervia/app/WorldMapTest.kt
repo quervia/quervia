@@ -443,15 +443,15 @@ class WorldMapTest {
         feature.getStringProperty(key)?.takeIf { it.isNotBlank() }
     }
 
-    /** The world source has 512 px vector tiles, so MapLibre covers a camera zoom with tiles of its floor. */
-    private fun tileAt(center: LatLng, zoom: Double): Triple<Int, Int, Int> {
-        val z = floor(zoom).toInt()
-        val n = 1 shl z
-        val latitude = Math.toRadians(center.latitude)
-        val x = floor((center.longitude + 180) / 360 * n).toInt()
-        val y = floor((1 - ln(tan(latitude) + 1 / cos(latitude)) / PI) / 2 * n).toInt()
-        return Triple(x, y, z)
-    }
-
     private fun hasGlyph(char: Char) = char.code < 0x300 || char.code in 0x1E00..0x1EFF || char.code in 0x2000..0x20FF
+}
+
+/** The world source has 512 px vector tiles, so MapLibre covers a camera zoom with tiles of its floor. */
+internal fun tileAt(center: LatLng, zoom: Double): Triple<Int, Int, Int> {
+    val z = floor(zoom).toInt()
+    val n = 1 shl z
+    val latitude = Math.toRadians(center.latitude)
+    val x = floor((center.longitude + 180) / 360 * n).toInt()
+    val y = floor((1 - ln(tan(latitude) + 1 / cos(latitude)) / PI) / 2 * n).toInt()
+    return Triple(x, y, z)
 }

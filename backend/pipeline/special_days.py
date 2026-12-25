@@ -39,12 +39,13 @@ OPERATORS = {
     "RSVG": Operator("RSVG Rhein-Sieg-Verkehrsgesellschaft mbH", frozenset({"536", "537", "550", "551"})),
 }
 # Christmas Eve and New Year's Eve, a Saturday by day with a timetable of its own at night, and New Year's Day. The other public
-# holidays run a plain Sunday, which DELFI has right.
+# holidays run a plain Sunday, which DELFI has right; Carnival and Easter 2027 were the same in both feeds in December 2026.
 SPECIAL_DAYS = {"1224", "1231", "0101"}
 # On any other day only lines DELFI lost altogether come from the VRS, of at least this many trips: DELFI's GTFS-RT knows a trip by
 # DELFI's id, so replacing one costs it that realtime.
 LOST_LINE_TRIPS = 50
-# A VRS day with less than this share of DELFI's trips is taken for a gap in the VRS feed, not for a special timetable.
+# A VRS day with less than this share of DELFI's trips is taken for a gap in the VRS feed, not for a special timetable; so is a
+# single line, if the VRS usually has as few of it.
 MIN_SHARE = 0.6
 # On-demand taxi buses, which the VRS feed leaves out: DELFI's stay.
 ON_DEMAND = "715"
@@ -270,6 +271,13 @@ class Side:
         routes = ((trip, self.route(trip)) for trip in self.on.get(day, ()))
         return [trip for trip, route in routes if route.agency == agency and (lines is None or route.line in lines)]
 
+    def split(self, trips: Iterable[str], routes: Container[str]) -> tuple[list[str], list[str]]:
+        """The trips on these routes, and the others."""
+        parts: tuple[list[str], list[str]] = [], []
+        for trip in trips:
+            parts[self.timetable.trips[trip].route not in routes].append(trip)
+        return parts
+
     def lacking(self, other: "Side", agency: str, day: str, lines: Container[str] | None) -> list[str]:
         """The operator's trips on the day whose ride the other feed does not have."""
         there = {at(each, other.rides[trip]) for each in next_to(day) for trip in other.on.get(each, ())}
@@ -289,6 +297,8 @@ def side(feed: zipfile.ZipFile, timetable: Timetable, days: set[str]) -> Side:
 Chosen = dict[str, dict[str, set[str] | None]]
 # Per operator and day the trips.
 Trips = dict[tuple[str, str], list[str]]
+# Per operator and special day the routes of both feeds whose trips stay DELFI's.
+Kept = dict[tuple[str, str], set[str]]
 
 
 def days_to_replace(delfi: Timetable, vrs: Timetable, first: str) -> tuple[Chosen, list[str]]:
@@ -316,19 +326,54 @@ def days_to_replace(delfi: Timetable, vrs: Timetable, first: str) -> tuple[Chose
     return chosen, refused
 
 
+def usual_gaps(delfi: Timetable, vrs: Timetable, chosen: Chosen) -> tuple[Kept, list[str]]:
+    """The lines the VRS has far fewer trips of than DELFI on a special day, and on most days, and why: it leaves out about every
+    second trip of Bonn's line 63. Fewer trips on that day alone are a special timetable. A line counts as the same with the same
+    route id or name: DELFI calls the VRS' N3 "E", and an id may change."""
+    ours, theirs, named = delfi.per_day("key"), vrs.per_day("key"), vrs.per_day("line")
+    lines: Kept = {}
+    reasons = []
+    for operator, days in chosen.items():
+        vrs_name, only = OPERATORS[operator]
+        names = {route.key: route.line for route in delfi.routes.values() if route.agency == operator}
+        for key, line in sorted(names.items()):
+            # On each day DELFI runs the line: how many trips the VRS has, and how many DELFI.
+            trips = {
+                day: (max(theirs[vrs_name][day][key], named[vrs_name][day][line]), count)
+                for day, per_line in ours[operator].items()
+                if (count := per_line[key])
+            }
+            normal = [there / here for day, (there, here) in trips.items() if day[4:] not in SPECIAL_DAYS]
+            if (only is not None and line not in only) or not normal or statistics.median(normal) >= MIN_SHARE:
+                continue
+            for day, lost in days.items():
+                there, here = trips.get(day, (0, 0))
+                # Without a single trip in the VRS nothing tells whether it has the line under another name: see faults.
+                if lost is None and 0 < there < MIN_SHARE * here:
+                    lines.setdefault((operator, day), set()).update(
+                        name
+                        for timetable, agency in ((delfi, operator), (vrs, vrs_name))
+                        for name, route in timetable.routes.items()
+                        if route.agency == agency and (route.key == key or (timetable is vrs and route.line == line))
+                    )
+                    reasons.append(kept(operator, day, f"line {line}: VRS has {there} trips, DELFI {here}, and as few on most days"))
+    return lines, reasons
+
+
 def kept(operator: str, day: str, reason: str) -> str:
     return f"{operator} {day}: {reason}; kept DELFI's"
 
 
-def exchange(delfi: Side, vrs: Side, chosen: Chosen) -> tuple[Trips, Trips]:
+def exchange(delfi: Side, vrs: Side, chosen: Chosen, gaps: Kept) -> tuple[Trips, Trips]:
     """DELFI's trips that go, on special days only, and the VRS' trips that come: those whose ride the other feed lacks. All others
-    stay DELFI's, with its realtime and its through rides from one trip into the next."""
+    stay DELFI's, with its realtime and its through rides from one trip into the next, and so do all of the lines in gaps."""
     going, coming = {}, {}
     for operator, days in chosen.items():
         vrs_name, lines = OPERATORS[operator]
         for day, lost in days.items():
-            going[operator, day] = delfi.lacking(vrs, operator, day, lines) if lost is None else []
-            coming[operator, day] = vrs.lacking(delfi, vrs_name, day, lines if lost is None else lost)
+            stay = gaps.get((operator, day), ())
+            going[operator, day] = delfi.split(delfi.lacking(vrs, operator, day, lines), stay)[1] if lost is None else []
+            coming[operator, day] = vrs.split(vrs.lacking(delfi, vrs_name, day, lines if lost is None else lost), stay)[1]
     return going, coming
 
 
@@ -420,10 +465,11 @@ def missing_stops(delfi_feed: zipfile.ZipFile, vrs_feed: zipfile.ZipFile, used: 
     return added
 
 
-def faults(delfi: Side, vrs: Side, patch: Patch, chosen: Chosen, days: list[date]) -> dict[tuple[str, str], str]:
+def faults(delfi: Side, vrs: Side, patch: Patch, chosen: Chosen, gaps: Kept, days: list[date]) -> dict[tuple[str, str], str]:
     """What is wrong with the timetable the patch leaves, per operator and day, read from the patch's own rows and not from how
     trips were chosen: a line leaves a stop in one direction more often at one time than in either feed, a line of DELFI's has no
-    trip left, trips of the VRS are missing, or on a special day trips are left that it does not have."""
+    trip left, trips of the VRS are missing, or on a special day trips are left that it does not have; of the lines in gaps, DELFI's
+    trips count instead of the VRS'."""
 
     def table(name: str, wanted: Iterable[str]) -> Iterator[list[str]]:
         return ([row.get(column, "") for column in wanted] for row in patch.added.get(name, ()))
@@ -479,9 +525,12 @@ def faults(delfi: Side, vrs: Side, patch: Patch, chosen: Chosen, days: list[date
         for day, lost in chosen_days.items():
             runs = {moment for each in next_to(day) for *_, moment in result[each]}
             promised = {at(each, vrs.rides[trip]) for each in next_to(day) for trip in vrs.on.get(each, ())}
-            missing = sum(at(day, vrs.rides[trip]) not in runs for trip in vrs.of(vrs_name, day, lines if lost is None else lost))
+            stay = gaps.get((operator, day), ())
+            ours = {at(day, delfi.rides[trip]) for trip in delfi.split(delfi.of(operator, day, lines), stay)[0]}
+            due = vrs.split(vrs.of(vrs_name, day, lines if lost is None else lost), stay)[1]
+            missing = sum(at(day, vrs.rides[trip]) not in runs for trip in due) + len(ours - runs)
             others = [moment for agency, line, moment in result[day] if agency == operator and (lines is None or line in lines)]
-            surplus = sum(moment not in promised for moment in others) if lost is None else 0
+            surplus = sum(moment not in promised and moment not in ours for moment in others) if lost is None else 0
             if missing or surplus:
                 found.setdefault((operator, day), f"{missing} trips of the VRS are missing and {surplus} it does not have are left")
     return found
@@ -514,6 +563,8 @@ def from_vrs(delfi_feed: zipfile.ZipFile, delfi: Timetable, path: Path, days: li
         vrs = read(vrs_feed, days)
         check_whole(vrs_feed, vrs.routes)
         chosen, refused = days_to_replace(delfi, vrs, first)
+        gaps, reasons = usual_gaps(delfi, vrs, chosen)
+        refused += reasons
         around = {each for by_day in chosen.values() for day in by_day for each in next_to(day)}
         patch = Patch()
         going: Trips = {}
@@ -525,10 +576,10 @@ def from_vrs(delfi_feed: zipfile.ZipFile, delfi: Timetable, path: Path, days: li
             wrong = None
             while wrong is None or wrong:
                 patch = Patch()
-                going, coming = exchange(ours, theirs, chosen)
+                going, coming = exchange(ours, theirs, chosen, gaps)
                 without(delfi_feed, delfi, going, patch)
                 take(delfi_feed, vrs_feed, delfi, vrs, coming, patch)
-                wrong = faults(ours, theirs, patch, chosen, days)
+                wrong = faults(ours, theirs, patch, chosen, gaps, days)
                 for (operator, day), reason in wrong.items():
                     refused.append(kept(operator, day, reason))
                     del chosen[operator][day]

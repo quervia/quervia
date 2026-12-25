@@ -13,12 +13,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import de.quervia.app.JvmApplication
 import de.quervia.app.PHONE_UPRIGHT
-import de.quervia.app.data.LocationAccess
 import de.quervia.app.data.LocationOutcome
-import de.quervia.app.data.LocationSource
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
+import de.quervia.app.data.preciseSource
 import de.quervia.app.guidance.EbertplatzTransfer
 import de.quervia.app.guidance.NavigationScreen
 import de.quervia.app.guidance.Pace
@@ -53,13 +52,6 @@ class KeepScreenOnInCarTest {
     private val cars = mutableListOf<Car>()
     private lateinit var view: View
 
-    private class Fixes(first: MapPoint) : LocationSource {
-        val flow = MutableSharedFlow<LocationOutcome>(replay = 1).apply { tryEmit(LocationOutcome.Fix(first, 5f, false)) }
-        override fun access() = LocationAccess.PRECISE
-        override suspend fun currentFix() = LocationOutcome.NoFix
-        override fun fixes() = flow
-    }
-
     private object NothingFound : PlanningService {
         override val mapStyle = "{}"
         override suspend fun search(query: String) = emptyList<Place>()
@@ -89,7 +81,7 @@ class KeepScreenOnInCarTest {
     @Before fun openThePhone() {
         app.testGuidance = SilentGuidance
         app.testService = NothingFound
-        app.testLocation = Fixes(route.points.first())
+        app.testLocation = preciseSource(standingAt(route.points.first()))
         app.testClock = { EbertplatzTransfer.at(16, 58).atZone(PlanningZone) }
         compose.setContent {
             view = LocalView.current
@@ -105,9 +97,13 @@ class KeepScreenOnInCarTest {
         compose.runOnUiThread { navigation.stop() }
     }
 
-    private fun guide(pace: Pace): Fixes {
-        val fixes = Fixes(WalkLine(route).at(20.0))
-        compose.runOnUiThread { navigation.start(route, "Neumarkt", fixes, pace) }
+    /** Fixes for a phone at [point]; who listens later hears the last one. */
+    private fun standingAt(point: MapPoint) =
+        MutableSharedFlow<LocationOutcome>(replay = 1).apply { tryEmit(LocationOutcome.Fix(point, 5f, false)) }
+
+    private fun guide(pace: Pace): MutableSharedFlow<LocationOutcome> {
+        val fixes = standingAt(WalkLine(route).at(20.0))
+        compose.runOnUiThread { navigation.start(route, "Neumarkt", preciseSource(fixes), pace) }
         return fixes
     }
 
@@ -157,7 +153,11 @@ class KeepScreenOnInCarTest {
             assertKeptOn(pace != Pace.CAR, "$pace")
         }
         compose.runOnUiThread {
-            navigation.startTransit(EbertplatzTransfer.connection, "Ziel", Fixes(EbertplatzTransfer.home)) { emptyList() }
+            navigation.startTransit(
+                EbertplatzTransfer.connection,
+                "Ziel",
+                preciseSource(standingAt(EbertplatzTransfer.home))
+            ) { emptyList() }
         }
         assertKeptOn(true, "bus and train")
     }
@@ -166,7 +166,7 @@ class KeepScreenOnInCarTest {
         val fixes = guide(Pace.CAR)
         val car = Car()
         assertKeptOn(false, "the car guides")
-        compose.runOnUiThread { fixes.flow.tryEmit(LocationOutcome.Fix(route.points.last(), 5f, false)) }
+        compose.runOnUiThread { fixes.tryEmit(LocationOutcome.Fix(route.points.last(), 5f, false)) }
         compose.runOnIdle { assertTrue(navigation.state.value!!.arrived) }
         assertKeptOn(false, "at the destination")
         car.disconnect()

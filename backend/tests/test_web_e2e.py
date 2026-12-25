@@ -35,7 +35,7 @@ class WebE2eTest(unittest.TestCase):
             (folder / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, folder / name)
         proxy = folder / "backend/compose.proxy.yaml"
-        proxy.write_text(proxy.read_text().replace(*change) if change[0] else proxy.read_text())
+        proxy.write_text(proxy.read_text().replace(*change))
         (folder / "web/dist").mkdir()
         (folder / "web/dist/index.html").write_text("")
         tools = folder / "bin"

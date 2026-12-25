@@ -17,11 +17,6 @@ ROOT = Path(__file__).resolve().parents[2]
 PASSING = "#!/bin/sh\nexit 0\n"
 # A tool that is installed and finds something in the files it was given.
 FINDING = '#!/bin/sh\n[ "$1" != --version ] || exit 0\necho "$@"\nexit 1\n'
-# git as it is, but without an answer about the diff.
-BROKEN_GIT = """#!/usr/bin/env bash
-case " $* " in *" diff "*) echo "fatal: broken" >&2; exit 128 ;; esac
-exec "$REAL_GIT" "$@"
-"""
 # git whose command $BROKEN reports an error and ends with $CODE.
 FAILING_GIT = """#!/usr/bin/env bash
 [ "$1" != "$BROKEN" ] || { echo "error: broken" >&2; exit "$CODE"; }
@@ -56,11 +51,12 @@ class Checkout:
         self.commit()
         git(self.folder, "update-ref", "refs/remotes/origin/main", "HEAD")
         # Tools that are ready, so that nothing is installed.
-        tools = self.folder / ".claude" / "verify-out" / "python-tools"
-        (tools / "bin").mkdir(parents=True)
-        shutil.copy(ROOT / "requirements-dev.txt", tools)
+        self.out = self.folder / ".claude" / "verify-out"
+        self.tools = self.out / "python-tools" / "bin"
+        self.tools.mkdir(parents=True)
+        shutil.copy(ROOT / "requirements-dev.txt", self.tools.parent)
         for name in ("ruff", "mypy", "shellcheck", "actionlint"):
-            executable(tools / "bin" / name, PASSING)
+            executable(self.tools / name, PASSING)
         executable(self.bin / "npm", PASSING)
         executable(self.bin / "docker", "#!/bin/sh\nexit 1\n")
 
@@ -87,9 +83,9 @@ class Checkout:
         rows = [line.split(None, 2) for line in lines if len(line.split()) > 2]
         return run.returncode, {name: f"{state} {detail}" for state, name, detail in rows}
 
-    def parts(self) -> set[str]:
+    def parts(self, **env: str) -> set[str]:
         """The parts that --scope auto checks: whatever the diff is not said to leave alone."""
-        _, results = self.verify("--scope", "auto", "--stage", "rest,web")
+        _, results = self.verify("--scope", "auto", "--stage", "rest,web", **env)
         named = {"backend": "backend", "kotlin-style": "android"}
         found = {part for name, part in named.items() if "the diff does not touch" not in results[name]}
         return found | ({"web"} if "web-build" in results else set())
@@ -148,11 +144,12 @@ class VerifyScopeTest(unittest.TestCase):
     def test_without_an_answer_from_git_everything_is_checked_and_nothing_called_unchanged(self) -> None:
         checkout = Checkout(self)
         checkout.write("README.md")
-        executable(checkout.bin / "git", BROKEN_GIT)
-        self.assertEqual(checkout.parts(), EVERYTHING)
-        _, results = checkout.verify("--stage", "rest")
+        executable(checkout.bin / "git", FAILING_GIT)
+        no_diff = {"BROKEN": "diff", "CODE": "128"}
+        self.assertEqual(checkout.parts(**no_diff), EVERYTHING)
+        _, results = checkout.verify("--stage", "rest", **no_diff)
         self.assertEqual(results["checks-unchanged"].split()[0], "FAIL")
-        code, results = checkout.verify("--fast")
+        code, results = checkout.verify("--fast", **no_diff)
         self.assertEqual((code, results["fast"].split()[0]), (1, "FAIL"))
 
     def test_an_empty_diff_checks_everything(self) -> None:
@@ -164,14 +161,13 @@ class VerifyScopeTest(unittest.TestCase):
             checkout.write(name, "x=1\n")
         # Each check is red once its tool finds something in the files it was given.
         for name in ("ruff", "shellcheck"):
-            executable(checkout.folder / ".claude/verify-out/python-tools/bin" / name, FINDING)
+            executable(checkout.tools / name, FINDING)
         _, results = checkout.verify("--fast")
         states = {name: results[name].split()[0] for name in ("fast-python-syntax", "fast-python-style", "fast-shell-style")}
         self.assertEqual(states, {"fast-python-syntax": "PASS", "fast-python-style": "FAIL", "fast-shell-style": "FAIL"})
-        logs = checkout.folder / ".claude/verify-out"
         for name in ("tools/motis_fixtures.py", "app/prepare_glyphs.py", ".github/ci/device-tests.py"):
-            self.assertIn(name, (logs / "fast-python-style.log").read_text())
-        self.assertIn("scripts/a.sh", (logs / "fast-shell-style.log").read_text())
+            self.assertIn(name, (checkout.out / "fast-python-style.log").read_text())
+        self.assertIn("scripts/a.sh", (checkout.out / "fast-shell-style.log").read_text())
 
 
 class ShellStyleTest(unittest.TestCase):
@@ -179,7 +175,7 @@ class ShellStyleTest(unittest.TestCase):
         for name in ("shellcheck", "actionlint"):
             with self.subTest(name):
                 checkout = Checkout(self)
-                executable(checkout.folder / ".claude/verify-out/python-tools/bin" / name, FINDING)
+                executable(checkout.tools / name, FINDING)
                 self.assertEqual(checkout.verify("--stage", "rest")[1]["shell-style"].split()[0], "FAIL")
         checkout = Checkout(self)
         self.assertEqual(checkout.verify("--stage", "rest")[1]["shell-style"].split()[0], "PASS")
@@ -202,7 +198,7 @@ class ForbiddenContentTest(unittest.TestCase):
         return results["secrets"].split()[0], results["private-data"].split()[0]
 
     def assert_not_shown(self, value: str) -> None:
-        logs = [path.read_text() for path in (self.checkout.folder / ".claude/verify-out").glob("*.log")]
+        logs = [path.read_text() for path in self.checkout.out.glob("*.log")]
         self.assertNotIn(value.lower(), "\n".join([self.checkout.output, *logs]).lower())
 
     def test_nothing_found_is_green(self) -> None:
@@ -256,7 +252,7 @@ class ForbiddenContentTest(unittest.TestCase):
 class RunLockTest(unittest.TestCase):
     def test_only_one_of_two_runs_takes_over_an_abandoned_lock(self) -> None:
         checkout = Checkout(self)
-        lock = checkout.folder / ".claude" / "verify-out" / "verify.lock"
+        lock = checkout.out / "verify.lock"
         lock.mkdir()
         gone = subprocess.Popen(["true"])
         gone.wait()

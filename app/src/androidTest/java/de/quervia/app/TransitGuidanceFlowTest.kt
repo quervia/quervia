@@ -981,7 +981,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
         compose.waitUntil(5_000) {
             val walks = java.util.concurrent.atomic.AtomicReference<List<List<MapPoint>>>()
             scenario.onActivity { walks.set(routeWalksOf(map)) }
-            walks.get().none { walk -> walk.any { metersBetween(it, home) < 1.0 } }
+            walks.get().none { walk -> walk.any { inTiles(it, home) } }
         }
     }
 
@@ -994,7 +994,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
                 scenario.onActivity { activity ->
                     val rings = map.style!!.getSourceAs<GeoJsonSource>("ride-stops")!!.querySourceFeatures(null).filter {
                         val at = it.geometry() as Point
-                        metersBetween(MapPoint(at.latitude(), at.longitude()), stopPoint) < 1.0
+                        inTiles(MapPoint(at.latitude(), at.longitude()), stopPoint)
                     }
                     val grey = rings.isNotEmpty() && rings.all { it.getStringProperty("color").equals(ridden, ignoreCase = true) }
                     ok.set(grey && routeNamesOn(map, activity).none { it.text == board.name })

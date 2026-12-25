@@ -6,7 +6,6 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -222,7 +221,7 @@ class WorldMapTest {
         try {
             var map = compose.loadedMap(scenario)
             compose.onNodeWithTag("destinationField").performTextInput("Bonn Hauptbahnhof")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
             compose.tapHit()
             compose.waitUntil(

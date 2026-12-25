@@ -151,7 +151,7 @@ class OwnServicesOnlyTest {
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("destinationField").performTextInput("Synthetisch $marker")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             compose.waitUntil(20_000) { compose.onAllNodesWithTag("searchEmpty").fetchSemanticsNodes().isNotEmpty() }
         } finally {
             scenario.close()

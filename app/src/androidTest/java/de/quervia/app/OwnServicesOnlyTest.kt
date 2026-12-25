@@ -1,19 +1,25 @@
 package de.quervia.app
 
+import android.content.Context
 import android.graphics.RectF
 import android.net.ConnectivityManager
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.*
+import androidx.core.content.edit
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,12 +33,15 @@ import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
 import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.offline.OfflineManager
+import org.maplibre.android.tile.TileOperation
 
 /**
  * Wi-Fi and mobile data are switched off; only the own gateway stays reachable through adb reverse on 127.0.0.1.
- * Labelled map, search and bicycle route must still work, and every map request must go to that endpoint.
+ * Labelled map, search and bicycle route must still work, and every map request must go to that endpoint. How often the
+ * map asks for a tile is checked against a server inside the test instead.
  */
 @RunWith(AndroidJUnit4::class)
 class OwnServicesOnlyTest {
@@ -153,10 +162,123 @@ class OwnServicesOnlyTest {
         assertEquals(emptyList<File>(), kept)
     }
 
+    /**
+     * A tile server that names no lifetime (Cache-Control: no-store), as one with an older proxy file. MapLibre takes a tile up
+     * again each time it comes back into view: a loaded one must not be asked for again, a refused one must.
+     */
+    @Test fun aTileServerThatNamesNoLifetimeIsAskedOncePerTileAndAgainOnlyAfterARefusal() {
+        clearMapCache()
+        val cathedral = LatLng(50.9413, 6.9583)
+        val universityOfBonn = LatLng(50.7338, 7.1022)
+        val refusals = listOf(503, 502, 429)
+        val refusedPlace = LatLng(50.7747, 6.0839) // Aachen Cathedral
+        val refused = tileAddress(refusedPlace)
+        val settings = application.getSharedPreferences("configuration", Context.MODE_PRIVATE)
+        val endpoint = settings.getString("endpoint", null)
+        TileServer { address, earlier -> refusals.getOrNull(earlier).takeIf { address == refused } ?: 200 }.use { server ->
+            settings.edit(commit = true) { putString("endpoint", server.endpoint) }
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            try {
+                compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+                val map = AtomicReference<MapLibreMap>()
+                scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
+                compose.waitUntil(5_000) { map.get() != null }
+                lookAt(scenario, map.get(), cathedral)
+                // The first move can cancel tiles of the opening view, which are then rightly asked for again.
+                val opening = server.answers().keys
+                repeat(2) {
+                    lookAt(scenario, map.get(), universityOfBonn)
+                    lookAt(scenario, map.get(), cathedral)
+                }
+                val loaded = server.answers() - opening
+                assertTrue("tiles asked for: ${loaded.keys}", tileAddress(universityOfBonn) in loaded)
+                assertEquals("asked for more than once", emptyMap<String, List<Int>>(), loaded.filterValues { it != listOf(200) })
+
+                // Once more than it takes to get the tile: then it is kept like the others.
+                repeat(refusals.size + 2) {
+                    lookAt(scenario, map.get(), refusedPlace)
+                    lookAt(scenario, map.get(), cathedral)
+                }
+                assertEquals(refusals + 200, server.answers()[refused])
+            } finally {
+                scenario.close()
+                settings.edit(commit = true) { if (endpoint == null) remove("endpoint") else putString("endpoint", endpoint) }
+            }
+        }
+    }
+
+    private fun tileAddress(center: LatLng) = tileAt(center, TILE_VIEW_ZOOM).let { (x, y, z) -> "/tiles/$z/$x/$y" }
+
+    /**
+     * Moves the map to [center] and waits until it took up the tile there and has everything it asked for, or the tile was
+     * refused: with a failed tile in view MapLibre does not become idle.
+     */
+    private fun lookAt(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, center: LatLng) {
+        val tile = tileAt(center, TILE_VIEW_ZOOM)
+        val takenUp = AtomicBoolean(false)
+        val settled = CountDownLatch(1)
+        val tileListener = MapView.OnTileActionListener { operation, x, y, z, _, _, _ ->
+            if (Triple(x, y, z) == tile) {
+                if (operation == TileOperation.RequestedFromNetwork) takenUp.set(true)
+                if (operation == TileOperation.Error) settled.countDown()
+            }
+        }
+        val idleListener = MapView.OnDidBecomeIdleListener { if (takenUp.get()) settled.countDown() }
+        scenario.onActivity { activity ->
+            findMapView(activity.window.decorView)!!.apply {
+                addOnTileActionListener(tileListener)
+                addOnDidBecomeIdleListener(idleListener)
+            }
+            map.moveCamera(CameraUpdateFactory.newLatLngZoom(center, TILE_VIEW_ZOOM))
+        }
+        assertTrue("the map did not finish loading tile $tile", settled.await(30, TimeUnit.SECONDS))
+        scenario.onActivity { activity ->
+            findMapView(activity.window.decorView)!!.apply {
+                removeOnTileActionListener(tileListener)
+                removeOnDidBecomeIdleListener(idleListener)
+            }
+        }
+    }
+
     private fun restore() {
         shell("svc wifi enable")
         shell("svc data enable")
         HttpRequestUtil.setOkHttpClient(null)
         instrumentation.runOnMainSync { MapLibre.setConnected(null) }
     }
+}
+
+private const val TILE_VIEW_ZOOM = 13.5
+
+/** Answers every tile on the loopback address without a lifetime and with no content; [status] sees how often it was asked for before. */
+private class TileServer(private val status: (path: String, earlier: Int) -> Int) : AutoCloseable {
+    private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+    private val answers = mutableMapOf<String, List<Int>>()
+    val endpoint = "http://127.0.0.1:${socket.localPort}"
+
+    init {
+        thread(isDaemon = true) {
+            while (true) {
+                val client = runCatching { socket.accept() }.getOrNull() ?: break
+                thread(isDaemon = true) { client.use { runCatching { answer(it) } } }
+            }
+        }
+    }
+
+    private fun answer(client: Socket) {
+        val lines = client.getInputStream().bufferedReader().lineSequence().takeWhile { it.isNotEmpty() }.toList()
+        val path = lines.first().split(' ')[1]
+        val code = synchronized(answers) {
+            val earlier = answers[path].orEmpty()
+            status(path, earlier.size).also { answers[path] = earlier + it }
+        }
+        client.getOutputStream().write(
+            "HTTP/1.1 $code -\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()
+        )
+    }
+
+    /** The status codes each path was answered with, in order. */
+    fun answers(): Map<String, List<Int>> = synchronized(answers) { answers.toMap() }
+
+    override fun close() = socket.close()
 }

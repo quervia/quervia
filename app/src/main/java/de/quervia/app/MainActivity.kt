@@ -48,6 +48,7 @@ import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.map.LocalMapObstacles
 import de.quervia.app.map.MapObstacles
 import de.quervia.app.map.OfflineRoute
+import de.quervia.app.map.mapRequests
 import de.quervia.app.planner.CAR_NAVIGATE
 import de.quervia.app.planner.EndpointDialog
 import de.quervia.app.planner.GOOGLE_NAVIGATION
@@ -83,6 +84,7 @@ open class QuerviaApplication : Application() {
         MapLibre.getInstance(this)
         // Tile URLs carry z/x/y; MapLibre logs them for failed and cancelled requests, which puts the viewed area into the system log.
         HttpRequestUtil.setLogEnabled(false)
+        HttpRequestUtil.setOkHttpClient(mapRequests(::currentEndpoint))
     }
 
     // A deterministic adapter is injected only by in-process instrumentation tests.

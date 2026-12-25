@@ -8,9 +8,14 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.core.graphics.Insets
@@ -60,6 +65,18 @@ internal class PlannerKeyboardTest {
         }
     }
 
+    /** The keyboard's process. [behind], it carries out the app's hiding only later, by calling what is in [carriedOut]. */
+    private var behind = false
+
+    /** Its keyboard is hidden already: Android drops the request and never answers it. */
+    private var hidden = false
+    private val carriedOut = mutableListOf<() -> Unit>()
+
+    /** The planning's window has the focus until a dialog opens over it. */
+    private val window = object : WindowInfo {
+        override var isWindowFocused by mutableStateOf(true)
+    }
+
     /** On its own, so that what it reads composes nothing else again. */
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -70,11 +87,19 @@ internal class PlannerKeyboardTest {
     @Before fun showTheFields() = compose.setContent {
         view = LocalView.current
         SeeTheKeyboard()
-        CompositionLocalProvider(LocalSoftwareKeyboardController provides android) {
+        CompositionLocalProvider(LocalSoftwareKeyboardController provides android, LocalWindowInfo provides window) {
             ProvidePlannerKeyboard(
                 hold = { millis ->
                     left = millis
                     CompletableDeferred<Unit>().also { hold = it }.await()
+                },
+                hideAndHear = { done ->
+                    if (behind) {
+                        carriedOut += done
+                    } else if (!hidden) {
+                        done()
+                    }
+                    !hidden
                 }
             ) {
                 SideEffect { composed++ }
@@ -206,12 +231,14 @@ internal class PlannerKeyboardTest {
         compose.runOnIdle { assertEquals("sending the search hides the keyboard", false, seen) }
     }
 
-    /** The window counts it as gone at once, but its process can hide it only after the next field was tapped. */
-    @Test fun aKeyboardHiddenAsSoonAsItWasThereDoesNotTakeTheNextFieldsAlong() {
+    /** The window counts it as gone at once, but its process hides it only after the next field was tapped. */
+    @Test fun aHidingCarriedOutOnlyAtTheNextFieldDoesNotLeaveItWithoutAKeyboard() {
+        behind = true
         sendAtOnceAndLetGo()
         tap("startField")
         asked = 0
         keyboard(true)
+        compose.runOnIdle { carriedOut.forEach { it() } }
         keyboard(false)
         letItStay()
         assertLeft(there = true, requests = 1)
@@ -220,6 +247,7 @@ internal class PlannerKeyboardTest {
 
     /** One tap can ask for the keyboard twice, and the second request can bring it back after the search was sent. */
     @Test fun aKeyboardThatCameBackAfterTheSearchDoesNotLeaveTheNextFieldWithoutOne() {
+        behind = true
         sendAtOnceAndLetGo()
         keyboard(true)
         tap("startField")
@@ -230,28 +258,87 @@ internal class PlannerKeyboardTest {
         compose.onNodeWithTag("startField").assertIsFocused()
     }
 
-    /** Also one that stood: the next field was tapped before the keyboard went. */
-    @Test fun aHidingThatComesOnlyAtTheNextFieldDoesNotLeaveItWithoutAKeyboard() {
+    /** However long the first one stood. */
+    @Test fun aLateHidingOfAKeyboardThatStoodDoesNotTakeTheNextOneAlong() {
+        behind = true
         tap("destinationField")
         keyboard(true)
         letItStay()
         letGoOfTheField()
+        keyboard(false)
         tap("startField")
         asked = 0
+        keyboard(true)
         keyboard(false)
         letItStay()
         assertLeft(there = true, requests = 1)
     }
 
-    /** The usual search: the keyboard stood while typing, so nothing is on its way once it was sent. */
-    @Test fun afterASearchTypedOnAKeyboardThatStoodTheNextOneStaysClosed() {
-        tap("destinationField")
+    /** A place picked or a search sent within a second, on a phone whose keyboard keeps up. */
+    @Test fun afterAQuickVisitToAFieldTheNextKeyboardTheUserClosesStaysClosed() {
+        sendAtOnceAndLetGo()
+        assertAKeyboardClosedAtOnceStaysClosed("startField")
+    }
+
+    /** Also when it was behind, but has caught up before the next field was tapped. */
+    @Test fun afterAHidingCarriedOutInTimeAClosedKeyboardStaysClosed() {
+        behind = true
+        sendAtOnceAndLetGo()
+        compose.runOnIdle { carriedOut.forEach { it() } }
+        assertAKeyboardClosedAtOnceStaysClosed("startField")
+    }
+
+    @Test fun whereNothingWasLeftToHideAClosedKeyboardStaysClosed() {
+        hidden = true
+        sendAtOnceAndLetGo()
+        assertAKeyboardClosedAtOnceStaysClosed("startField")
+    }
+
+    /** Some keyboard may never say that it has hidden. */
+    @Test fun aHidingNeverHeardOfIsNotWaitedForWithoutEnd() {
+        behind = true
+        sendAtOnceAndLetGo()
+        letItStay(LATE_MILLIS)
+        assertAKeyboardClosedAtOnceStaysClosed("startField")
+    }
+
+    /** Seen for a second it has arrived, even while its process is behind. */
+    @Test fun onAProcessThatIsBehindAKeyboardClosedAfterASecondStaysClosed() {
+        behind = true
+        sendAtOnceAndLetGo()
+        tap("startField")
+        asked = 0
+        keyboard(true)
+        letItStay(ARRIVED_MILLIS)
+        keyboard(false)
+        letItStay()
+        assertLeft(there = false, requests = 0)
+    }
+
+    /** The time dialog's fields have a keyboard of their own, in the same place on the screen. */
+    @Test fun theKeyboardOfADialogIsLeftAlone() {
+        tap("startField")
+        letGoOfTheField()
+        asked = 0
+        compose.runOnIdle { window.isWindowFocused = false }
         keyboard(true)
         letItStay()
-        compose.onNodeWithTag("destinationField").performTextInput("Bonn")
-        compose.sendSearch("destinationField")
+        assertLeft(there = true, requests = 0)
+        compose.runOnIdle { window.isWindowFocused = true }
+        compose.waitForIdle()
+        letItStay()
+        assertLeft(there = true, requests = 0)
+    }
+
+    @Test fun aKeyboardThatOpensAgainAndAgainIsNotHiddenWithoutEnd() {
+        tap("startField")
         letGoOfTheField()
-        assertAKeyboardClosedAtOnceStaysClosed("startField")
+        asked = 0
+        repeat(4) {
+            keyboard(true)
+            letItStay()
+        }
+        assertLeft(there = true, requests = 2)
     }
 
     /** Asked between two hidings on their way, it would run into the second. */
@@ -318,7 +405,7 @@ internal class PlannerKeyboardTest {
             keyboard(false)
             letItStay()
         }
-        assertLeft(there = false, requests = 2)
+        assertLeft(there = false, requests = 1)
     }
 
     /** The keyboard can come and go too quickly for the app to see it, also the one it asked for. */

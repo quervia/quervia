@@ -108,7 +108,7 @@ internal fun switchMinutes(seconds: Double, transit: Boolean) =
 internal fun switchDuration(seconds: Double, transit: Boolean): String {
     val minutes = switchMinutes(seconds, transit)
     if (minutes < MINUTES_PER_HOUR) return durationMinutes(minutes, NBSP)
-    return "${minutes / MINUTES_PER_HOUR}:${"%02d".format(minutes % MINUTES_PER_HOUR)}${NBSP}h"
+    return "${minutes / MINUTES_PER_HOUR}:${"%02d".format(Locale.ROOT, minutes % MINUTES_PER_HOUR)}${NBSP}h"
 }
 
 /** Distances are shown and spoken in steps a rider can judge: 10 m below 100 m, 50 m below 1 km, then tenths of a kilometre. */

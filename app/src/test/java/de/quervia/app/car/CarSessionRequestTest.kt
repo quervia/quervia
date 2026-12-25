@@ -26,6 +26,7 @@ import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
 import de.quervia.app.planner.NavigationRequest
 import de.quervia.app.planner.PHONE_NAVIGATE
+import de.quervia.app.transit.TravelMode
 import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -162,5 +163,23 @@ class CarRequestsTest {
         requests.offer(dom)
         now += 30_000
         assertNull("a phone search is not replayed on a later drive", requests.take())
+    }
+
+    @Test fun aWayOnFootNeverReachesTheCarEveryOtherModeDoes() {
+        val requests = CarRequests { 0L }
+        fun to(mode: TravelMode?) = NavigationRequest.Search("Kölner Dom", mode = mode)
+        val others = listOf(null) + (TravelMode.entries - TravelMode.WALK)
+        for (mode in others) {
+            requests.offer(to(mode))
+            assertEquals(to(mode), requests.take())
+        }
+        requests.offer(to(TravelMode.CAR))
+        requests.offer(to(TravelMode.WALK))
+        assertNull("nor does the drive asked for before it", requests.take())
+
+        val received = mutableListOf<NavigationRequest>()
+        requests.receiver = received::add
+        (others + TravelMode.WALK).forEach { requests.offer(to(it)) }
+        assertEquals(others.map(::to), received)
     }
 }

@@ -60,6 +60,7 @@ import de.quervia.app.planner.PlannerScreen
 import de.quervia.app.planner.PlannerStores
 import de.quervia.app.planner.PlannerViewModel
 import de.quervia.app.planner.navigationRequest
+import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.departureNow
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.QuerviaTheme
@@ -286,7 +287,12 @@ internal class CarRequests(private val now: () -> Long = SystemClock::elapsedRea
     var receiver: ((NavigationRequest) -> Unit)? = null
     private var pending: Pair<Long, NavigationRequest>? = null
 
+    /** The car only guides by car: a way on foot stays on the phone, and a request still waiting for the car is out of date with it. */
     fun offer(request: NavigationRequest) {
+        if (request.mode == TravelMode.WALK) {
+            pending = null
+            return
+        }
         val active = receiver
         if (active == null) pending = now() to request else active(request)
     }

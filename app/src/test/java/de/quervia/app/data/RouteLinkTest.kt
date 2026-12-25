@@ -24,6 +24,22 @@ class RouteLinkTest {
         assertEquals(SharedRoute(zoo, dom, TravelMode.BICYCLE), RouteLink.parse("HTTPS://QUERVIA.DE/route#$fragment"))
     }
 
+    @Test fun `each mode of a link opens that mode, any other the bicycle`() {
+        val modes = mapOf(
+            "bicycle" to TravelMode.BICYCLE,
+            "transit" to TravelMode.TRANSIT,
+            "car" to TravelMode.CAR,
+            "walk" to TravelMode.WALK,
+            "boat" to TravelMode.BICYCLE,
+            "" to TravelMode.BICYCLE
+        )
+        for ((name, mode) in modes) {
+            val written = fragment.replace("mode=bicycle", "mode=$name")
+            assertEquals(name, SharedRoute(zoo, dom, mode), RouteLink.parse("https://quervia.de/route#$written"))
+            assertEquals(name, SharedRoute(zoo, dom, mode), RouteLink.parse("https://quervia.de/route", written))
+        }
+    }
+
     @Test fun `the website's intent link passes the route as an extra`() {
         assertEquals(SharedRoute(zoo, dom, TravelMode.BICYCLE), RouteLink.parse("https://quervia.de/route", fragment))
         // The link's own part wins over an extra.
@@ -33,13 +49,13 @@ class RouteLinkTest {
 
     @Test fun `stations, names and missing parts are read as the website writes them`() {
         val route = RouteLink.parse(
-            "https://quervia.de/route#from=50.9429%2C6.9589&fromName=K%C3%B6ln+Hbf&fromStation=1&to=-33.85%2C151.2&mode=walk"
+            "https://quervia.de/route#from=50.9429%2C6.9589&fromName=K%C3%B6ln+Hbf&fromStation=1&to=-33.85%2C151.2&mode=car"
         )
         assertEquals(
             SharedRoute(
                 Endpoint(MapPoint(50.9429, 6.9589), "Köln Hbf", station = true),
                 Endpoint(MapPoint(-33.85, 151.2)),
-                TravelMode.BICYCLE
+                TravelMode.CAR
             ),
             route
         )

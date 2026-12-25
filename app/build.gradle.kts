@@ -136,6 +136,8 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
+    // The car's session and map on an imitated car display. Robolectric is for the JVM; on a device Espresso would mistake it for one.
+    androidTestImplementation("androidx.car.app:app-testing:1.8.0") { exclude(group = "org.robolectric") }
     androidTestUtil("androidx.test:orchestrator:1.6.1")
     // Compose pulls in Espresso 3.5, which fails on Android 17 (InputManager.getInstance no longer exists).
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")

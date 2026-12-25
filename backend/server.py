@@ -37,7 +37,7 @@ from motis import (
     UNREADABLE as MOTIS_UNREADABLE,
 )
 from release import JSON, MANIFEST, Location, Release
-from services import Photon, Services, closure_areas, motorway_stretches
+from services import Photon, Roads, Services, closure_areas, motorway_stretches
 from transit import NotPlannable, TimedOut, Unavailable, distance
 
 TILE_PATH = re.compile(r"/tiles/(\d{1,2})/(\d{1,7})/(\d{1,7})\Z")
@@ -137,26 +137,31 @@ def around_closures(services: Services, release: Release, start: Location, desti
     closures, and those it no longer passes go out as "avoided". When planning again fails or takes too long, the route through
     the closure goes out with the closure named."""
     found = services.car.route(release, start, destination)
-    classes = found.pop("classes", None)
-    motorway = motorway_stretches(classes)
-    incidents = services.incidents.on(found, motorway)
+    roads = Roads.of(found)
+    incidents = services.incidents.on(found, roads)
     if incidents is None:
-        return found, motorway, None
-    unchanged = found, motorway, {**incidents, "avoided": []}
+        return found, motorway_stretches(roads.classes), None
     closures = incidents["closures"]
+    unchanged = found, motorway_stretches(roads.classes), for_client(incidents, [])
     if not closures or not (release.graph("car") or {}).get("landmarks"):
         return unchanged
     try:
-        other = services.car.route(release, start, destination, avoid=closure_areas(found["coordinates"], closures, classes))
+        other = services.car.route(release, start, destination, avoid=closure_areas(found["coordinates"], closures, roads))
     except (Unavailable, NotPlannable):
         return unchanged
-    other_motorway = motorway_stretches(other.pop("classes", None))
-    other_incidents = services.incidents.on(other, other_motorway)
+    other_roads = Roads.of(other)
+    other_incidents = services.incidents.on(other, other_roads)
     if other_incidents is None or len(other_incidents["closures"]) >= len(closures):
         return unchanged
     still = {closure["id"] for closure in other_incidents["closures"]}
     avoided = [{"road": closure["road"], "text": closure["text"]} for closure in closures if closure["id"] not in still]
-    return other, other_motorway, {**other_incidents, "avoided": avoided}
+    return other, motorway_stretches(other_roads.classes), for_client(other_incidents, avoided)
+
+
+def for_client(incidents: dict[str, list[JSON]], avoided: list[JSON]) -> JSON:
+    """The incidents as the app and the website read them, without the spots only the planning needs."""
+    shown = {key: [{name: value for name, value in item.items() if name != "spots"} for item in found] for key, found in incidents.items()}
+    return {**shown, "avoided": avoided}
 
 
 def departure(date: object, time: object) -> tuple[str, str]:

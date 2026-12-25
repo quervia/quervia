@@ -3,6 +3,7 @@ transit.Unavailable (GraphHopper also transit.NotPlannable for a route it unders
 Services bundle instead of global URLs, so tests hand in their own and a request can never reach the wrong service.
 """
 
+import bisect
 import http.client
 import itertools
 import json
@@ -126,7 +127,7 @@ def graphhopper_step(
 
 
 # What GraphHopper is asked to name per stretch of a route; see graphhopper_route.
-CAR_DETAILS = ("road_class",)
+CAR_DETAILS = ("road_class", "road_class_link", "edge_id")
 BICYCLE_DETAILS = ("road_class", "car_access")
 # The kinds of way an unnamed step leads onto, by road class; any other road class is a "road".
 WAY_KINDS = {
@@ -147,6 +148,18 @@ T = TypeVar("T")
 
 # A ring of [lon, lat], closed.
 Area = list[list[float]]
+
+
+@dataclass(frozen=True)
+class Closed:
+    """A spot of a closed road (closure_areas), and the kind of road blocked there: its road class and whether it is a slip
+    road, each None when unknown."""
+
+    area: Area
+    road_class: str | None = None
+    link: bool | None = None
+
+
 # GraphHopper's road classes as its details name them; anything else is left out of the custom model's expression.
 ROAD_CLASS = re.compile(r"[a-z_]+")
 # Planning around a closure across Germany took up to 23 s (measured 7.12.2026); the route through the closure, with the
@@ -161,7 +174,7 @@ class GraphHopper:
         self.url, self.kind = url, kind
         self._pool = HttpPool(url)
 
-    def route(self, release: Release, start: Location, destination: Location, avoid: list[tuple[Area, str | None]] | None = None) -> JSON:
+    def route(self, release: Release, start: Location, destination: Location, avoid: list[Closed] | None = None) -> JSON:
         """The route in the shape the app reads. release judges whether a point GraphHopper cannot place lies outside the graph.
         avoid: areas the route must not touch (closure_areas); such a route is planned without contraction hierarchies, over the
         car graph's landmarks, which takes seconds instead of milliseconds across Germany, so it is asked only when needed and
@@ -228,28 +241,27 @@ class GraphHopper:
             raise Unavailable(self.kind) from error
 
 
-def avoiding(areas: list[tuple[Area, str | None]]) -> JSON:
-    """GraphHopper's custom model that blocks the roads of the closed class touching one of the areas: a bridge or a side road
-    crossing the closed stretch stays open, for it may be the way around. Raising a road's cost is all a request may do on top
-    of the landmarks, and blocking is that."""
-    ids = [f"closed{index}" for index in range(len(areas))]
-    by_class: dict[str | None, list[str]] = {}
-    for id, (_, road_class) in zip(ids, areas, strict=True):
-        by_class.setdefault(road_class if road_class and ROAD_CLASS.fullmatch(road_class) else None, []).append(id)
+def avoiding(spots: list[Closed]) -> JSON:
+    """GraphHopper's custom model that blocks the roads of the closed kind touching one of the spots: a bridge or a side road
+    crossing there stays open, for it may be the way around. Raising a road's cost is all a request may do on top of the
+    landmarks, and blocking is that."""
+    ids = [f"closed{index}" for index in range(len(spots))]
+    by_kind: dict[str, list[str]] = {}
+    for id, spot in zip(ids, spots, strict=True):
+        known = spot.road_class if spot.road_class and ROAD_CLASS.fullmatch(spot.road_class) else None
+        kind = f" && road_class == {known.upper()}" if known else ""
+        kind += "" if spot.link is None else (" && road_class_link" if spot.link else " && !road_class_link")
+        by_kind.setdefault(kind, []).append(id)
     return {
         "areas": {
             "type": "FeatureCollection",
             "features": [
-                {"type": "Feature", "id": id, "properties": {}, "geometry": {"type": "Polygon", "coordinates": [area]}}
-                for id, (area, _) in zip(ids, areas, strict=True)
+                {"type": "Feature", "id": id, "properties": {}, "geometry": {"type": "Polygon", "coordinates": [spot.area]}}
+                for id, spot in zip(ids, spots, strict=True)
             ],
         },
         "priority": [
-            {
-                "if": f"({' || '.join(f'in_{id}' for id in members)})" + (f" && road_class == {road_class.upper()}" if road_class else ""),
-                "multiply_by": "0",
-            }
-            for road_class, members in by_class.items()
+            {"if": f"({' || '.join(f'in_{id}' for id in members)}){kind}", "multiply_by": "0"} for kind, members in by_kind.items()
         ],
     }
 
@@ -279,6 +291,8 @@ def graphhopper_route(answer: JSON, car: bool, heights: bool = False) -> JSON:
     route: JSON = {"coordinates": coordinates, "meters": meters, "seconds": seconds, "steps": steps}
     if car:
         route["classes"] = classes
+        route["links"] = per_stretch(path.get("details"), "road_class_link", len(coordinates) - 1, bool)
+        route["edges"] = per_stretch(path.get("details"), "edge_id", len(coordinates) - 1, int)
         return route
     add_ways(route, classes, per_stretch(path.get("details"), "car_access", len(coordinates) - 1, bool))
     if heights:
@@ -473,9 +487,11 @@ def jams_on_route(
     return sorted(found, key=lambda jam: jam["from"])
 
 
-def passed(hits: dict[tuple[int, int], list[tuple[float, float]]], index: int, points: list[Any]) -> list[float] | None:
+def passed(
+    hits: dict[tuple[int, int], list[tuple[float, float]]], index: int, points: list[Any], detour: float = JAM_DETOUR
+) -> list[float] | None:
     """Metres along the route where it passes each of a jam's or closure's points, in their order; None when it does not pass
-    them all in order, or strays between the first and the last (JAM_STRETCH)."""
+    them all in order, or strays between the first and the last (JAM_STRETCH, detour)."""
     places: list[float] = []
     for number in range(len(points)):
         after = places[-1] if places else -1.0
@@ -483,31 +499,238 @@ def passed(hits: dict[tuple[int, int], list[tuple[float, float]]], index: int, p
         if not ahead:
             return None
         places.append(min(ahead)[1])
-    if len(places) < 2 or places[-1] - places[0] > meters_along(points) * JAM_STRETCH + JAM_DETOUR:
+    if len(places) < 2 or places[-1] - places[0] > meters_along(points) * JAM_STRETCH + detour:
         return None
     return places
 
 
-def incidents_on_route(coordinates: list[list[float]], incidents: list[Any], cells: JamCells, motorway: list[bool] | None) -> list[JSON]:
-    """Closures or notices (roadworks, accidents) the route drives through in their direction, in order along it, matched like
-    jams_on_route: id, from and to in metres along the route, road, kind and the publication's own text."""
+# How far beside a route a closure's or notice's drawn line may lie, and how much their directions may differ. Of the 530
+# closures of 25.12.2026 a car route can drive through, 92 % lay within 8 m of it and 96 % within 20 m.
+LINE_NEAR = 20.0
+LINE_TURN = math.cos(math.radians(40))
+# The route and the line are compared in steps of this many metres, shorter ones for a line of a few metres.
+LINE_STEP = 5.0
+# Between two junctions a route cannot leave the road it is on. So an edge of it is closed when it runs beside the line from the
+# start of either to the end of either, give or take this many metres; one that parts from the line on the way is another road
+# that only leaves or joins the closed one at a narrow angle, as a slip road does.
+LINE_ENDS = 25.0
+# ... or when the edge runs beside the line for this share of itself, or for this share of the line, however they end.
+LINE_SHARE = 0.8
+# The roads together must follow the line for this long, or a third of it: a junction's own short edges can lie along a closed
+# street the route only crosses.
+LINE_FOLLOWS = 30.0
+# A slip road counts for a closed main carriageway, and the other way round, only when the route covers this share of the line:
+# beside its mouth a slip road runs along the motorway for up to 200 m.
+OTHER_KIND = 0.6
+# How near the route must pass both ends of a stretch known by these alone, and how much longer than straight it may run between.
+ENDS_NEAR = 30.0
+ENDS_DETOUR = 100.0
+
+
+@dataclass(frozen=True)
+class Roads:
+    """What GraphHopper says about each stretch of a car route: its road class, whether it is a slip road, and which edge of
+    the graph (a road from junction to junction) it belongs to; None for what it does not say."""
+
+    classes: list[str | None] | None = None
+    links: list[bool | None] | None = None
+    edges: list[int | None] | None = None
+
+    @classmethod
+    def of(cls, route: JSON) -> Self:
+        """Takes them out of the route, for they are not for the client."""
+        return cls(route.pop("classes", None), route.pop("links", None), route.pop("edges", None))
+
+
+# An edge of the route by its number (Course.edge), and from and to in metres along the route.
+Span = tuple[int, float, float]
+
+
+class Course:
+    """A car route prepared for finding the closures on it."""
+
+    def __init__(self, coordinates: list[list[float]], roads: Roads) -> None:
+        self.coordinates, self.roads = coordinates, roads
+        self.along = list(itertools.accumulate((metres(a, b) for a, b in itertools.pairwise(coordinates)), initial=0.0))
+        # Per stretch the number of its edge, counted along the route: an edge driven twice is two.
+        edges: list[int | None] = roads.edges or [None] * (len(coordinates) - 1)
+        self.edge = list(itertools.accumulate((a != b for a, b in itertools.pairwise(edges)), initial=0))
+        self.bounds: dict[int, tuple[float, float]] = {}
+        for index, number in enumerate(self.edge):
+            self.bounds[number] = (self.bounds.get(number, (self.along[index], 0.0))[0], self.along[index + 1])
+        self.cells: dict[Cell, list[int]] = {}
+        for index, (a, b) in enumerate(itertools.pairwise(coordinates)):
+            (x1, y1), (x2, y2) = cell(min(a[0], b[0]), min(a[1], b[1])), cell(max(a[0], b[0]), max(a[1], b[1]))
+            for key in itertools.product(range(x1, x2 + 1), range(y1, y2 + 1)):
+                self.cells.setdefault(key, []).append(index)
+
+    def place(self, along: float) -> list[float]:
+        """[lon, lat] this many metres along the route."""
+        index = min(max(bisect.bisect_right(self.along, along) - 1, 0), len(self.coordinates) - 2)
+        a, b = self.coordinates[index], self.coordinates[index + 1]
+        length = self.along[index + 1] - self.along[index]
+        share = 0.0 if length == 0 else min(1.0, (along - self.along[index]) / length)
+        return [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share]
+
+    def spot(self, edge: int, wanted: float) -> float:
+        """The metre of the route nearest to the wanted one where an area blocks this edge. GraphHopper looks at an edge only when
+        the area reaches the box around the edge's two ends, so one in the bend of a loop or a winding road blocks nothing."""
+        start, end = self.bounds[edge]
+        ends = (self.place(start), self.place(end))
+        reach = math.degrees(CLOSED_HALF_WIDTH / 2 / EARTH_RADIUS)
+        (west, east), (south, north) = (sorted(point[axis] for point in ends) for axis in (0, 1))
+        pieces = max(1, math.ceil((end - start) / CLOSED_HALF_WIDTH))
+        seen = []
+        for piece in range(pieces):
+            along = start + (end - start) * (piece + 0.5) / pieces
+            lon, lat = self.place(along)
+            if west - reach <= lon <= east + reach and south - reach <= lat <= north + reach:
+                seen.append(along)
+        if any(abs(along - wanted) <= CLOSED_HALF_WIDTH for along in seen) or not seen:
+            return wanted
+        return min(seen, key=lambda along: abs(along - wanted))
+
+    def candidates(self, cells: JamCells) -> set[int]:
+        """The incidents with a point in or next to a cell of the route."""
+        return {
+            index
+            for x, y in {(x + dx, y + dy) for x, y in self.cells for dx in (-1, 0, 1) for dy in (-1, 0, 1)} & cells.keys()
+            for index, _ in cells[x, y]
+        }
+
+    def follows(self, line: list[list[float]], both: bool, slip: bool | None) -> list[Span]:
+        """Where the route drives along the line in its direction (with both, in either), for each edge that does."""
+        length = meters_along(line)
+        if length <= 0:
+            return []
+        step = min(LINE_STEP, length / 4)
+        origin, scale = line[0], math.cos(math.radians(line[0][1]))
+
+        def flat(point: list[float]) -> tuple[float, float]:
+            return (math.radians(point[0] - origin[0]) * scale * EARTH_RADIUS, math.radians(point[1] - origin[1]) * EARTH_RADIUS)
+
+        samples = headed(stepped([flat(point) for point in line], step), max(1, math.ceil(10 / step)))
+        grid: dict[Cell, list[int]] = {}
+        for number, (x, y, _, _) in enumerate(samples):
+            grid.setdefault((math.floor(x / LINE_NEAR), math.floor(y / LINE_NEAR)), []).append(number)
+
+        def beside(x: float, y: float, dx: float, dy: float) -> int | None:
+            """The nearest place of the line beside this one of the route, when the line runs the same way there."""
+            column, row = math.floor(x / LINE_NEAR), math.floor(y / LINE_NEAR)
+            near = [n for i in (-1, 0, 1) for j in (-1, 0, 1) for n in grid.get((column + i, row + j), ())]
+            for distance, number in sorted((math.hypot(samples[n][0] - x, samples[n][1] - y), n) for n in near):
+                if distance > LINE_NEAR:
+                    break
+                sx, sy, hx, hy = samples[number]
+                turn = hx * dx + hy * dy
+                # Past the line's end its last place stays the nearest, but the route is no longer beside it.
+                if (abs(turn) if both else turn) >= LINE_TURN and abs((x - sx) * hx + (y - sy) * hy) <= step:
+                    return number
+            return None
+
+        near_cells = {(x + dx, y + dy) for x, y in (cell(*point) for point in line) for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+        west, east = min(x for x, *_ in samples) - LINE_NEAR, max(x for x, *_ in samples) + LINE_NEAR
+        south, north = min(y for _, y, *_ in samples) - LINE_NEAR, max(y for _, y, *_ in samples) + LINE_NEAR
+        # Per edge, in order: where the route runs beside the line, and beside which of its places.
+        beside_line: dict[int, list[tuple[float, float, int]]] = {}
+        for index in sorted({index for key in near_cells for index in self.cells.get(key, ())}):
+            (ax, ay), (bx, by) = flat(self.coordinates[index]), flat(self.coordinates[index + 1])
+            run = math.hypot(bx - ax, by - ay)
+            if run == 0 or max(ax, bx) < west or min(ax, bx) > east or max(ay, by) < south or min(ay, by) > north:
+                continue
+            pieces = math.ceil(run / step)
+            for piece in range(pieces):
+                share = (piece + 0.5) / pieces
+                nearest = beside(ax + (bx - ax) * share, ay + (by - ay) * share, (bx - ax) / run, (by - ay) / run)
+                if nearest is None:
+                    continue
+                begin, piece_length = self.along[index], (self.along[index + 1] - self.along[index]) / pieces
+                found = (begin + piece_length * piece, begin + piece_length * (piece + 1), nearest)
+                beside_line.setdefault(self.edge[index], []).append(found)
+
+        def covered(edges: list[int]) -> float:
+            """The share of the line the route runs beside on these edges, from the first to the last place on each."""
+            numbers = [[number for _, _, number in beside_line[edge]] for edge in edges]
+            return min(1.0, sum(max(found) - min(found) + 1 for found in numbers) / len(samples))
+
+        def keeps_to_it(edge: int) -> bool:
+            """Whether the route and the line do not part on the way along the edge."""
+            (start, end), places = self.bounds[edge], beside_line[edge]
+            (first, _, entered), (_, last, left) = places[0], places[-1]
+            if left < entered:
+                # Driven against the way it is drawn.
+                entered, left = len(samples) - 1 - entered, len(samples) - 1 - left
+            begins = min(first - start, entered * step) <= LINE_ENDS
+            ends = min(end - last, (len(samples) - 1 - left) * step) <= LINE_ENDS
+            return (begins and ends) or mostly(edge)
+
+        def mostly(edge: int) -> bool:
+            (start, end), places = self.bounds[edge], beside_line[edge]
+            return places[-1][1] - places[0][0] >= LINE_SHARE * (end - start) or covered([edge]) >= LINE_SHARE
+
+        closed = [edge for edge in beside_line if keeps_to_it(edge)]
+        # The roads before and after the closure touch its ends for a few metres; they count only when there is nothing else.
+        closed = [edge for edge in closed if beside_line[edge][-1][1] - beside_line[edge][0][0] > LINE_ENDS or mostly(edge)] or closed
+        links = self.roads.links
+        if slip is not None and links and covered(closed) < OTHER_KIND:
+            link = {self.edge[index]: value for index, value in enumerate(links)}
+            closed = [edge for edge in closed if link[edge] is not (not slip)]
+        if covered(closed) * length < min(LINE_FOLLOWS, length / 3):
+            return []
+        return [(edge, beside_line[edge][0][0], beside_line[edge][-1][1]) for edge in closed]
+
+
+def stepped(line: list[tuple[float, float]], step: float) -> list[tuple[float, float]]:
+    """The line with places at most step apart."""
+    places = [line[0]]
+    for (ax, ay), (bx, by) in itertools.pairwise(line):
+        pieces = math.ceil(math.hypot(bx - ax, by - ay) / step)
+        places += [(ax + (bx - ax) * n / pieces, ay + (by - ay) * n / pieces) for n in range(1, pieces + 1)]
+    return places
+
+
+def headed(places: list[tuple[float, float]], reach: int) -> list[tuple[float, float, float, float]]:
+    """Each place with the direction the line has there, taken over reach places either side so that a small kink in the drawing
+    does not turn it."""
+    found = []
+    for index, (x, y) in enumerate(places):
+        (ax, ay), (bx, by) = places[max(0, index - reach)], places[min(len(places) - 1, index + reach)]
+        norm = math.hypot(bx - ax, by - ay) or 1.0
+        found.append((x, y, (bx - ax) / norm, (by - ay) / norm))
+    return found
+
+
+def incidents_on_route(coordinates: list[list[float]], incidents: list[Any], cells: JamCells, roads: Roads) -> list[JSON]:
+    """Closures or notices (roadworks, accidents) the route drives through in their direction, in order along it: id, from and
+    to in metres along the route, road, kind and the publication's own text; "spots" (metres along the route, one per closed
+    edge) is for closure_areas, not for the client. An incident with a drawn line counts when the route follows it, one known by
+    its ends when it passes both closely, and one placed by location codes, which lie at the junctions, like a jam."""
     if not incidents:
         return []
-    # A motorway incident must lie on the route's motorway, not on a road alongside; one on another road anywhere.
-    on_motorway = stretch_hits(coordinates, incidents, cells, motorway)
-    anywhere = stretch_hits(coordinates, incidents, cells, None) if motorway is not None else on_motorway
-    total = sum(metres(a, b) for a, b in itertools.pairwise(coordinates))
+    course = Course(coordinates, roads)
+    chosen = course.candidates(cells)
+    coded = {index for index in chosen if incidents[index].get("placed") != "line"}
+    hits: dict[tuple[int, int], list[tuple[float, float]]] = {}
+    motorway: dict[tuple[int, int], list[tuple[float, float]]] = {}
+    if coded:
+        few = {key: kept for key, value in cells.items() if (kept := [item for item in value if item[0] in coded])}
+        hits = stretch_hits(coordinates, incidents, few, None)
+        # A motorway incident must lie on the route's motorway, not on a road alongside.
+        motorway = stretch_hits(coordinates, incidents, few, motorway_stretches(roads.classes))
     found = []
-    for index, incident in enumerate(incidents):
+    for index in chosen:
+        incident = incidents[index]
         try:
-            hits = on_motorway if motorway_road(incident["road"]) else anywhere
-            places = passed(hits, index, incident["points"])
-            if places is None:
+            if index in coded:
+                spans = coded_spans(course, motorway if motorway_road(incident["road"]) else hits, index, incident)
+                margin = CLOSED_MARGIN
+            else:
+                spans, margin = course.follows(incident["points"], bool(incident.get("both")), incident.get("slip")), 0.0
+            if not spans:
                 continue
-            start_offset, end_offset = incident["offsets"]
-            start, end = max(0.0, places[0] + start_offset), min(total, max(0.0, places[-1] - end_offset))
-            # A stretch so short its offsets overlap is still on the route, at its first point.
-            end = max(start, end)
+            start, end = spans[0][1], spans[-1][2]
+            margin = min(margin, (end - start) / 3)
+            inner = [(edge, max(a, start + margin), min(b, end - margin)) for edge, a, b in spans]
             found.append(
                 {
                     "id": incident["id"],
@@ -516,6 +739,7 @@ def incidents_on_route(coordinates: list[list[float]], incidents: list[Any], cel
                     "road": incident["road"],
                     "kind": incident["kind"],
                     "text": incident["text"],
+                    "spots": [course.spot(edge, (a + b) / 2) for edge, a, b in inner if a <= b],
                 }
             )
         except UNREADABLE:
@@ -523,49 +747,70 @@ def incidents_on_route(coordinates: list[list[float]], incidents: list[Any], cel
     return sorted(found, key=lambda incident: incident["from"])
 
 
+def coded_spans(course: Course, hits: dict[tuple[int, int], list[tuple[float, float]]], index: int, incident: JSON) -> list[Span]:
+    """Where the route's edges lie inside an incident without a drawn line; nothing when it does not drive through it."""
+    points, offsets = incident["points"], incident["offsets"]
+    places = None
+    if incident.get("placed") == "ends":
+        close = {key: [hit for hit in value if hit[0] <= ENDS_NEAR] for key, value in hits.items() if key[0] == index}
+        places = passed(close, index, points, ENDS_DETOUR)
+        if places is None and incident.get("both"):
+            places = passed({(index, len(points) - 1 - key[1]): value for key, value in close.items()}, index, points[::-1], ENDS_DETOUR)
+    else:
+        places = passed(hits, index, points)
+    if places is None:
+        return []
+    start, end = max(0.0, places[0] + offsets[0]), min(course.along[-1], max(0.0, places[-1] - offsets[1]))
+    # A stretch so short its offsets overlap is still on the route, at its first point.
+    end = max(start, end)
+    return [(edge, max(start, a), min(end, b)) for edge, (a, b) in course.bounds.items() if a <= end and b >= start]
+
+
 def motorway_road(road: object) -> bool:
     return isinstance(road, str) and road.startswith("A")
 
 
-# Width either side of the closed carriageway that its area covers: the carriageway of the other direction lies 15 m and more
+# Half the length and width of the spot that blocks a closed road: the carriageway of the other direction lies 15 m and more
 # away, and it stays open.
 CLOSED_HALF_WIDTH = 4.0
-# The first and last metres of a closure stay out of its area: junction ramps leave and join there, and a closure's ends are
-# placed to a few tens of metres.
+# The first and last metres of a closure without a drawn line are not blocked: junction ramps leave and join there, and its
+# ends are placed to a few tens of metres.
 CLOSED_MARGIN = 60.0
 
 
-def closure_areas(
-    coordinates: list[list[float]], closures: list[JSON], classes: list[str | None] | None = None
-) -> list[tuple[Area, str | None]]:
-    """A narrow rectangle around each stretch of the route inside a closure (from incidents_on_route), so that only the closed
-    carriageway is blocked and not the other direction or the junctions at its ends. A closure shorter than both margins keeps
-    its middle stretch. classes: the road class of each stretch, which the area then blocks alone."""
-    areas: list[tuple[Area, str | None]] = []
-    along = 0.0
-    spans = []
-    for closure in closures:
-        start, end = closure["from"], closure["to"]
-        margin = min(CLOSED_MARGIN, (end - start) / 3)
-        spans.append((start + margin, end - margin))
-    for index, (a, b) in enumerate(itertools.pairwise(coordinates)):
-        length = metres(a, b)
-        if length > 0 and any(start < along + length and along < end for start, end in spans):
-            areas.append((rectangle(a, b), classes[index] if classes and index < len(classes) else None))
-        along += length
-    return areas
+def closure_areas(coordinates: list[list[float]], closures: list[JSON], roads: Roads) -> list[Closed]:
+    """A small square on the route at each spot of the closures (from incidents_on_route), so that only the closed road is
+    blocked: one spot closes an edge from junction to junction, and away from its ends no side street touches it."""
+    spots = sorted({spot for closure in closures for spot in closure["spots"]})
+    found: list[Closed] = []
+    along, stretches = 0.0, enumerate(itertools.pairwise(coordinates))
+    index, (a, b) = next(stretches)
+    for spot in spots:
+        while (length := metres(a, b)) == 0 or along + length < spot:
+            following = next(stretches, None)
+            if following is None:
+                return found
+            along += length
+            index, (a, b) = following
+        found.append(
+            Closed(
+                square(a, b, (spot - along) / length),
+                roads.classes[index] if roads.classes else None,
+                roads.links[index] if roads.links else None,
+            )
+        )
+    return found
 
 
-def rectangle(a: list[float], b: list[float]) -> Area:
-    """The ring CLOSED_HALF_WIDTH either side of the stretch from a to b."""
+def square(a: list[float], b: list[float], share: float) -> Area:
+    """The ring CLOSED_HALF_WIDTH around the place at this share of the stretch from a to b, turned along it."""
     scale = max(MIN_COS_LAT, math.cos(math.radians((a[1] + b[1]) / 2)))
     x, y = (b[0] - a[0]) * scale, b[1] - a[1]
-    norm = math.hypot(x, y)
-    width = math.degrees(CLOSED_HALF_WIDTH / EARTH_RADIUS) / norm
-    across = [-y * width / scale, x * width]
-    corners = [[a[0] + across[0], a[1] + across[1]], [b[0] + across[0], b[1] + across[1]]]
-    corners += [[b[0] - across[0], b[1] - across[1]], [a[0] - across[0], a[1] - across[1]]]
-    return [*corners, corners[0]]
+    size = math.degrees(CLOSED_HALF_WIDTH / EARTH_RADIUS) / math.hypot(x, y)
+    x, y = x * size, y * size
+    lon, lat = a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share
+    ring = [[lon + (i * x - j * y) / scale, lat + i * y + j * x] for i, j in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
+    return [*ring, ring[0]]
 
 
 def metres(a: list[float], b: list[float]) -> float:
@@ -622,18 +867,18 @@ class Traffic(Feed):
 
 
 class Incidents(Feed):
-    """The closures and the roadworks and accidents of the traffic information centre NRW."""
+    """The closures and the roadworks and accidents of the traffic information centre NRW and the cities."""
 
     def __init__(self, path: str, clock: Callable[[], float] = time.time) -> None:
         super().__init__(path, ("closures", "notices"), clock)
 
-    def on(self, route: JSON, motorway: list[bool] | None = None) -> dict[str, list[JSON]] | None:
+    def on(self, route: JSON, roads: Roads) -> dict[str, list[JSON]] | None:
         """The closures and notices on a car route; None when nothing is known about them right now."""
         known = self.lists()
         if known is None:
             return None
         try:
-            return {key: incidents_on_route(route["coordinates"], *known[key], motorway) for key in self.keys}
+            return {key: incidents_on_route(route["coordinates"], *known[key], roads) for key in self.keys}
         except (ArithmeticError, *UNREADABLE):
             return None
 

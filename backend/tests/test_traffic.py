@@ -237,6 +237,47 @@ class IncidentsTest(unittest.TestCase):
     def at(self, moment):
         return traffic.incidents(self.SAMPLE, self.A4, datetime.fromisoformat(moment))
 
+    def test_the_drawn_line_places_a_closure_with_its_directions_and_carriageway(self):
+        """VIZ.NRW draws the closed road itself; codes and ends only name the junctions around it."""
+        ends = """<tpegLinearLocation><tpegDirection>{}</tpegDirection>
+            <to><pointCoordinates><latitude>51.02</latitude><longitude>8.03</longitude></pointCoordinates></to>
+            <from><pointCoordinates><latitude>51.0</latitude><longitude>8.0</longitude></pointCoordinates></from></tpegLinearLocation>"""
+        codes = """<alertCLinear><alertCLocationCountryCode>D</alertCLocationCountryCode><alertCLocationTableNumber>1</alertCLocationTableNumber>
+            <alertCDirection><alertCDirectionCoded>positive</alertCDirectionCoded></alertCDirection>
+            <alertCMethod4PrimaryPointLocation><alertCLocation><specificLocation>2</specificLocation></alertCLocation></alertCMethod4PrimaryPointLocation>
+            <alertCMethod4SecondaryPointLocation><alertCLocation><specificLocation>1</specificLocation></alertCLocation></alertCMethod4SecondaryPointLocation>
+            </alertCLinear>"""
+        table = {"1": [8.0, 51.0, None, 2, "A7", "Nord"], "2": [8.05, 51.05, 1, None, "A7", "Süd"]}
+
+        def closure(line, direction="unknown", carriageway=None, places=codes):
+            position = f"<affectedCarriagewayAndLanes><carriageway>{carriageway}</carriageway></affectedCarriagewayAndLanes>"
+            body = f"""<situation id="c"><situationRecord><validity><validityStatus>active</validityStatus></validity>
+                <generalPublicComment><comment><values><value>Ausfahrt gesperrt</value></values></comment></generalPublicComment>
+                <groupOfLocations>{f"<supplementaryPositionalDescription>{position}</supplementaryPositionalDescription>" if carriageway else ""}
+                {ends.format(direction)}{places}<linearExtension><linearLineStringExtension><gmlLineString><coordinates>{line}</coordinates>
+                </gmlLineString></linearLineStringExtension></linearExtension></groupOfLocations>
+                <roadOrCarriagewayOrLaneManagementType>roadClosed</roadOrCarriagewayOrLaneManagementType></situationRecord></situation>"""
+            [found] = traffic.incidents(body.encode(), table, datetime.fromisoformat("2026-12-07T20:30:00+00:00"))["closures"]
+            return found
+
+        drawn = "8.0,51.0 8.001,51.001\n 8.03,51.02"
+        found = closure(drawn, carriageway="exitSlipRoad")
+        self.assertEqual(([[8.0, 51.0], [8.001, 51.001], [8.03, 51.02]], [0, 0]), (found["points"], found["offsets"]))
+        # The codes still name the road.
+        self.assertEqual(("line", "A7", True), (found["placed"], found["road"], found["slip"]))
+        self.assertNotIn("both", found)
+        self.assertIs(False, closure(drawn, carriageway="mainCarriageway")["slip"])
+        self.assertNotIn("slip", closure(drawn, carriageway="serviceRoad"))
+        self.assertIs(True, closure(drawn, direction="bothWays")["both"])
+        # Two points far apart may cut across a winding road; two close ones are a straight street.
+        self.assertEqual(["ends", "line"], [closure(line)["placed"] for line in ("8.0,51.0 8.03,51.02", "8.0,51.0 8.001,51.001")])
+        for unusable in ("", "8.0,51.0", "8.0,51.0 8.0,51.0", "8.0,51.0 x,51.02", "8.0 51.0 8.1 51.1", "8.0,51.0 8.0,151.0"):
+            with self.subTest(line=unusable):
+                found = closure(unusable)
+                self.assertEqual(("codes", [[8.0, 51.0], [8.05, 51.05]]), (found["placed"], found["points"]))
+                found = closure(unusable, places="")
+                self.assertEqual(("ends", [[8.0, 51.0], [8.03, 51.02]]), (found["placed"], found["points"]))
+
     def test_what_holds_now_is_a_closure_or_a_notice_with_its_text_and_line_in_the_direction_of_travel(self):
         found = self.at("2026-12-07T20:30:00+00:00")
         a4, a57 = found["closures"]

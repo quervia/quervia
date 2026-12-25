@@ -48,6 +48,7 @@ import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.map.LocalMapObstacles
 import de.quervia.app.map.MapObstacles
 import de.quervia.app.map.OfflineRoute
+import de.quervia.app.map.mapRequests
 import de.quervia.app.planner.CAR_NAVIGATE
 import de.quervia.app.planner.EndpointDialog
 import de.quervia.app.planner.GOOGLE_NAVIGATION
@@ -60,6 +61,7 @@ import de.quervia.app.planner.PlannerScreen
 import de.quervia.app.planner.PlannerStores
 import de.quervia.app.planner.PlannerViewModel
 import de.quervia.app.planner.navigationRequest
+import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.departureNow
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.QuerviaTheme
@@ -82,6 +84,7 @@ open class QuerviaApplication : Application() {
         MapLibre.getInstance(this)
         // Tile URLs carry z/x/y; MapLibre logs them for failed and cancelled requests, which puts the viewed area into the system log.
         HttpRequestUtil.setLogEnabled(false)
+        HttpRequestUtil.setOkHttpClient(mapRequests(::currentEndpoint))
     }
 
     // A deterministic adapter is injected only by in-process instrumentation tests.
@@ -286,7 +289,12 @@ internal class CarRequests(private val now: () -> Long = SystemClock::elapsedRea
     var receiver: ((NavigationRequest) -> Unit)? = null
     private var pending: Pair<Long, NavigationRequest>? = null
 
+    /** The car only guides by car: a way on foot stays on the phone, and a request still waiting for the car is out of date with it. */
     fun offer(request: NavigationRequest) {
+        if (request.mode == TravelMode.WALK) {
+            pending = null
+            return
+        }
         val active = receiver
         if (active == null) pending = now() to request else active(request)
     }

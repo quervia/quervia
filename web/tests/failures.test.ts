@@ -26,6 +26,10 @@ describe("wording", () => {
     expect(said({ kind: "nothing_found", planning: "car", regionalOnly: false }).text).toBe(
       "Für diese Punkte wurde keine Autoroute gefunden. Start oder Ziel an einer anderen Stelle wählen.",
     );
+    expect(said({ kind: "nothing_found", planning: "walk", regionalOnly: false })).toEqual({
+      text: "Für diese Punkte wurde kein Fußweg gefunden. Start oder Ziel an einer anderen Stelle wählen.",
+      recovery: "none",
+    });
   });
 
   test("outside the area names the point, the area and what the service plans there, and leads to that point", () => {
@@ -51,6 +55,13 @@ describe("wording", () => {
     expect(said({ kind: "outside_schedule", days: null }).text).toBe(
       "Für diese Zeit liegt kein Sollfahrplan vor. Bitte eine andere Zeit wählen.",
     );
+  });
+
+  test("a service that takes too long is named and can be asked again", () => {
+    expect(said({ kind: "timed_out", service: "transit" })).toEqual({
+      text: "Der eigene ÖPNV-Dienst braucht gerade zu lange. Bitte erneut versuchen.",
+      recovery: "retry",
+    });
   });
 
   test("too many requests says how long to wait", () => {
@@ -91,7 +102,7 @@ describe("wording", () => {
   });
 
   test("what the service does not offer has no next step", () => {
-    for (const what of ["car", "regional_only", "bike_and_ride", "rental"] as const) {
+    for (const what of ["car", "walk", "regional_only", "bike_and_ride", "rental"] as const) {
       expect(said({ kind: "not_offered", what }).recovery).toBe("none");
     }
     expect(said({ kind: "not_offered", what: "car" }).text).toBe(

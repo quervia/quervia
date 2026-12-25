@@ -40,20 +40,28 @@ internal object SilentGuidance : Guidance {
  * about two kilometres, so a driver can change lanes in time; "Jetzt …" leaves a few seconds to act. On foot everything is closer,
  * as streets and turns are; [WalkAnnouncer] says how. Speeds are in metres per second, distances in metres.
  */
-internal enum class Pace(val speeds: Speeds, val announcing: Announcing, val reached: Reached = Reached()) {
+internal enum class Pace(val speeds: Speeds, val announcing: Announcing, val reached: Reached) {
     BICYCLE(
         Speeds(default = 4.5, min = 2.0, max = 15.0),
-        Announcing(early = 100.0..300.0, now = 15.0..40.0, nowSeconds = 5.0, thenWithin = 100.0)
+        Announcing(early = 100.0..300.0, now = 15.0..40.0, nowSeconds = 5.0, thenWithin = 100.0),
+        Reached(destinationWayLeft = 50.0, leaps = Leaps.HELD_AT_THE_END)
     ),
     CAR(
         Speeds(default = 13.9, min = 2.0, max = 60.0),
-        Announcing(early = 150.0..1000.0, now = 30.0..200.0, nowSeconds = 6.0, thenWithin = 200.0, farFrom = 20.0)
+        Announcing(early = 150.0..1000.0, now = 30.0..200.0, nowSeconds = 6.0, thenWithin = 200.0, farFrom = 20.0),
+        Reached(destinationWayLeft = 50.0, leaps = Leaps.HELD_AT_THE_END)
     ),
     WALK(
         Speeds(default = 1.2, min = .7, max = 4.0),
         Announcing(early = 30.0..60.0, now = 10.0..15.0, nowSeconds = 10.0, thenWithin = 40.0),
         // Five metres are four seconds on foot: the head would show the next turn while the walker still looks for this one.
-        Reached(manoeuvre = 0.0, destination = 15.0, rightAfter = 50.0, destinationWayLeft = 30.0, wayHasToHold = true)
+        Reached(
+            manoeuvre = 0.0,
+            destination = 15.0,
+            rightAfter = 50.0,
+            destinationWayLeft = 30.0,
+            leaps = Leaps.HELD
+        )
     )
 }
 
@@ -83,16 +91,35 @@ internal class Announcing(
 /**
  * How far before its point a [manoeuvre] is passed, and how far before the end the [destination] is reached. A manoeuvre less
  * than [rightAfter] behind another one is listed as „direkt danach“. Beside the destination it is only reached with less than
- * [destinationWayLeft] of the way left: on foot it may lie behind the wall of a building the way leads around. With
- * [wayHasToHold] a place much farther along is not believed at once ([WalkPlace]).
+ * [destinationWayLeft] of the way left, as it may lie behind a building or on the other side of a river: twice [destination]
+ * leaves room for a corner just before it and for a position that lags, but not for a way around a block. [leaps]: what holds
+ * for a place much farther along; without it such a place is believed at once.
  */
 internal class Reached(
     val manoeuvre: Double = 5.0,
     val destination: Double = 25.0,
     val rightAfter: Double = 100.0,
     val destinationWayLeft: Double = Double.MAX_VALUE,
-    val wayHasToHold: Boolean = false
+    val leaps: Leaps? = null
 )
+
+/**
+ * When a place much farther along the way than the one where it goes on has to hold before it is believed ([RoutePlace]). Who has
+ * moved [setOff] metres away from where they began, in the averaged positions, and then stays at the destination for [staysSeconds]
+ * has arrived; [acrossToo] also where the position says they are across from it. There a position may be off by [strays] times its
+ * accuracy where that is more than the distances for a good one.
+ */
+internal enum class Leaps(val staysSeconds: Int, val setOff: Double, val strays: Double, val acrossToo: Boolean) {
+    /**
+     * Only behind the last turn, where a leap would end the guidance too early and costs no turn. The stay is longer than most
+     * traffic lights are red: the way there may pass one across from the destination. Nobody parks so near to it for anything else,
+     * so it needs no other condition. Nine positions in ten stray no farther than this.
+     */
+    HELD_AT_THE_END(staysSeconds = 60, setOff = 0.0, strays = 1.5, acrossToo = true),
+
+    /** Everywhere. The averages are so far apart after about ten metres of walking, but not by a straying position. */
+    HELD(staysSeconds = 40, setOff = 6.0, strays = 0.0, acrossToo = false)
+}
 
 /** Decides what to say along a street route, at most one thing per position. */
 internal interface TurnAnnouncer {
@@ -118,15 +145,22 @@ internal class SpeedMeter(private val pace: Pace, initial: Double?, private val 
     var speed = initial ?: pace.speeds.default
         private set
 
+    /** The first position of a new route is where it was asked for, so older than the time it is measured at. */
+    private var firstIsOld = initial != null
+
     fun measure(remaining: Double) {
         val time = clock()
-        last?.let { (then, before) ->
-            val seconds = (time - then) / MILLIS_PER_SECOND.toDouble()
-            if (seconds >= 1) {
-                val measured = ((before - remaining) / seconds).coerceIn(0.0, pace.speeds.max)
-                speed = (speed * SPEED_KEPT + measured * SPEED_MEASURED).coerceAtLeast(pace.speeds.min)
-            }
+        val (then, before) = last ?: return run { last = time to remaining }
+        val old = firstIsOld
+        firstIsOld = false
+        val seconds = (time - then) / MILLIS_PER_SECOND.toDouble()
+        // Positions often come a little sooner than a second apart; the older one stays until one is far enough from it.
+        if (seconds < 1) {
+            if (old) last = time to remaining
+            return
         }
+        val measured = ((before - remaining) / seconds).coerceIn(0.0, pace.speeds.max)
+        speed = (speed * SPEED_KEPT + measured * SPEED_MEASURED).coerceAtLeast(pace.speeds.min)
         last = time to remaining
     }
 

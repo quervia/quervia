@@ -43,6 +43,21 @@ export function required<T>(found: T | null | undefined, what: string): T {
 /** An element of the page by id; a missing one stops the script at once with its name, instead of failing later on null. */
 export const element = <T extends HTMLElement>(id: string) => required(document.getElementById(id), `#${id}`) as T;
 
+/** [run] at most once a frame, with the latest value given to it: a pointer reports more moves than the screen shows. */
+export function oncePerFrame<T>(run: (value: T) => void): (value: T) => void {
+  let latest: T;
+  let waiting = false;
+  return (value) => {
+    latest = value;
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(() => {
+      waiting = false;
+      run(latest);
+    });
+  };
+}
+
 export interface Action {
   label: string;
   run: () => void;
@@ -55,7 +70,8 @@ export function say(box: HTMLElement, text: string, error = false, action?: Acti
   if (action) {
     const next = button(null, action.label);
     next.addEventListener("click", action.run);
-    box.append(next);
+    // A space, not a margin: it stays on the line it ends, so a wrapped button starts where the text does.
+    box.append("\u2002", next);
   }
 }
 

@@ -1,6 +1,5 @@
 package de.quervia.app.planner
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -33,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.ACCURACY_PREFIX
-import de.quervia.app.data.Recovery
 import de.quervia.app.guidance.FirstLine
 import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NBSP
@@ -380,15 +378,17 @@ private fun RouteNotes(
     }
     // Asked once they are placed: before that the request finds no bounds and nothing scrolls. "Hinweise" comes into
     // view with them and stays at the top where the notes are higher than the panel. Where it would take more than half of
-    // the panel, e.g. across with a large font, the notes come first and it scrolls away above them.
+    // the panel, e.g. across with a large font, the notes come first and it scrolls away above them, and the blank above the
+    // first note with it: there the panel is hardly higher than that note.
     if (notesOpen) {
+        val blank = if (state.recalculable) 0 else with(LocalDensity.current) { FOOTER_TOP.roundToPx() }
         Column(
             Modifier.fillMaxWidth()
                 .bringIntoViewRequester(notesView).onPlaced { notes ->
                     if (notesTapped[0]) {
                         notesTapped[0] = false
                         val panel = panelHeight()
-                        val top = if (panel == 0 || 2 * toggleHeight <= panel) -toggleHeight else 0
+                        val top = if (panel == 0 || 2 * toggleHeight <= panel) -toggleHeight else blank
                         val bottom = if (panel == 0) notes.size.height else minOf(notes.size.height, top + panel)
                         scope.launch {
                             notesView.bringIntoView(Rect(0f, top.toFloat(), notes.size.width.toFloat(), bottom.toFloat()))
@@ -396,17 +396,7 @@ private fun RouteNotes(
                     }
                 }
         ) {
-            if (state.complete && state.error?.recovery != Recovery.RETRY) {
-                OutlinedButton(
-                    onClick = model::retry,
-                    enabled = !state.loading,
-                    shape = RoundedCornerShape(26.dp),
-                    border = BorderStroke(1.dp, colors.edgeOf(!state.loading)),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("planRoute")
-                ) {
-                    Text("Route neu berechnen", color = colors.labelOf(!state.loading))
-                }
-            }
+            if (state.recalculable) RecalculateButton("Route neu berechnen", state, model)
             SheetFooter(state, model.now(), settings, about = model::openAbout)
         }
     }

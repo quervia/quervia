@@ -15,25 +15,25 @@ class MapFrameTest {
     }
 
     @Test fun nothingIsCoveredBeforeTheControlsAreMeasured() {
-        assertNull(MapFrame().cover(null, listShown = false, chipsShown = false))
-        assertNull(MapFrame().apply { map = Rect(0f, 0f, 100f, 100f) }.cover(null, listShown = false, chipsShown = false))
-        assertNull(measured(chips = null).cover(null, listShown = false, chipsShown = true))
+        assertNull(MapFrame().cover(null, listShown = false, topCovered = false))
+        assertNull(MapFrame().apply { map = Rect(0f, 0f, 100f, 100f) }.cover(null, listShown = false, topCovered = false))
+        assertNull(measured(chips = null).cover(null, listShown = false, topCovered = true))
     }
 
     @Test fun uprightTheQuickChoicesCoverTheTopAndTheHighestControlTheBottom() {
-        assertEquals(MapCover(100f, 150f), measured().cover(null, listShown = false, chipsShown = true))
-        assertEquals(MapCover(0f, 150f), measured().cover(null, listShown = false, chipsShown = false))
+        assertEquals(MapCover(100f, 150f), measured().cover(null, listShown = false, topCovered = true))
+        assertEquals(MapCover(0f, 150f), measured().cover(null, listShown = false, topCovered = false))
     }
 
     @Test fun overTheStripOnlyTheAttributionCountsAtTheBottom() {
-        assertEquals(MapCover(0f, 60f), measured().cover(null, listShown = true, chipsShown = false))
+        assertEquals(MapCover(0f, 60f), measured().cover(null, listShown = true, topCovered = false))
     }
 
     @Test fun besideTheColumnTheStatusBarWithAirAndTheNavigationButtonsCount() {
         val beside = BesideColumn(statusBar = 250f, end = 120f, air = 40f)
-        assertEquals(MapCover(90f, 150f, right = 120f, fade = 40f), measured().cover(beside, listShown = true, chipsShown = true))
+        assertEquals(MapCover(90f, 150f, right = 120f, fade = 40f), measured().cover(beside, listShown = true, topCovered = true))
         val below = BesideColumn(statusBar = 100f, end = 0f, air = 40f)
-        assertEquals(MapCover(40f, 150f, fade = 40f), measured().cover(below, listShown = false, chipsShown = false))
+        assertEquals(MapCover(40f, 150f, fade = 40f), measured().cover(below, listShown = false, topCovered = false))
     }
 
     @Test fun thePlaceIsFramedOnceTheMapHasMadeRoomForItsSheet() {

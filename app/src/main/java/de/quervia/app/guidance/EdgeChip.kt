@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,22 +13,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import de.quervia.app.map.LocalShownNames
@@ -128,7 +126,6 @@ internal fun EdgeChip(map: MapLibreMap?, chip: EdgeChipView?, top: Float, bottom
             map.removeOnCameraIdleListener(idle)
         }
     }
-    var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
     val names = LocalShownNames.current
     BoxWithConstraints {
@@ -136,24 +133,39 @@ internal fun EdgeChip(map: MapLibreMap?, chip: EdgeChipView?, top: Float, bottom
         val height = constraints.maxHeight.toFloat()
         // Every move of the camera places the chip anew.
         val target = remember(moved, chip, width, height) { map.projection.toScreenLocation(LatLng(chip.at.latitude, chip.at.longitude)) }
-        val half = IntSize(size.width / 2, size.height / 2)
         val area = EdgeArea(width, height, top, bottom, with(density) { 12.dp.toPx() })
         val avoid = names?.boxes.orEmpty() + needleBox(width, top, right, density)
-        val spot = clearEdgeSpot(target.x, target.y, area, half, avoid) ?: return@BoxWithConstraints
-        ChipBody(
-            chip,
-            spot.angle,
-            Modifier.offset { IntOffset((spot.x - half.width).roundToInt(), (spot.y - half.height).roundToInt()) }
-                .onSizeChanged { size = it }
-        )
+        PlacedChip(chip, Offset(target.x, target.y), area, avoid)
+    }
+}
+
+/**
+ * The [chip] on the edge of [area] for its stop at [target] on screen, clear of [avoid]; see [clearEdgeSpot]. It is measured and
+ * placed in one pass: placed by a size known only a frame later, it would first hang over the edge, or show and vanish.
+ */
+@Composable
+internal fun PlacedChip(chip: EdgeChipView, target: Offset, area: EdgeArea, avoid: List<Rect>) {
+    // Whether the stop is in view does not depend on the chip's size; then there is no chip at all.
+    if (edgeSpot(target.x, target.y, area, IntSize.Zero) == null) return
+    val angle = remember { mutableFloatStateOf(0f) }
+    Layout({ ChipBody(chip, angle::floatValue) }) { bodies, constraints ->
+        val body = bodies.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val half = IntSize(body.width / 2, body.height / 2)
+        val spot = clearEdgeSpot(target.x, target.y, area, half, avoid)
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            if (spot != null) {
+                angle.floatValue = spot.angle
+                body.place((spot.x - half.width).roundToInt(), (spot.y - half.height).roundToInt())
+            }
+        }
     }
 }
 
 @Composable
-private fun ChipBody(chip: EdgeChipView, angle: Float, modifier: Modifier) {
+private fun ChipBody(chip: EdgeChipView, angle: () -> Float) {
     val colors = Quervia.colors
     Row(
-        modifier.background(colors.surface, RoundedCornerShape(20.dp)).border(1.dp, colors.edge, RoundedCornerShape(20.dp))
+        Modifier.background(colors.surface, RoundedCornerShape(20.dp)).border(1.dp, colors.edge, RoundedCornerShape(20.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp).testTag("offerChip")
             .semantics(mergeDescendants = true) {
                 contentDescription = listOfNotNull("${lineOf(chip.ride)} ${chip.stop}", chip.how).joinToString(", ")
@@ -164,6 +176,10 @@ private fun ChipBody(chip: EdgeChipView, angle: Float, modifier: Modifier) {
         RidePill(chip.ride, LineState.OFFERED)
         Text(chip.stop, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
         chip.how?.let { Text(it, style = Quervia.type.bodySmall, color = colors.muted, maxLines = 1) }
-        Icon(Glyphs.ChevronUp, contentDescription = null, modifier = Modifier.size(18.dp).rotate(angle).testTag("offerChipArrow"))
+        Icon(
+            Glyphs.ChevronUp,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = angle() }.testTag("offerChipArrow")
+        )
     }
 }

@@ -283,7 +283,7 @@ internal fun findMapView(view: View): MapView? = (view as? MapView)?.takeIf { it
 /** Types [query] into the [field] (its test tag), sends it and picks the first hit. */
 internal fun ComposeTestRule.searchAndPick(field: String, query: String, timeoutMillis: Long = 5_000) {
     onNodeWithTag(field).performTextInput(query)
-    onNodeWithTag(field).performImeAction()
+    sendSearch(field)
     waitUntil(timeoutMillis) { onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
     tapHit()
 }

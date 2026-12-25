@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   bicycleRoute,
   carRoute,
@@ -6,13 +6,16 @@ import {
   type Leg,
   placeAt,
   placeDetails,
+  roughLocation,
   search,
   status,
   transit,
   tripRef,
   trips,
+  walkRoute,
 } from "../src/api";
 import { type Failure, ServiceError } from "../src/failures";
+import { HEIDELBERG } from "./walks";
 
 // The gateway adapter in api.ts without a browser: what goes to the gateway, what the page makes of its answers,
 // and which kind of failure each refusal is (failures.test.ts covers the wording). fetch is the only thing replaced.
@@ -275,6 +278,141 @@ describe("transit refusals", () => {
   });
 });
 
+describe("answers that do not come or do not hold together", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** fetch as in the browser: it ends with its signal. [body] starts once the headers are there; without one not even they come. */
+  function slow(body?: ReadableStream) {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, { signal }: { signal: AbortSignal }) => {
+        signals.push(signal);
+        if (body) return Promise.resolve(new Response(body));
+        return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+      }),
+    );
+    return signals;
+  }
+  const outcome = (promise: Promise<unknown>) => {
+    const settled: { error?: unknown; value?: unknown } = {};
+    promise.then(
+      (value) => {
+        settled.value = value;
+      },
+      (error: unknown) => {
+        settled.error = error;
+      },
+    );
+    return settled;
+  };
+  /** Sends the start of an answer and then nothing more. */
+  const stuck = () => new ReadableStream({ start: (stream) => stream.enqueue(new TextEncoder().encode('{"places": [')) });
+
+  test("planning is given up after 25 seconds, everything else after 15, and the request ends with it", async () => {
+    for (const [ask, seconds, service] of [
+      [() => walk(), 25, "transit"],
+      [() => bicycleRoute(KOELN, BONN), 25, "route"],
+      [() => trips([]), 15, "transit"],
+      [() => search("Dom", null), 15, "search"],
+    ] as const) {
+      const signals = slow();
+      const asked = outcome(ask());
+      await vi.advanceTimersByTimeAsync(seconds * 1000 - 1);
+      expect(asked).toEqual({});
+      await vi.advanceTimersByTimeAsync(1);
+      expect((asked.error as ServiceError).failure).toEqual({ kind: "timed_out", service });
+      expect(signals[0].aborted).toBe(true);
+    }
+  });
+
+  test("the limit holds for a body that never ends", async () => {
+    slow(stuck());
+    const asked = outcome(search("Dom", null));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect((asked.error as ServiceError).failure).toEqual({ kind: "timed_out", service: "search" });
+  });
+
+  test("a request the page gives up on is an abort, before the headers, in the body and before it starts", async () => {
+    for (const body of [undefined, stuck()]) {
+      const signals = slow(body);
+      const controller = new AbortController();
+      const asked = outcome(search("Dom", null, controller.signal));
+      await vi.advanceTimersByTimeAsync(1000);
+      controller.abort();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(asked.error).not.toBeInstanceOf(ServiceError);
+      expect((asked.error as Error).name).toBe("AbortError");
+      expect(signals[0].aborted).toBe(true);
+      const late = outcome(search("Dom", null, controller.signal));
+      await vi.advanceTimersByTimeAsync(0);
+      expect((late.error as Error).name).toBe("AbortError");
+    }
+  });
+
+  test("an answer in time leaves no timer behind", async () => {
+    gateway(200, { places: [] });
+    expect(await search("Dom", null)).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test("a body that is no JSON object on 200 is an invalid answer, one that breaks off no connection", async () => {
+    for (const body of ["", '{"places": [', "<html>", "null", "7", "[]"]) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(body)),
+      );
+      expect(await failureOf(search("Dom", null)), body).toEqual({ kind: "invalid_answer", service: "search" });
+      expect(await failureOf(walk()), body).toEqual({ kind: "invalid_answer", service: "transit" });
+      expect(await failureOf(placeAt("Dom", KOELN)), body).toEqual({ kind: "invalid_answer", service: "search" });
+      expect(await status(), body).toBeNull();
+    }
+    slow(new ReadableStream({ start: (stream) => stream.error(new TypeError("network error")) }));
+    expect(await failureOf(search("Dom", null))).toEqual({ kind: "unreachable", service: "search" });
+  });
+
+  test("status and rough position give up too, and then know nothing", async () => {
+    for (const [ask, seconds] of [
+      [status, 10],
+      [roughLocation, 5],
+    ] as const) {
+      const signals = slow();
+      const asked = outcome(ask());
+      await vi.advanceTimersByTimeAsync(seconds * 1000 - 1);
+      expect(asked).toEqual({});
+      await vi.advanceTimersByTimeAsync(1);
+      expect(asked).toEqual({ value: null });
+      expect(signals[0].aborted).toBe(true);
+    }
+  });
+});
+
+describe("rough position", () => {
+  test("is a point on the globe or nothing", async () => {
+    gateway(200, { place: { lat: 50.94, lon: 6.96 } });
+    expect(await roughLocation()).toEqual({ lat: 50.94, lon: 6.96 });
+    // JSON reads a number too large for a double as Infinity.
+    for (const place of [
+      '{"lat": 1e999, "lon": 6.96}',
+      '{"lat": 50.94, "lon": -1e999}',
+      '{"lat": 91, "lon": 6.96}',
+      '{"lat": "50"}',
+      "null",
+    ]) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(`{"place": ${place}}`)),
+      );
+      expect(await roughLocation(), place).toBeNull();
+    }
+  });
+});
+
 describe("street routes", () => {
   const route = {
     coordinates: [
@@ -300,6 +438,32 @@ describe("street routes", () => {
       { turn: "DEPART", street: null, at: [6.959, 50.943], meters: 400 },
       { turn: "ROUNDABOUT", street: "Ring", at: [7.0, 50.8], meters: 800, exit: "2", ref: "B 9" },
     ]);
+  });
+
+  test("walking asks with its mode and keeps which steps are stairs, no other kind of way", async () => {
+    const sent = gateway(200, HEIDELBERG);
+    const found = await walkRoute(KOELN, BONN);
+    expect(sent).toEqual([
+      { url: "/api/route", body: { start: { lat: 50.943, lon: 6.959 }, destination: { lat: 50.7323, lon: 7.0966 }, mode: "walk" } },
+    ]);
+    expect(found).toEqual(HEIDELBERG);
+    gateway(200, { ...route, steps: [{ turn: "LEFT", street: null, at: [7.0, 50.8], meters: 5, way: "cycleway" }] });
+    expect((await bicycleRoute(KOELN, BONN)).steps).toEqual([{ turn: "LEFT", street: null, at: [7.0, 50.8], meters: 5 }]);
+  });
+
+  test("refusals of a walk: too far, no way, outside, a service that does not know the mode", async () => {
+    const walk = () => failureOf(walkRoute(KOELN, BONN));
+    gateway(422, { error: "too_far" });
+    expect(await walk()).toEqual({ kind: "too_far" });
+    gateway(422, { error: "no_route" });
+    expect(await walk()).toEqual({ kind: "nothing_found", planning: "walk", regionalOnly: false });
+    gateway(422, { error: "outside_area", points: ["destination"], area: "Deutschland" });
+    expect(await walk()).toEqual({ kind: "outside_area", planning: "walk", points: "destination", area: "Deutschland" });
+    gateway(502, { error: "routing_unavailable" });
+    expect(await walk()).toEqual({ kind: "unavailable", service: "route" });
+    gateway(400, { error: "invalid_request" });
+    expect(await walk()).toEqual({ kind: "not_offered", what: "walk" });
+    expect(await failureOf(bicycleRoute(KOELN, BONN))).toEqual({ kind: "unavailable", service: "route" });
   });
 
   test("refusals by mode", async () => {
@@ -372,6 +536,21 @@ describe("live state of rides", () => {
     expect(await trips([ref])).toEqual([{ cancelled: true, departureDelay: 60, arrivalDelay: null }]);
   });
 
+  test("where the service's own data are not fresh or a lookup took too long, nothing is said about the ride", async () => {
+    const nothing = { cancelled: false, departureDelay: null, arrivalDelay: null };
+    gateway(200, { live: false, trips: [nothing] });
+    expect(await trips([ref])).toBeNull();
+    gateway(200, { live: true, trips: [{ ...nothing, timedOut: true }, nothing] });
+    expect(await trips([ref, ref])).toEqual([null, nothing]);
+  });
+
+  test("an answer with something else than a ride's state in it is none, and takes no cancellation back", async () => {
+    for (const broken of ["bad", 7, null, []]) {
+      gateway(200, { live: true, trips: [broken] });
+      expect(await failureOf(trips([ref])), JSON.stringify(broken)).toEqual({ kind: "invalid_answer", service: "transit" });
+    }
+  });
+
   test("rides from stops whose DELFI ids hold spaces or # are asked for, ids the gateway refuses are not", () => {
     const leg = (trip: string, from: string) =>
       ({
@@ -422,10 +601,23 @@ describe("data status", () => {
       transitAttribution: "DELFI",
       transitArea: "Deutschland",
       carArea: null,
+      walk: false,
       regionalOnly: true,
       rental: true,
       rentalAttribution: "nextbike",
     });
+  });
+
+  test("walking only where the release says so in so many words", async () => {
+    for (const [walk, offered] of [
+      [true, true],
+      [false, false],
+      ["yes", false],
+      [undefined, false],
+    ]) {
+      gateway(200, { release: { id: "r", walk } });
+      expect((await status())?.walk).toBe(offered);
+    }
   });
 
   test("without an answer the page knows nothing", async () => {

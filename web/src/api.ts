@@ -50,28 +50,93 @@ interface WallTime {
  */
 type Refused = (status: number, answer: Record<string, unknown> | null) => Failure | null;
 
-async function post<T>(path: string, body: unknown, service: Service, signal?: AbortSignal, refused?: Refused): Promise<T> {
-  let response: Response;
+/** How long an answer may take, its body included: planning as long as the app waits for it, everything else shorter. */
+const PLANNING_LIMIT_MS = 25_000;
+const ANSWER_LIMIT_MS = 15_000;
+const STATUS_LIMIT_MS = 10_000;
+const LOCATE_LIMIT_MS = 5_000;
+
+/** The service took longer than the page waits. */
+class TimedOut extends Error {}
+
+/**
+ * [ask] with a signal that ends it when [signal] does or after [ms]. The first rejects with an AbortError, as a cancelled fetch
+ * does, the second with [TimedOut]: what the page gave up on is never told as a failure of the service.
+ */
+async function within<T>(ms: number, signal: AbortSignal | undefined, ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let cancel = () => {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const ended = new Promise<never>((_, reject) => {
+    const end = (reason: Error) => {
+      reject(reason);
+      controller.abort(reason);
+    };
+    cancel = () => end(new DOMException("aborted", "AbortError"));
+    timer = setTimeout(() => end(new TimedOut()), ms);
+  });
+  signal?.addEventListener("abort", cancel, { once: true });
+  if (signal?.aborted) cancel();
   try {
-    response = await fetch(API + path, {
+    return await Promise.race([ended, ask(controller.signal)]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The JSON object in [text], or null when it holds none. */
+function jsonObject(text: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return isObject(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+async function post<T>(path: string, body: unknown, service: Service, signal?: AbortSignal, refused?: Refused): Promise<T> {
+  const limit = path === "/route" || path === "/transit" ? PLANNING_LIMIT_MS : ANSWER_LIMIT_MS;
+  const { response, text } = await within(limit, signal, async (ending) => {
+    const response = await fetch(API + path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       cache: "no-store",
-      signal,
+      signal: ending,
     });
-  } catch (error) {
-    if ((error as Error).name === "AbortError") throw error;
-    throw new ServiceError({ kind: "unreachable", service });
-  }
+    // A refusal says enough by its status, also when its body breaks off.
+    const text = await response.text().catch((error: unknown) => {
+      if (response.status === 200) throw error;
+      return "";
+    });
+    return { response, text };
+  }).catch((error: Error) => {
+    if (error.name === "AbortError") throw error;
+    throw new ServiceError({ kind: error instanceof TimedOut ? "timed_out" : "unreachable", service });
+  });
+  const answer = jsonObject(text);
   if (response.status !== 200) {
-    const answer = await response.json().catch(() => null);
-    if (signal?.aborted) throw new DOMException("aborted", "AbortError");
     if (response.status === 503 && answer?.error === "maintenance") throw new ServiceError({ kind: "maintenance" });
     if (response.status === 429) throw new ServiceError({ kind: "rate_limited", retryAfter: response.headers.get("Retry-After") });
     throw new ServiceError(refused?.(response.status, answer) ?? { kind: "unavailable", service });
   }
-  return (await response.json()) as T;
+  if (!answer) throw new ServiceError({ kind: "invalid_answer", service });
+  return answer as T;
+}
+
+/** The JSON object of a GET, or null for any other answer or none in time. */
+async function read(path: string, limit: number, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
+  try {
+    return await within(limit, signal, async (ending) => {
+      const response = await fetch(API + path, { cache: "no-store", signal: ending });
+      return response.status === 200 ? jsonObject(await response.text()) : null;
+    });
+  } catch {
+    return null;
+  }
 }
 
 /** Up to eight places; with [near], places close to it first (the gateway rounds it before passing it on). */
@@ -176,8 +241,11 @@ export interface RouteStep {
   towards?: string;
   towardsRef?: string;
   junction?: string;
+  /** On foot: the step leads over stairs, with their name in [street] where they have one. */
+  way?: "stairs";
 }
 
+/** A street route: by bicycle, by car or on foot. */
 export interface BicycleRoute {
   coordinates: [number, number][];
   meters: number;
@@ -234,24 +302,35 @@ function outsideSchedule(answer: Record<string, unknown>): Failure {
 
 /** The bicycle route between two points from the own GraphHopper, through the gateway's POST /route. */
 export async function bicycleRoute(start: Point, destination: Point, signal?: AbortSignal): Promise<BicycleRoute> {
-  return streetRoute(start, destination, false, signal);
+  return streetRoute(start, destination, "bicycle", signal);
 }
 
 /** The car route, without live traffic; a gateway from before car routes refuses the mode. */
 export async function carRoute(start: Point, destination: Point, signal?: AbortSignal): Promise<BicycleRoute> {
-  return streetRoute(start, destination, true, signal);
+  return streetRoute(start, destination, "car", signal);
 }
 
-async function streetRoute(start: Point, destination: Point, car: boolean, signal?: AbortSignal): Promise<BicycleRoute> {
+/** The whole way on foot; a gateway from before walking routes answers 400 to the mode. */
+export async function walkRoute(start: Point, destination: Point, signal?: AbortSignal): Promise<BicycleRoute> {
+  return streetRoute(start, destination, "walk", signal);
+}
+
+async function streetRoute(
+  start: Point,
+  destination: Point,
+  planning: "bicycle" | "car" | "walk",
+  signal?: AbortSignal,
+): Promise<BicycleRoute> {
   const body = {
     start: { lat: start.lat, lon: start.lon },
     destination: { lat: destination.lat, lon: destination.lon },
-    ...(car ? { mode: "car" } : {}),
+    ...(planning === "bicycle" ? {} : { mode: planning }),
   };
-  const planning = car ? "car" : "bicycle";
   const answer = await post<Partial<BicycleRoute>>("/route", body, "route", signal, (status, refusal) => {
+    if (status === 400 && planning === "walk") return { kind: "not_offered", what: "walk" };
     if (status !== 422) return null;
-    if (car && refusal?.error === "no_car") return { kind: "not_offered", what: "car" };
+    if (planning === "car" && refusal?.error === "no_car") return { kind: "not_offered", what: "car" };
+    if (planning === "walk" && refusal?.error === "too_far") return { kind: "too_far" };
     return notPlannable(refusal, planning, { kind: "nothing_found", planning, regionalOnly: false });
   });
   const coordinates = Array.isArray(answer.coordinates) ? answer.coordinates.filter(isPosition) : [];
@@ -269,6 +348,7 @@ function cleanStep(step: RouteStep): RouteStep {
     at: step.at,
     meters: step.meters,
     ...(typeof step.exit === "string" && /^\d+$/.test(step.exit) ? { exit: step.exit } : {}),
+    ...(step.way === "stairs" ? { way: step.way } : {}),
     ...Object.fromEntries(
       (["ref", "towards", "towardsRef", "junction"] as const).flatMap((key) => {
         const value = step[key];
@@ -321,6 +401,8 @@ export interface Leg {
   departureDelay: number | null;
   arrivalDelay: number | null;
   cancelled: boolean;
+  /** Of a cancelled ride without fresh live data since: when the service last told the cancellation (transitSearch.ts). */
+  lastKnown?: number;
   meters: number;
   coordinates: [number, number][];
   /** Turns of a walk or bicycle leg; empty for rides. */
@@ -359,7 +441,10 @@ export interface Rental {
   returnTo: "station" | "same_station" | null;
 }
 
-/** [live]: the gateway had fresh live data when it planned; rides without delays then simply have none. */
+/**
+ * [live]: the gateway had fresh live data the last time it was heard for this connection, at most five minutes ago
+ * (transitSearch.ts); rides without delays then simply have none.
+ */
 export interface Connection {
   departure: number;
   arrival: number;
@@ -563,16 +648,21 @@ export function tripRef(leg: Leg): TripRef | null {
   return ref as TripRef;
 }
 
-/** The live state of up to six rides, in the order asked. */
-export async function trips(refs: TripRef[], signal?: AbortSignal): Promise<TripStatus[]> {
-  const answer = await post<{ trips?: unknown }>("/trips", { trips: refs }, "transit", signal);
-  const list = Array.isArray(answer.trips) && answer.trips.length === refs.length ? answer.trips : null;
-  if (!list) throw new ServiceError({ kind: "invalid_answer", service: "transit" });
+/**
+ * The live state of up to six rides, in the order asked; null for a ride whose lookup took too long, and instead of them all where
+ * the service's live data are not fresh. Neither says anything about a ride, unlike a state without delays.
+ */
+export async function trips(refs: TripRef[], signal?: AbortSignal): Promise<(TripStatus | null)[] | null> {
+  const answer = await post<{ live?: unknown; trips?: unknown }>("/trips", { trips: refs }, "transit", signal);
+  const list = Array.isArray(answer.trips) && answer.trips.every(isObject) ? answer.trips : null;
+  if (list?.length !== refs.length) throw new ServiceError({ kind: "invalid_answer", service: "transit" });
+  if (answer.live === false) return null;
   try {
-    return list.map((value) => {
-      const json = value as Record<string, unknown>;
-      return { cancelled: json.cancelled === true, departureDelay: delay(json.departureDelay), arrivalDelay: delay(json.arrivalDelay) };
-    });
+    return list.map((json) =>
+      json.timedOut === true
+        ? null
+        : { cancelled: json.cancelled === true, departureDelay: delay(json.departureDelay), arrivalDelay: delay(json.arrivalDelay) },
+    );
   } catch {
     throw new ServiceError({ kind: "invalid_answer", service: "transit" });
   }
@@ -589,6 +679,8 @@ export interface DataStatus {
   transitArea: string | null;
   /** Only services with car routes name an area for them; without it the page offers no car. */
   carArea: string | null;
+  /** The service plans whole ways on foot; without it the page offers no walking. */
+  walk: boolean;
   /** The active data marks long-distance trains, so transit can be planned without them. */
   regionalOnly: boolean;
   /** The active data plans with rental bicycles; [rentalAttribution] names their source. */
@@ -597,10 +689,9 @@ export interface DataStatus {
 }
 
 export async function status(signal?: AbortSignal): Promise<DataStatus | null> {
+  const json = await read("/status", STATUS_LIMIT_MS, signal);
+  if (!json) return null;
   try {
-    const response = await fetch(`${API}/status`, { cache: "no-store", signal });
-    if (response.status !== 200) return null;
-    const json = (await response.json()) as Record<string, unknown>;
     const release = (json.release ?? {}) as Record<string, unknown>;
     const timetable = (release.timetable ?? {}) as Record<string, unknown>;
     const areas = (release.planningAreas ?? null) as Record<string, unknown> | null;
@@ -614,6 +705,7 @@ export async function status(signal?: AbortSignal): Promise<DataStatus | null> {
       transitAttribution: text(release.transitAttribution),
       transitArea: areas ? text(areas.transit) : text(release.planningArea),
       carArea: areas ? text(areas.car) : null,
+      walk: release.walk === true,
       regionalOnly: release.regionalOnly === true,
       rental: typeof release.rental === "object" && release.rental !== null,
       rentalAttribution: text((release.rental as Record<string, unknown> | null | undefined)?.attribution),
@@ -628,15 +720,9 @@ export async function status(signal?: AbortSignal): Promise<DataStatus | null> {
  * own position is not known; null when it cannot say. The service looks the address up in its own table and keeps nothing.
  */
 export async function roughLocation(signal?: AbortSignal): Promise<Point | null> {
-  try {
-    const response = await fetch(`${API}/locate`, { cache: "no-store", signal });
-    if (response.status !== 200) return null;
-    const place = ((await response.json()) as { place?: unknown }).place as Record<string, unknown> | null | undefined;
-    const lat = place?.lat,
-      lon = place?.lon;
-    if (typeof lat !== "number" || typeof lon !== "number" || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
-    return { lat, lon };
-  } catch {
-    return null;
-  }
+  const place = (await read("/locate", LOCATE_LIMIT_MS, signal))?.place as Record<string, unknown> | null | undefined;
+  const lat = place?.lat,
+    lon = place?.lon;
+  if (typeof lat !== "number" || typeof lon !== "number" || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  return Math.abs(lat) > 90 || Math.abs(lon) > 180 ? null : { lat, lon };
 }

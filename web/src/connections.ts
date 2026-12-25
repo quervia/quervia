@@ -9,9 +9,12 @@ import {
   clock,
   delayLabel,
   endangeredConnection,
+  lastKnownNote,
   lineLabel,
   liveSummary,
   modeLabel,
+  NO_LIVE,
+  notKnown,
   onFoot,
   onStreet,
   punctuality,
@@ -82,6 +85,8 @@ export interface RowOptions {
   shown: boolean;
   /** Keeps the right column in every row once any row has live data, so all bands end at the same place. */
   liveColumn: boolean;
+  /** Any row has live data, so the line below the list does not say for all of them that there are none. */
+  live: boolean;
   dark: boolean;
   /** A quiet line below the band, such as the rental system a connection needs. */
   note?: string | null;
@@ -111,13 +116,15 @@ function rowBottom(connection: Connection, options: RowOptions): HTMLElement {
 }
 
 /** Read out in full: which rides the live data cover, or which are cancelled; an endangered transfer; the caller's note. */
-function rowNotes(connection: Connection, gone: boolean, note: string | null): HTMLElement[] {
+function rowNotes(connection: Connection, options: RowOptions, gone: boolean): HTMLElement[] {
   const notes: HTMLElement[] = [];
-  const live = liveSummary(connection);
+  const live = liveSummary(connection, options.reference ?? connection.departure);
   if (live) notes.push(gone ? el("span", "row-note warn", live) : hidden(` ${live}`));
-  const endangered = gone ? null : endangeredConnection(connection);
+  // Without live data for any connection the line below the list says so; read out it belongs to every row.
+  if (notKnown(connection)) notes.push(options.live ? el("span", "row-note muted", NO_LIVE) : hidden(` ${NO_LIVE}`));
+  const endangered = endangeredConnection(connection);
   if (endangered) notes.push(el("span", "row-note transfer", `Anschluss an ${lineLabel(endangered)} ist laut Live-Daten gefährdet.`));
-  if (note) notes.push(el("span", "row-note muted", note));
+  if (options.note) notes.push(el("span", "row-note muted", options.note));
   return notes;
 }
 
@@ -130,7 +137,7 @@ export function connectionRow(connection: Connection, options: RowOptions): HTML
   const item = el("li", `connection${gone ? " cancelled" : ""}${options.shown ? " shown" : ""}`);
   const button = el("button", "row", rowTop(connection, options, gone), rowBottom(connection, options));
   button.type = "button";
-  button.append(...rowNotes(connection, gone, options.note ?? null));
+  button.append(...rowNotes(connection, options, gone));
   button.addEventListener("click", options.open);
   // Not "mouseenter": a late departure can push another row under a mouse that stands still, which must not mark it.
   button.addEventListener("mousemove", () => options.point(true));
@@ -187,11 +194,11 @@ function stopTime(time: number, delay: number | null, leg: Leg, day: number): HT
 
 /** How a stop is reached in live data: late, on time, without live data, or cancelled. */
 function stopState(delay: number | null, leg: Leg, connection: Connection): HTMLElement | null {
-  if (leg.cancelled) return el("strong", "late", `${DOT}fällt aus`);
+  if (leg.cancelled) return el("strong", "late", `${DOT}fällt aus${lastKnownNote([leg], connection.departure)}`);
   const late = delay !== null ? delayLabel(delay) : null;
   if (late) return el("strong", "late", `${DOT}${late}`);
   if (delay !== null) return el("span", "on-time", `${DOT}pünktlich`);
-  return connection.live ? el("span", "muted", `${DOT}ohne Live-Daten`) : null;
+  return connection.live ? el("span", "muted", `${DOT}${NO_LIVE}`) : null;
 }
 
 /** A ride with a rental bicycle: where to pick it up and leave it, and the operator's own page. */
@@ -254,18 +261,24 @@ function tripFirstLine(connection: Connection, first: Leg | null): string | null
     .join(DOT);
 }
 
+/** How the whole connection runs: cancelled, late or on time, or that it is not known; bold where it is worse than planned. */
+function tripState(connection: Connection, day: number): HTMLElement | string | null {
+  if (cancelled(connection)) return el("strong", null, liveSummary(connection, day));
+  const state = punctuality(connection);
+  if (!state) return notKnown(connection) ? NO_LIVE : null;
+  const text = `${state.text}${state.partly}`;
+  return state.late ? el("strong", null, text) : text;
+}
+
 /** Boarding stop, transfer count, bike note and live state joined with non-breaking dots. */
-function tripSummary(connection: Connection, first: Leg | null, gone: boolean): HTMLElement | null {
+function tripSummary(connection: Connection, first: Leg | null, day: number): HTMLElement | null {
   const count = transfers(connection);
   const transferText = count === 0 ? null : count === 1 ? `1${NBSP}Umstieg` : `${count}${NBSP}Umstiege`;
-  const punctualityState = punctuality(connection);
-  const state = gone ? liveSummary(connection) : (punctualityState?.text ?? null);
-  const late = gone || punctualityState?.late === true;
   const parts = [
     first?.from ? `ab ${stopLabel(first.from, first.mode)}` : null,
     transferText,
     first ? wayNote(connection) : null,
-    state ? (late ? el("strong", null, state) : state) : null,
+    tripState(connection, day),
   ].filter((part): part is string | HTMLElement => part !== null);
   if (parts.length === 0) return null;
   const summary = el("p", "trip-summary");
@@ -305,7 +318,7 @@ function tripHead(connection: Connection, options: TripOptions): HTMLElement {
   head.append(title);
   const ride = tripFirstLine(connection, first);
   if (ride) head.append(el("p", "trip-line", ride));
-  const summary = tripSummary(connection, first, gone);
+  const summary = tripSummary(connection, first, options.reference ?? connection.departure);
   if (summary) head.append(summary);
   return head;
 }

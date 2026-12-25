@@ -56,7 +56,7 @@
         </button>
         <span id="place-bar-name" class="place-bar-name"></span>
       </div>
-      <!-- Three fields with their durations: under the destination on a computer, at the thumb on a phone. -->
+      <!-- The modes with their durations, walking and the car where the service plans them: under the destination on a computer, at the thumb on a phone. -->
       <div id="modes" class="modes" role="tablist" aria-label="Verkehrsmittel" hidden>
         <button id="mode-transit" type="button" role="tab" data-mode="transit" aria-selected="false" tabindex="-1" aria-describedby="mode-transit-covers">
           <span class="name">Öffis</span><span class="time" aria-hidden="true"></span><span class="visually-hidden time-said"></span>
@@ -64,6 +64,9 @@
         <span id="mode-transit-covers" class="visually-hidden">Bus und Bahn</span>
         <button id="mode-bicycle" type="button" role="tab" data-mode="bicycle" aria-selected="true">
           <span class="name">Rad</span><span class="time" aria-hidden="true"></span><span class="visually-hidden time-said"></span>
+        </button>
+        <button id="mode-walk" type="button" role="tab" data-mode="walk" aria-selected="false" tabindex="-1" hidden>
+          <span class="name">Zu Fuß</span><span class="time" aria-hidden="true"></span><span class="visually-hidden time-said"></span>
         </button>
         <button id="mode-car" type="button" role="tab" data-mode="car" aria-selected="false" tabindex="-1" hidden>
           <span class="name">Auto</span><span class="time" aria-hidden="true"></span><span class="visually-hidden time-said"></span>
@@ -149,6 +152,7 @@
           <section id="route" class="route" aria-label="Fahrradroute" hidden>
             <strong id="route-duration" class="duration"></strong>
             <span id="route-details" class="muted"></span>
+            <span id="route-note" class="muted small" hidden>Zeit ohne Steigungen</span>
             <ol id="steps" aria-label="Abbiegungen"></ol>
           </section>
           <section id="connections" class="connections" aria-label="Verbindungen" hidden>
@@ -160,7 +164,7 @@
           <!-- The chosen connection: head in the colour of its first line, the way back, the vertical line band. -->
           <section id="trip" class="trip" aria-labelledby="trip-title" hidden></section>
           <div id="transit-notes" class="transit-notes" hidden>
-            <span id="live-notice" class="notice"></span>
+            <span id="live-notice" class="notice" role="status"></span>
             <span id="timetable-notice" class="notice muted small" hidden></span>
           </div>
           <span id="footnote" class="muted small footnote"></span>

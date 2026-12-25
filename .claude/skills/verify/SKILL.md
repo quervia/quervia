@@ -20,20 +20,39 @@ Goal: the maintainer reviews evidence instead of diffs.
 - Cloud sessions run Android unit tests, lint and build where the environment has the Android SDK; without it `android` is SKIP and has to run on a device-test machine, otherwise it is not verified. Never device tests in the cloud (no KVM).
 - WARN on `checks-unchanged`: the diff changes checks or weakens tests. Explain every message in the PR.
 - One run per checkout (`.claude/verify-out/verify.lock`); a second one waits. Exit 75 means "nothing checked": repeat once the other run is done.
+- CI log of a job from an earlier attempt: `gh run view <run> --attempt <n> --job <job> --log`. Without `--attempt`, `gh` prints the log of the latest attempt even for an older job ID, so a re-run failure looks green.
 
 ## 3. Emulator on a device-test machine
 
 Device tests run on a maintainer's machine with Android emulators. Which machines these are and how to reach them is in the project's notes, not in this repository. Never on a real phone: the tests delete the saved destinations.
 
-From the cloud: push the branch, start a Remote Control session on the device-test machine and work there in a worktree of your own (`git worktree add /tmp/quervia-verify-<branch> origin/<branch>`), never in the maintainer's working copy; no `./gradlew --stop` (it ends other threads' daemons).
+From the cloud: push the branch, start a Remote Control session on the device-test machine and work there in a worktree of your own (`git worktree add /tmp/quervia-verify-<branch> origin/<branch>`), never in the maintainer's working copy.
+
+On a shared device machine, from any session: no `./gradlew --stop`. It also ends the daemons of other checkouts, and with them a running device test.
 
 1. `.claude/emulator-pool.sh status` shows the emulators (`emulator-5554`, `emulator-5556`), who holds them and the load; `start` starts missing ones without a window. Never end an emulator with `adb emu kill`.
 2. Everything on an emulator runs under `.claude/emulator-lock.sh <command>`: it takes a free emulator and sets `ANDROID_SERIAL`; address the device only as `"$ANDROID_SERIAL"`, never fixed. Sequences as a script: `.claude/emulator-lock.sh bash steps.sh` with `adb -s "$ANDROID_SERIAL" …`. `verify.sh` takes the lock itself, never wrap it. Replace a copy of a script only through a new file and `mv` while someone holds the lock.
 3. Start device tests only below a 1-minute load of 8 (10 on a machine with 12 or more cores); otherwise random tests fail on timeouts.
 4. `.claude/verify.sh --device <flow>…` with the flows from step 1; for shared code (`PlannerViewModel`, `MainActivity`, `PlannerScreen`, `NavigationScreen`, `PlanningService`, Gradle dependencies) the whole suite without naming flows.
 5. Use every affected flow once yourself, in a script under the lock: `./gradlew installDebug`, `adb -s "$ANDROID_SERIAL" shell am start -n de.quervia.app.dev/de.quervia.app.MainActivity`, tap through, see the expected result from the feature map. For visible changes take photos (`adb -s "$ANDROID_SERIAL" exec-out screencap -p > /tmp/<name>.png`), light and dark (`shell cmd uimode night yes|no`).
+   Captures from an instrumentation test with a Compose test rule: the test clock stands still during `Thread.sleep`, so a `delay` in a `LaunchedEffect` never ends and the picture shows a state the app does not stay in. Advance the clock before `takeScreenshot()`:
+
+   ```kotlin
+   repeat(16) {
+       compose.mainClock.advanceTimeBy(500)
+       compose.waitForIdle()
+       Thread.sleep(500) // tiles and the MapLibre camera, which the test clock does not drive
+   }
+   ```
 6. Location only simulated (`adb -s "$ANDROID_SERIAL" emu geo fix <lon> <lat>`, e.g. Neumarkt Köln `6.9472 50.9356`). Never photograph or pass on a real location.
 7. Finally `.claude/emulator-pool.sh stop`: ends only emulators nobody holds and frees the memory.
+
+## Temporary files
+
+- Copies for a comparison or an isolated test run (`git archive`): Python's `tempfile.TemporaryDirectory`, which removes what it created when the block ends.
+- Known output files: `rm` with each path written out, without `-f` or `-r`, in a shell call of its own, so that a rejection takes no other work with it.
+- Build outputs: `./gradlew clean`. Leave `.claude/verify-out/verify.lock` alone; `verify.sh` takes over a lock whose process is gone.
+- A cleanup still rejected: leave the files and name them in the report.
 
 ## 4. Against the hosted service (read-only)
 
@@ -60,7 +79,7 @@ For new features and visible changes: link the issue, then:
 - **Verification:** per level (JVM, emulator, server, by hand) what ran, with numbers (`x of y green, z skipped`, reason), commit, emulator image, Android version, date.
 - **Limits:** what was not checked and why.
 
-Do not commit photos: put them in the project folder (`/mnt/project-files/<topic>/`) and attach them for the maintainer. Into `docs/evidence/` only measurements that operations or decisions rest on (memory, load, cost), linked from `docs/hosting.md`.
+Do not commit photos: put them in the project folder (`/mnt/project-files/<topic>/`) and attach them for the maintainer; without a project folder keep them local and name the files in the final report. Into `docs/evidence/` only measurements that operations or decisions rest on (memory, load, cost), linked from `docs/hosting.md`.
 
 ## 6. Final report
 

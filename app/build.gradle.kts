@@ -111,6 +111,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("org.maplibre.gl:android-sdk:13.8.0")
+    // Same version MapLibre ships at runtime; the app hands MapLibre its client (TileLifetime.kt).
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // One coroutines version for the app and its unit tests, so the tests run the coroutines the app ships.
     implementation(platform("org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.11.0"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android")
@@ -125,6 +127,7 @@ dependencies {
     testImplementation("androidx.car.app:app-testing:1.8.0")
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.test:core:1.7.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     // Layouts run on the JVM: Robolectric draws Compose natively, so a cut-off line shows in seconds.
     testImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     testImplementation("androidx.compose.ui:ui-test-junit4")
@@ -136,8 +139,6 @@ dependencies {
     androidTestUtil("androidx.test:orchestrator:1.6.1")
     // Compose pulls in Espresso 3.5, which fails on Android 17 (InputManager.getInstance no longer exists).
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
-    // Same version MapLibre ships at runtime; the network test records every map request through it.
-    androidTestImplementation("com.squareup.okhttp3:okhttp:4.12.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 

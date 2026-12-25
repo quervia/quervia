@@ -11,14 +11,16 @@ import de.quervia.app.guidance.CornerRide.start
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AnnouncerTest {
 
     /** Rides north to the corner, then east, at [metersPerSecond]; returns what was said at each fix, nulls left out. */
-    private fun ride(metersPerSecond: Double): List<Pair<Int, Announcement>> {
+    private fun ride(metersPerSecond: Double, every: Long = 1_000): List<Pair<Int, Announcement>> {
         var time = 0L
         val navigator = Navigator(route)
         val announcer = Announcer { time }
@@ -33,8 +35,8 @@ class AnnouncerTest {
             navigator.update(LocationOutcome.Fix(point, 5f, false))?.let { progress ->
                 announcer.next(progress)?.let { said += along.toInt() to it }
             }
-            along += metersPerSecond
-            time += 1000
+            along += metersPerSecond * every / 1_000
+            time += every
         }
         return said
     }
@@ -56,6 +58,53 @@ class AnnouncerTest {
     @Test fun aFasterRiderIsWarnedEarlier() {
         val early = ride(9.0).single { it.second.text.startsWith("In ") }
         assertEquals("In 250 Metern rechts abbiegen auf Venloer Straße.", early.second.text)
+    }
+
+    @Test fun aFasterRiderIsWarnedEarlierAlsoWithPositionsSlightlyMoreOftenThanOnceASecond() {
+        for (speed in listOf(2.5, 5.0, 9.0)) {
+            val usual = ride(speed)
+            val often = ride(speed, every = 950)
+            assertEquals("the same words at $speed m/s", usual.map { it.second }, often.map { it.second })
+            usual.zip(often).forEach { (one, other) ->
+                assertTrue("${one.second.text} at ${one.first} and ${other.first} m", abs(one.first - other.first) <= 2 * speed)
+            }
+        }
+    }
+
+    /** The speed after ten seconds at [metersPerSecond], with a position every [every] milliseconds. */
+    private fun measured(pace: Pace, metersPerSecond: Double, every: Long): Double {
+        var time = 0L
+        val meter = SpeedMeter(pace, null) { time }
+        while (time <= 10_000) {
+            meter.measure(1_000 - metersPerSecond * time / 1_000)
+            time += every
+        }
+        return meter.speed
+    }
+
+    @Test fun theSpeedIsMeasuredHoweverOftenPositionsCome() {
+        for ((pace, speed) in listOf(Pace.BICYCLE to 8.0, Pace.CAR to 33.0, Pace.WALK to 2.0)) {
+            for (every in listOf(100L, 500L, 950L, 999L, 1_000L)) {
+                val from = pace.speeds.default
+                val share = (measured(pace, speed, every) - from) / (speed - from)
+                assertTrue("$pace every $every ms: $share of the way to the real speed", share in .75..1.0)
+            }
+        }
+    }
+
+    /** The service took 2.8 s, so the new route begins 28 m behind the rider, who is told the first words a moment before a position. */
+    @Test fun theWayRiddenWhileTheNewRouteWasPlannedDoesNotCountAsSpeed() {
+        for (pace in Pace.entries) {
+            var time = 2_800L
+            val speed = pace.speeds.default
+            val meter = SpeedMeter(pace, speed) { time }
+            meter.measure(1_000.0)
+            for (second in 3..8) {
+                time = second * 1_000L
+                meter.measure(1_000 - second * speed)
+                assertEquals("$pace after $second s", speed, meter.speed, .01)
+            }
+        }
     }
 
     @Test fun nothingIsRepeatedWhileStandingStill() {

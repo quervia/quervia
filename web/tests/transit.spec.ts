@@ -172,6 +172,10 @@ test.describe("transit", () => {
     await expect(gone.locator(".punctuality")).toHaveText("");
     await expect(cards(page).nth(2)).toContainText("14:24 – 15:10");
     await expect(cards(page).nth(2)).toContainText("46 Min. · direkt");
+    // Not on time but not known: the column stays empty, the words stand below.
+    await expect(cards(page).nth(2).locator(".punctuality")).toHaveText("");
+    await expect(cards(page).nth(2).getByText("ohne Live-Daten")).toBeVisible();
+    await expect(first).not.toContainText("ohne Live-Daten");
     // The map shows the first that runs, as the app's map strip, with its row on a quiet tint.
     await expect.poll(() => rendered(page, "route")).toBeGreaterThan(0);
     await expect(first).toHaveClass(/\bshown\b/);
@@ -237,7 +241,7 @@ test.describe("transit", () => {
     await cards(page).nth(1).getByRole("button").click();
     await expect(trip(page).getByRole("heading")).toHaveText("14:24 – 15:10 46 Min.");
     await expect(trip(page).locator(".trip-line")).toHaveText("Zug S 23 · Richtung Euskirchen");
-    await expect(trip(page).locator(".trip-summary")).toHaveText("ab Köln Zoo/Flora · direkt");
+    await expect(trip(page).locator(".trip-summary")).toHaveText("ab Köln Zoo/Flora · direkt · ohne Live-Daten");
     await page.keyboard.press("Escape");
     await expect(cards(page).nth(1).getByRole("button")).toBeFocused();
     await expect(page.getByRole("tablist", { name: "Verkehrsmittel" })).toBeVisible();
@@ -428,6 +432,112 @@ test.describe("live state of the open connection", () => {
     await back(page).click();
     await expect(cards(page).nth(0)).toContainText("14:04 – 15:01");
     await expect(cards(page).nth(0)).toContainText("Live: bis +5 Min.");
+  });
+
+  test("a trip without fresh data for five minutes says so in words and recovers; a row in the list keeps the focus", async ({ page }) => {
+    // The clock runs on with the timers here: what counts is how old the live state is.
+    await page.clock.install({ time: NOW });
+    await page.route("**/api/status", (route) => json(route, STATUS));
+    await answerSearchAndRoute(page);
+    await page.route("**/api/transit", (route) =>
+      route.request().postDataJSON().bicycle ? json(route, { error: "no_connection" }, 422) : json(route, answer([FIRST, CANCELLED])),
+    );
+    let fresh = false;
+    await page.route("**/api/trips", (route) =>
+      fresh
+        ? json(route, { live: true, trips: [0, 1].map(() => ({ cancelled: false, departureDelay: 0, arrivalDelay: 0 })) })
+        : json(route, { error: "routing_unavailable" }, 502),
+    );
+    await openPage(page);
+    await zooToDom(page);
+    const notice = page.locator("#live-notice");
+    await expect(notice).toHaveRole("status");
+    await cards(page).nth(0).getByRole("button").click();
+    const summary = trip(page).locator(".trip-summary");
+    await expect(summary).toHaveText("ab Köln Zoo/Flora · 1 Umstieg · +2 Min.");
+    await expect(notice).toHaveText(/^Mit Live-Daten/);
+
+    await page.clock.runFor(5 * 60_000);
+    await expect(summary).toHaveText("ab Köln Zoo/Flora · 1 Umstieg · ohne Live-Daten");
+    await expect(notice).toHaveText("Gerade keine Live-Daten – nach Fahrplan, Verspätungen sind nicht berücksichtigt.");
+    await expect(steps(page).nth(4)).toHaveText(/^14:18\s*Köln Hbf\u00A0· Gleis\u00A02$/);
+    await expect(back(page)).toBeFocused();
+
+    fresh = true;
+    await page.clock.runFor(60_000);
+    await expect(summary).toHaveText("ab Köln Zoo/Flora · 1 Umstieg · pünktlich");
+    await expect(notice).toHaveText(/^Mit Live-Daten/);
+
+    // Back in the list the cancelled one stays so, as last known; the row under the keyboard stays the same button while it ages too.
+    await back(page).click();
+    const row = cards(page).nth(0).getByRole("button");
+    await expect(row).toBeFocused();
+    await expect(cards(page).nth(1).locator("s")).toHaveText("14:14 – 15:00");
+    await expect(cards(page).nth(1).getByRole("button")).toHaveAccessibleName(/Fällt aus \(Stand\s14:0\d\)/);
+    await expect(row).toHaveAccessibleName(/Live: pünktlich/);
+    await page.clock.runFor(5 * 60_000);
+    await expect(row).toHaveAccessibleName(/ohne Live-Daten/);
+    await expect(row).toBeFocused();
+    await row.press("Enter");
+    await expect(trip(page).getByRole("heading")).toContainText("14:04 – 14:57");
+    await expect(summary).toContainText("pünktlich");
+  });
+
+  test("live times of a suggestion alone: the line below says there are some, and the rows without say so in sight", async ({ page }) => {
+    const QUICK = {
+      departure: at(10),
+      arrival: at(50),
+      cancelled: false,
+      legs: [
+        { ...walk(10, 20, { meters: 2500, to: HBF_RAIL }), mode: "BICYCLE" },
+        ride("RAIL", "RE 9", "Siegen Hbf", HBF_RAIL, BONN, 22, 50, { departureDelay: 0, arrivalDelay: 0 }),
+      ],
+    };
+    await page.clock.install({ time: NOW });
+    await page.route("**/api/status", (route) => json(route, STATUS));
+    await answerSearchAndRoute(page);
+    await page.route("**/api/transit", (route) => json(route, answer([route.request().postDataJSON().bicycle ? QUICK : FIRST])));
+    await page.route("**/api/trips", (route) =>
+      json(route, { live: true, trips: [{ cancelled: false, departureDelay: 120, arrivalDelay: 120 }] }),
+    );
+    await openPage(page);
+    await zooToDom(page);
+    await suggestions(page).getByRole("button").click();
+    await page.clock.runFor(6 * 60_000);
+    await expect(trip(page).locator(".trip-summary")).toContainText("+2 Min.");
+    await back(page).click();
+    await expect(suggestions(page).locator(".punctuality")).toHaveText("+2 Min.");
+    await expect(cards(page).nth(0).locator(".row-note")).toHaveText("ohne Live-Daten");
+    await expect(page.locator("#live-notice")).toHaveText(/^Mit Live-Daten/);
+    // Once those are old too, the line says it for all rows.
+    await page.clock.runFor(5 * 60_000);
+    await expect(page.locator("#live-notice")).toHaveText(/^Gerade keine Live-Daten/);
+    await expect(cards(page).nth(0).locator(".row-note")).toHaveCount(0);
+  });
+
+  test("around midnight the last known time of a cancellation counts its day like the times beside it", async ({ page }) => {
+    // 23:55 in Köln; the tram leaves at 00:10.
+    const evening = NOW + 595 * 60_000;
+    await page.clock.install({ time: evening });
+    await page.route("**/api/status", (route) => json(route, STATUS));
+    await answerSearchAndRoute(page);
+    const night = {
+      departure: at(610),
+      arrival: at(640),
+      cancelled: true,
+      legs: [ride("TRAM", "18", "Bonn Hbf", FLORA, BONN, 610, 640, { cancelled: true })],
+    };
+    await page.route("**/api/transit", (route) => json(route, answer([night])));
+    await page.route("**/api/trips", (route) => json(route, { error: "routing_unavailable" }, 502));
+    await openPage(page);
+    await zooToDom(page);
+    const row = cards(page).nth(0);
+    await expect(row).toContainText("Fällt aus");
+    await page.clock.runFor(6 * 60_000);
+    await expect(row.locator("s")).toHaveText("00:10 (+1) – 00:40 (+1)");
+    await expect(row.locator(".row-note")).toHaveText(/^Fällt aus \(Stand\s23:5\d\)$/);
+    await row.getByRole("button").click();
+    await expect(page.locator(".trip-summary")).toContainText(/Fällt aus \(Stand\s23:5\d\)$/);
   });
 });
 

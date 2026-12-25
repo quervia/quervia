@@ -8,7 +8,6 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,9 +27,6 @@ class RideArrivalTest {
 
     /** Through the destination, once around the block and to it again. */
     private val loop = way(0.0 to -200.0, 0.0 to 100.0, 80.0 to 100.0, 80.0 to -60.0, 0.0 to -60.0, 0.0 to 0.0)
-
-    /** A second of a ride: where the rider is, how much of the way is left from there, and the position the device gives, if any. */
-    private class Second(val at: MapPoint, val left: Double, val fix: MapPoint? = at)
 
     private fun stand(at: MapPoint, seconds: Int, left: Double = 0.0) = List(seconds) { Second(at, left) }
 
@@ -63,11 +59,7 @@ class RideArrivalTest {
 
     /** Over with at most [NEAR] metres left, more only as far as the position strays, and [SOON] seconds after getting there. */
     private fun assertEndsInTime(where: String, route: BicycleRoute, ride: List<Second>, accuracy: Double) = rides.forEach { pace ->
-        val there = ride.indexOfFirst { it.left == 0.0 && it.fix != null }
-        val end = end(route, pace, ride, accuracy) ?: throw AssertionError("$where, $pace: never over")
-        assertTrue("$where, $pace: over with ${ride[end].left} m left", ride[end].left <= NEAR + 2 * accuracy)
-        val waited = (there..end).count { ride[it].fix != null }
-        assertTrue("$where, $pace: over $waited s with a position after getting there", waited <= SOON)
+        ride.assertOverInTime("$where, $pace", end(route, pace, ride, accuracy), NEAR + 2 * accuracy, SOON)
     }
 
     private fun assertNotOver(where: String, route: BicycleRoute, ride: List<Second>, accuracy: Double) = rides.forEach { pace ->
@@ -168,7 +160,7 @@ class RideArrivalTest {
         for ((east, north) in listOf(20.0 to 385.0, 35.0 to 400.0, -35.0 to 400.0, 30.0 to 415.0)) {
             for (accuracy in listOf(5.0, 15.0, 35.0)) {
                 val inside = route.points.first().moved(east, north)
-                val ride = along(route, 5.0, to = minOf(north, 400.0)).map { Second(it.at, it.left) } + stand(inside, 150)
+                val ride = along(route, 5.0, to = minOf(north, 400.0)) + stand(inside, 150)
                 assertEndsInTime("$east/$north, $accuracy m", route, ride, accuracy)
             }
         }

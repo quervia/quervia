@@ -158,16 +158,8 @@ class ReplanningWordsTest {
         for (pace in Pace.entries) {
             var away = 0
             // Away for just as long as it takes until a new route is asked for.
-            val said = heard(pace, at = { meters ->
-                if (meters >= 60 && ++away <= 7) {
-                    start.moved(
-                        60.0,
-                        20 * pace.metersPerSecond
-                    )
-                } else {
-                    start.moved(0.0, 20 * pace.metersPerSecond)
-                }
-            }) { _, from ->
+            val aside = { meters: Double -> start.moved(if (meters >= 60 && ++away <= 7) 60.0 else 0.0, 20 * pace.metersPerSecond) }
+            val said = heard(pace, at = aside) { _, from ->
                 delay(1_800)
                 error("offline from $from")
             }

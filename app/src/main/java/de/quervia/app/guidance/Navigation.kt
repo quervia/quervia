@@ -198,7 +198,7 @@ internal class Navigator(
 
     /** Up to where a start on stairs is the next thing to do: the first position is rarely right at the start. */
     private val startUntil = if (route.steps.startsOnStairs) min(START_SHOWN, steps[1].second / 2) else 0.0
-    private val held = if (reached.leaps == Leaps.BELIEVED) null else RoutePlace(xy.last(), pace)
+    private val held = reached.leaps?.let { RoutePlace(xy.last(), reached.destination, it, pace.speeds.max) }
     private var lastFix = 0L
     private var traveled = 0.0
     var progress: NavigationProgress? = null
@@ -245,7 +245,7 @@ internal class Navigator(
 
     /** Near the end of the way, or right beside the destination: a poor position may never come to lie at the end of the way. */
     private fun arrived(fix: LocationOutcome.Fix, remaining: Double): Boolean {
-        val strays = if (reached.leaps == Leaps.HELD_AT_THE_END) (fix.accuracyMeters ?: 0f) * RoutePlace.MOST_STRAY else 0.0
+        val strays = (fix.accuracyMeters ?: 0f) * (reached.leaps?.strays ?: 0.0)
         return remaining < reached.destination ||
             (remaining < reached.destinationWayLeft && dist(project(fix.point), xy.last()) < max(reached.destination, strays))
     }

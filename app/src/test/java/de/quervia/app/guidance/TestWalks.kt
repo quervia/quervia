@@ -7,6 +7,7 @@ import de.quervia.app.data.parseRoute
 import kotlin.math.cos
 import kotlin.math.hypot
 import org.json.JSONObject
+import org.junit.Assert.assertTrue
 
 /**
  * Walks between landmarks as the gateway answers them: what `motis_walk` in `backend/motis.py` makes of recorded answers of the
@@ -54,6 +55,18 @@ internal fun MapPoint.moved(east: Double, north: Double) =
 internal fun way(places: List<Pair<Double, Double>>, speed: Double): BicycleRoute {
     val meters = places.zipWithNext { a, b -> hypot(b.first - a.first, b.second - a.second) }.sum()
     return BicycleRoute(places.map { (east, north) -> MapPoint(50.9413, 6.9583).moved(east, north) }, meters, meters / speed)
+}
+
+/** A second under way: where someone is, how much of the way is left from there, and the position the device gives, if any. */
+internal class Second(val at: MapPoint, val left: Double, val fix: MapPoint? = at)
+
+/** Over in the second [end] with at most [near] metres left, and at most [soon] seconds with a position after getting there. */
+internal fun List<Second>.assertOverInTime(where: String, end: Int?, near: Double, soon: Int) {
+    val there = indexOfFirst { it.left == 0.0 && it.fix != null }
+    val over = end ?: throw AssertionError("$where: never over")
+    assertTrue("$where: over after $over s with ${this[over].left} m left, there after $there s", this[over].left <= near)
+    val waited = (there..over).count { this[it].fix != null }
+    assertTrue("$where: over after $over s, there after $there s, $waited of them with a position", waited <= soon)
 }
 
 /** Where a walker is after some metres along a route. */

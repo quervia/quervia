@@ -63,8 +63,7 @@ internal enum class Pace(val speeds: Speeds, val announcing: Announcing, val rea
             destination = 15.0,
             rightAfter = 50.0,
             destinationWayLeft = 30.0,
-            leaps = Leaps.HELD,
-            staysSeconds = 40
+            leaps = Leaps.HELD
         )
     )
 }
@@ -96,26 +95,31 @@ internal class Announcing(
  * How far before its point a [manoeuvre] is passed, and how far before the end the [destination] is reached. A manoeuvre less
  * than [rightAfter] behind another one is listed as „direkt danach“. Beside the destination it is only reached with less than
  * [destinationWayLeft] of the way left, as it may lie behind a building or on the other side of a river: twice [destination]
- * leaves room for a corner just before it and for a position that lags, but not for a way around a block. [leaps]: whether a place
- * much farther along is believed at once; where not, who stays at the destination for [staysSeconds] has arrived ([RoutePlace]).
+ * leaves room for a corner just before it and for a position that lags, but not for a way around a block. [leaps]: what holds
+ * for a place much farther along; without it such a place is believed at once.
  */
 internal class Reached(
     val manoeuvre: Double = 5.0,
     val destination: Double = 25.0,
     val rightAfter: Double = 100.0,
     val destinationWayLeft: Double = Double.MAX_VALUE,
-    val leaps: Leaps = Leaps.BELIEVED,
-    /** By bicycle and car longer than most traffic lights are red: the way there may pass one across from the destination. */
-    val staysSeconds: Int = 60
+    val leaps: Leaps? = null
 )
 
-/** What a position means that fits a place much farther along the way better than the one where the way goes on. */
-internal enum class Leaps {
-    BELIEVED,
+/**
+ * When a place much farther along the way than the one where it goes on has to hold before it is believed ([RoutePlace]). Who has
+ * moved [setOff] metres away from where they began, in the averaged positions, and then stays at the destination for [staysSeconds]
+ * has arrived. There a position may be off by [strays] times its accuracy where that is more than the distances for a good one.
+ */
+internal enum class Leaps(val staysSeconds: Int, val setOff: Double, val strays: Double) {
+    /**
+     * Only on the last stretch of the way, where a leap would end the guidance too early. The stay is longer than most traffic
+     * lights are red: the way there may pass one across from the destination. Nine positions in ten stray no farther than this.
+     */
+    HELD_AT_THE_END(staysSeconds = 60, setOff = 20.0, strays = 1.5),
 
-    /** Believed at once except on the last stretch of the way, where it would end the guidance too early. */
-    HELD_AT_THE_END,
-    HELD
+    /** Everywhere. The averages are so far apart after about ten metres of walking, but not by a straying position. */
+    HELD(staysSeconds = 40, setOff = 6.0, strays = 0.0)
 }
 
 /** Decides what to say along a street route, at most one thing per position. */

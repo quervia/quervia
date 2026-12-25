@@ -26,9 +26,6 @@ class WalkArrivalTest {
     /** North, [across] to the east around a building and back south. */
     private fun around(across: Double, deep: Double = 60.0) = way(0.0 to 0.0, 0.0 to deep, across to deep, across to 0.0)
 
-    /** A second of a walk: where the walker is, how much of the way is left from there, and the position the device gives, if any. */
-    private class Second(val at: MapPoint, val left: Double, val fix: MapPoint?)
-
     /** The second the arrival is said, once in all the walk; null if it never is. */
     private fun end(where: String, route: BicycleRoute, walk: List<Second>, accuracy: Float): Int? {
         val navigator = Navigator(route, Pace.WALK)
@@ -44,13 +41,8 @@ class WalkArrivalTest {
         return ends.firstOrNull()
     }
 
-    private fun assertEndsInTime(where: String, route: BicycleRoute, walk: List<Second>, accuracy: Float) {
-        val there = walk.indexOfFirst { it.left == 0.0 && it.fix != null }
-        val end = end(where, route, walk, accuracy) ?: throw AssertionError("$where: never over")
-        assertTrue("$where: over after $end s with ${walk[end].left} m left, there after $there s", walk[end].left <= NEAR + 2 * accuracy)
-        val waited = (there..end).count { walk[it].fix != null }
-        assertTrue("$where: over after $end s, there after $there s, $waited of them with a position", waited <= SOON)
-    }
+    private fun assertEndsInTime(where: String, route: BicycleRoute, walk: List<Second>, accuracy: Float) =
+        walk.assertOverInTime(where, end(where, route, walk, accuracy), NEAR + 2 * accuracy, SOON)
 
     /** Along the way a step a second, [drift] metres east and north beside it, then two minutes at the destination. */
     private fun along(route: BicycleRoute, drift: Pair<Double, Double>, step: Double = STEP): List<Second> {

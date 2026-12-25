@@ -20,12 +20,12 @@ internal data class OnWay(val along: Double, val off: Double)
  * places. Two things settle it, both by the position averaged over some seconds:
  * - The way goes on from where they were. A place much farther along is believed once it has fitted better for [HOLDS] seconds and
  *   either clearly so or while they went on there.
- * - Who has moved away from where they began and then stays at the destination for [Reached.staysSeconds] has arrived, whatever way
- *   is left.
+ * - Who has moved away from where they began and then stays at the destination for [Leaps.staysSeconds] has arrived, whatever way is
+ *   left.
+ *
+ * They are at the destination [within] so many metres of it, and get on by [fastest] metres a second at most.
  */
-internal class RoutePlace(private val destination: Flat, private val pace: Pace) {
-    private val within = pace.reached.destination
-    private val onFoot = pace == Pace.WALK
+internal class RoutePlace(private val destination: Flat, private val within: Double, private val leaps: Leaps, fastest: Double) {
     private var last: Long? = null
 
     /** An average over a longer time. A walker leaves it behind; a position that only strays slowly keeps close to it. */
@@ -38,7 +38,7 @@ internal class RoutePlace(private val destination: Flat, private val pace: Pace)
     /** The position averaged over the last seconds. */
     var average: Flat = destination
         private set
-    private val farther = Farther(STRAYS_AT_ONCE + pace.speeds.max)
+    private val farther = Farther(STRAYS_AT_ONCE + fastest)
 
     /** Since when the walker is at the destination, and how far along the way they were then. */
     private var stay: Pair<Long, Double>? = null
@@ -75,7 +75,7 @@ internal class RoutePlace(private val destination: Flat, private val pace: Pace)
         slowly = if (last == null) at else slowly.towards(at, NEWEST_SLOWLY)
         average = if (last == null || seconds > FORGOTTEN) at else average.towards(at, NEWEST)
         last = now
-        moved = moved || distance(average, slowly) > if (onFoot) MOVED else DRIVEN_OFF
+        moved = moved || distance(average, slowly) > leaps.setOff
     }
 
     /** Whether the walker is at [there] and not at [here], where the way goes on; [there] is null where nothing farther along fits. */
@@ -83,16 +83,16 @@ internal class RoutePlace(private val destination: Flat, private val pace: Pace)
 
     /** Whether a walker [here] on the way has arrived by staying at the destination. */
     fun hasStayed(here: OnWay, accuracy: Double): Boolean {
-        // One position in three is worse than its accuracy; a vehicle waits long enough to believe that too.
-        val strays = if (onFoot) accuracy else accuracy * MOST_STRAY
+        // One position in three is worse than its accuracy; who waits long enough may believe that too.
+        val more = accuracy * leaps.strays
+        val strays = max(accuracy, more)
         val off = distance(average, destination)
         val now = last ?: 0
         // A position that is sure to a few metres tells the destination from the way on the other side of a wall.
         val there = moved && off < max(within, strays) && (off <= strays || off < here.off)
-        val goesOn = if (onFoot) GOES_ON else max(GOES_ON, strays)
-        val since = stay?.takeIf { (_, along) -> here.along - along <= goesOn } ?: (now to here.along)
+        val since = stay?.takeIf { (_, along) -> here.along - along <= max(GOES_ON, more) } ?: (now to here.along)
         stay = since.takeIf { there }
-        return there && now - since.first >= pace.reached.staysSeconds * MILLIS_PER_SECOND
+        return there && now - since.first >= leaps.staysSeconds * MILLIS_PER_SECOND
     }
 
     /** Holds a place farther along against the one the walker is thought to be at. */
@@ -131,13 +131,6 @@ internal class RoutePlace(private val destination: Flat, private val pace: Pace)
         private const val BENDS = 1.5
         private const val WALKED_A_SECOND = 2.0
         private val RUN_A_SECOND = Pace.WALK.speeds.max
-
-        /** The averages are this many metres apart after about ten metres of walking, but not by a straying position. */
-        private const val MOVED = 6.0
-        private const val DRIVEN_OFF = 20.0
-
-        /** Nine positions in ten stray no farther than this many times their accuracy. */
-        const val MOST_STRAY = 1.5
 
         /** More metres than this along the way are getting on, not staying. */
         private const val GOES_ON = 10.0

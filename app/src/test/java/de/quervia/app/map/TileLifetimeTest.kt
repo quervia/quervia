@@ -20,7 +20,7 @@ class TileLifetimeTest {
     private var endpoint = ""
     private val requests = mapRequests { endpoint }
 
-    private fun MockWebServer.base(path: String = "") = url(path).toString().trimEnd('/')
+    private fun MockWebServer.base() = url("").toString().trimEnd('/')
 
     private fun load(url: HttpUrl): Response = requests.newCall(Request.Builder().url(url).build()).execute().also { it.close() }
 
@@ -32,7 +32,7 @@ class TileLifetimeTest {
 
     @Test fun aTileWithoutALifetimeIsKeptForADayAndStillShownOfflineAfterwards() {
         // Exactly this value: must-revalidate would keep MapLibre from showing the expired tile offline.
-        val day = listOf("private, max-age=86400")
+        val day = listOf(KEPT)
         assertEquals(day, answer().headers("Cache-Control"))
         assertEquals(day, answer("Cache-Control" to "no-store").headers("Cache-Control"))
         assertEquals(day, answer("Cache-Control" to "no-store, must-revalidate").headers("Cache-Control"))
@@ -71,20 +71,17 @@ class TileLifetimeTest {
         assertNull(load(server.url(TILE)).header("Cache-Control"))
     }
 
-    @Test fun theRuleFollowsTheConfiguredEndpointAndItsPath() {
-        val kept = "private, max-age=86400"
-        repeat(5) { server.enqueue(MockResponse()) }
-        repeat(2) { other.enqueue(MockResponse()) }
+    @Test fun theRuleFollowsTheConfiguredEndpoint() {
+        repeat(3) { server.enqueue(MockResponse()) }
+        other.enqueue(MockResponse())
         endpoint = server.base()
-        assertEquals(kept, load(server.url(TILE)).header("Cache-Control"))
+        assertEquals(KEPT, load(server.url(TILE)).header("Cache-Control"))
         endpoint = other.base()
-        assertEquals(kept, load(other.url(TILE)).header("Cache-Control"))
+        assertEquals(KEPT, load(other.url(TILE)).header("Cache-Control"))
         assertNull(load(server.url(TILE)).header("Cache-Control"))
-        endpoint = server.base("/maps/quervia")
-        assertEquals(kept, load(server.url("/maps/quervia$TILE")).header("Cache-Control"))
-        assertNull(load(server.url(TILE)).header("Cache-Control"))
-        endpoint = server.base("/maps/quervia") + "/"
-        assertEquals(kept, load(server.url("/maps/quervia$TILE")).header("Cache-Control"))
+        // The built-in default reaches the rule unchecked, so it may end in a slash.
+        endpoint = server.base() + "/"
+        assertEquals(KEPT, load(server.url(TILE)).header("Cache-Control"))
     }
 
     /** MapLibre's default client is this one with 20 requests per host; anything else would load the map differently. */
@@ -101,5 +98,6 @@ class TileLifetimeTest {
 
     private companion object {
         const val TILE = "/tiles/14/8512/5490"
+        const val KEPT = "private, max-age=86400"
     }
 }

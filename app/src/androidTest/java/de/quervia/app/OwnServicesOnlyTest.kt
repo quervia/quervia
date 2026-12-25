@@ -166,6 +166,7 @@ class OwnServicesOnlyTest {
      * A tile server that names no lifetime (Cache-Control: no-store), as one with an older proxy file. MapLibre takes a tile up
      * again each time it comes back into view: a loaded one must not be asked for again, a refused one must.
      */
+    @OnlyIn("hoch")
     @Test fun aTileServerThatNamesNoLifetimeIsAskedOncePerTileAndAgainOnlyAfterARefusal() {
         clearMapCache()
         val cathedral = LatLng(50.9413, 6.9583)

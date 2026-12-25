@@ -48,6 +48,7 @@ class Run:
         rc: int | None = None,
         log: str | None = None,
         announced: int | str | None = None,
+        focus: str = "",
         **tests: str,
     ):
         failed = "failed" in tests.values()
@@ -58,6 +59,7 @@ class Run:
         self.rc = int(failed) if rc is None else rc
         self.log = (FAILING if failed else "") if log is None else log
         self.announced = len(tests) if announced is None else announced
+        self.focus = focus
 
     def write(self, folder: Path) -> None:
         device = folder / "results" / "debug" / "test(AVD) - 15"
@@ -69,6 +71,8 @@ class Run:
             (device / f"logcat-{CLASS}-{name}.txt").write_text(f"log of {name}")
             if result == "failed" and name not in self.hung:
                 (saved / f"SomeFlowTest.{name}.screen-at-pause.png").write_text(f"screen of {name}")
+                if self.focus:
+                    (saved / f"SomeFlowTest.{name}.window-at-end.txt").write_text(f"  mCurrentFocus=Window{{5d20d2 u0 {self.focus}}}\n")
         inner = {"passed": "", "failed": "<failure>java.lang.AssertionError</failure>", "skipped": "<skipped />"}
         # What Gradle writes for a test whose process went away, by the guard's hand or in a crash.
         gone = "<failure>Test instrumentation process crashed. Check {0}#{1}.txt for details\n</failure>"
@@ -95,7 +99,8 @@ class DeviceVerdictTest(unittest.TestCase):
         """Runs verify.sh over RUNS; returns its exit code, the line with its verdict and the commands."""
         folder = self.folder = temporary.folder(self)
         (folder / ".claude").mkdir()
-        shutil.copy(ROOT / ".claude" / "verify.sh", folder / ".claude" / "verify.sh")
+        for script in ("verify.sh", "shared.sh"):
+            shutil.copy(ROOT / ".claude" / script, folder / ".claude" / script)
         executable(folder / ".claude" / "emulator-lock.sh", FAKE_LOCK)
         tools = folder / "sdk" / "platform-tools"
         tools.mkdir(parents=True)
@@ -124,6 +129,19 @@ class DeviceVerdictTest(unittest.TestCase):
 
     def test_any_failure_is_red_also_across_at_twice_the_font_size(self) -> None:
         self.assert_red_at_once(Run(a="failed", b="passed"))
+
+    def test_a_system_dialog_that_had_the_focus_is_named_and_the_run_stays_red(self) -> None:
+        dialog = "Application Not Responding: com.android.systemui"
+        code, verdict, commands = self.verify(Run(a="failed", b="failed", c="passed", focus=dialog))
+        self.assertEqual((code, verdict.split()[0], len(commands)), (1, "FAIL", 1))
+        self.assertIn(f"a system dialog had the focus: {dialog},", verdict)
+        _, verdict, _ = self.verify(Run(a="failed", focus="de.quervia.app.dev/de.quervia.app.MainActivity"))
+        self.assertNotIn("dialog", verdict)
+
+    def test_a_run_that_got_no_emulator_is_red_and_says_so(self) -> None:
+        code, verdict, commands = self.verify(Run(rc=69, log="emulator-lock: no usable emulator\n", announced=""))
+        self.assertEqual((code, verdict.split()[0], len(commands)), (1, "FAIL", 1))
+        self.assertIn("no emulator, nothing tested", verdict)
 
     def test_a_run_without_every_result_or_without_a_passed_test_is_red(self) -> None:
         runs = {

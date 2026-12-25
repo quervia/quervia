@@ -2,7 +2,8 @@
 # Quervia: the pool of emulators that .claude/emulator-lock.sh hands out, on a device-test machine (Linux or macOS).
 #
 #   .claude/emulator-pool.sh status        emulators, who holds which, load and memory of the machine
-#   .claude/emulator-pool.sh start [N]     makes sure N emulators run (default 2, ports 5554, 5556, …); starts only missing ones
+#   .claude/emulator-pool.sh start [N]     makes sure N emulators run (default 2, ports 5554, 5556, …); starts only missing ones,
+#                                          waits until they have a network, and says so when one has none
 #   .claude/emulator-pool.sh stop          stops every emulator that nobody holds; held ones keep running
 #
 # emulator-5554 is the base AVD (QUERVIA_AVD, otherwise the first of "emulator -list-avds"); it may also run with
@@ -15,17 +16,11 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
-SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-[ -z "$SDK" ] && [ -f local.properties ] && SDK=$(sed -n 's/^sdk\.dir=//p' local.properties | tail -n 1)
-# Default places: Android Studio on macOS, then Linux (~/Android/Sdk).
-[ -z "$SDK" ] && for d in "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do [ -d "$d" ] && { SDK=$d; break; }; done
-ADB="$SDK/platform-tools/adb"; command -v adb >/dev/null 2>&1 && ADB=adb
+# shellcheck source=.claude/shared.sh
+. .claude/shared.sh || exit 2
+find_sdk
 EMULATOR="$SDK/emulator/emulator"
-LOCK="${QUERVIA_LOCK:-/tmp/quervia-emulator.lock}"
-
-lock_path() { if [ "$1" = emulator-5554 ]; then echo "$LOCK"; else echo "${LOCK%.lock}-${1#emulator-}.lock"; fi; }
-booted() { [ "$("$ADB" -s "$1" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
-running() { "$ADB" devices 2>/dev/null | awk '$1 ~ /^emulator-[0-9]+$/ { print $1 }' | sort; }
+running() { listed | cut -d' ' -f1; }
 
 machine() {
   echo "Load: $(uptime | sed 's/.*load average[s]*: //')"
@@ -36,20 +31,18 @@ machine() {
   fi
 }
 
+# In a subshell, so that a lock which is free is held for this look only.
+state_of() ( if take_lock "$1" "emulator-pool status"; then echo free; else echo "held: $(holder "$1")"; fi )
 status() {
-  local s state d
-  for s in $(running); do
-    state=$("$ADB" devices | awk -v s="$s" '$1 == s { print $2 }')
+  local emulators s state
+  emulators=$(listed)
+  while read -r s state; do
+    [ -n "$s" ] || continue
     [ "$state" = device ] && ! booted "$s" && state="booting"
-    d=$(lock_path "$s")
-    if [ -d "$d" ]; then
-      printf '%-15s %-8s held: %s\n' "$s" "$state" "$(cat "$d/owner" 2>/dev/null || echo 'taken by hand')"
-    else
-      printf '%-15s %-8s free\n' "$s" "$state"
-    fi
-  done
-  [ -n "$(running)" ] || echo "no emulator is running (.claude/emulator-pool.sh start)"
-  [ -d "${LOCK%.lock}-gateway.lock" ] && echo "Tests against the server: $(cat "${LOCK%.lock}-gateway.lock/owner" 2>/dev/null)"
+    printf '%-15s %-8s %s\n' "$s" "$state" "$(state_of "$LOCKS/$s.lock")"
+  done <<< "$emulators"
+  [ -n "$emulators" ] || echo "no emulator is running (.claude/emulator-pool.sh start)"
+  echo "Tests against the server: $(state_of "$LOCKS/gateway.lock")"
   machine
 }
 
@@ -100,7 +93,8 @@ start() {
       [ "$waited" -ge 300 ] && { echo "emulator-pool: $serial did not boot within 300 s, see $log" >&2; return 1; }
       sleep 5; waited=$((waited + 5))
     done
-    echo "$serial ready after $waited s"
+    network_on "$serial"
+    if has_network "$serial"; then echo "$serial ready"; else echo "$serial booted, but not for tests against the server"; fi
   done
   status
 }
@@ -108,18 +102,14 @@ start() {
 # stop: every emulator whose lock is free is locked, killed, waited for and released, so no lock hands it out while
 # it shuts down. A held emulator is left alone (its holder may run tests).
 stop() {
-  local s d waited rc=0
+  local s end rc=0
   for s in $(running); do
-    d=$(lock_path "$s")
-    if ! mkdir "$d" 2>/dev/null; then
-      echo "$s held ($(cat "$d/owner" 2>/dev/null || echo 'taken by hand')), keeps running"; rc=1; continue
-    fi
-    echo "$$ $(date '+%H:%M:%S') $(pwd) [$s] emulator-pool stop" > "$d/owner"
-    "$ADB" -s "$s" emu kill >/dev/null 2>&1
-    waited=0
-    while grep -qx "$s" <<< "$(running)" && [ "$waited" -lt 60 ]; do sleep 2; waited=$((waited + 2)); done
+    take_lock "$LOCKS/$s.lock" "$PWD emulator-pool stop" || { echo "$s held ($(holder "$LOCKS/$s.lock")), keeps running"; rc=1; continue; }
+    adb_ -s "$s" emu kill >/dev/null 2>&1
+    end=$((SECONDS + 60))
+    while grep -qx "$s" <<< "$(running)" && [ "$SECONDS" -lt "$end" ]; do sleep 2; done
     if grep -qx "$s" <<< "$(running)"; then echo "$s still there after 60 s" >&2; rc=1; else echo "$s stopped"; fi
-    rm -f "$d/owner"; rmdir "$d" 2>/dev/null
+    exec 9>&-
   done
   return $rc
 }
@@ -128,5 +118,5 @@ case "${1:-status}" in
   status) status ;;
   start) shift; start "$@" ;;
   stop) stop ;;
-  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

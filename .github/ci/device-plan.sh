@@ -26,7 +26,7 @@ fail() { echo "::error::$1"; exit 1; }
 relevant() {
   awk '/^app\/src\/test\// { next }
     /^(app|gradle|\.github\/ci)\// || /^[^\/]*\.gradle\.kts$/ || $0 == "gradle.properties" ||
-    /^\.claude\/(verify|device-variant|clean-install|emulator-lock|hang-guard)\.sh$/ ||
+    /^\.claude\/(verify|shared|device-variant|clean-install|emulator-lock|hang-guard)\.sh$/ ||
     $0 == ".github/workflows/android-device.yml"'
 }
 

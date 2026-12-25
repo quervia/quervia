@@ -82,7 +82,7 @@ class LocationFlowTest {
 
     private fun chooseDestination() {
         compose.onNodeWithTag("destinationField").performTextInput("Bonn Hauptbahnhof")
-        compose.onNodeWithTag("destinationField").performImeAction()
+        compose.sendSearch("destinationField")
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
         compose.tapHit(compose.onNodeWithText("Bahnhof · Zentrum, Bonn"))
     }
@@ -139,7 +139,7 @@ class LocationFlowTest {
         try {
             waitForMap()
             compose.onNodeWithTag("destinationField").performTextInput("Bonn Hauptbahnhof")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             compose.waitUntil(20_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
             compose.tapHit()
             compose.waitUntil(60_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }

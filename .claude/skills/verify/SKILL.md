@@ -79,7 +79,7 @@ For new features and visible changes: link the issue, then:
 - **Verification:** per level (JVM, emulator, server, by hand) what ran, with numbers (`x of y green, z skipped`, reason), commit, emulator image, Android version, date.
 - **Limits:** what was not checked and why.
 
-Do not commit photos or upload them to the issue or PR: keep them local (in a cloud session in the project folder `/mnt/project-files/<topic>/`) and name the files in the final report. Into `docs/evidence/` only measurements that operations or decisions rest on (memory, load, cost), linked from `docs/hosting.md`.
+Do not commit photos: put them in the project folder (`/mnt/project-files/<topic>/`) and attach them for the maintainer; without a project folder keep them local and name the files in the final report. Into `docs/evidence/` only measurements that operations or decisions rest on (memory, load, cost), linked from `docs/hosting.md`.
 
 ## 6. Final report
 

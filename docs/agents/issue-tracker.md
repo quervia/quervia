@@ -22,7 +22,7 @@ Affected flows are the keys of `docs/feature-map.md`. Depends on is also set as 
 
 ## Pushing workflow changes
 
-The `gh` token has no `workflow` scope and gets none (maintainer decision), so over HTTPS GitHub rejects a push that changes `.github/workflows/` (`refusing to allow an OAuth App to create or update workflow`). Push that branch over SSH: `git push git@github.com:quervia/quervia.git <branch>`, then `git fetch origin`. Leave the `origin` URL as it is; all worktrees share it.
+The `gh` token has no `workflow` scope, so over HTTPS GitHub rejects a push that changes `.github/workflows/` (`refusing to allow an OAuth App to create or update workflow`). Pushing that branch over SSH works: `git push git@github.com:quervia/quervia.git <branch>`, then `git fetch origin`. Leave the `origin` URL as it is; all worktrees share it.
 
 ## Project board
 

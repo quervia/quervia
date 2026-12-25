@@ -51,6 +51,8 @@ internal class LiveStateScreenTest {
     /** What the service says of the rides it is asked about; null without fresh live data. */
     private var told: ((TripRef) -> TripStatus)? = null
 
+    private var asked = 0
+
     private fun at(hour: Int, minute: Int): Instant = LocalDateTime.of(2026, 11, 18, hour, minute).atZone(PlanningZone).toInstant()
 
     private fun tram(line: String, departure: Instant, arrival: Instant) = TransitLeg(
@@ -89,7 +91,10 @@ internal class LiveStateScreenTest {
                 BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
             override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: ZonedDateTime, arriveBy: Boolean) =
                 connections
-            override suspend fun tripStatus(trips: List<TripRef>): List<TripStatus?>? = told?.let { trips.map(it) }
+            override suspend fun tripStatus(trips: List<TripRef>): List<TripStatus?>? {
+                asked++
+                return told?.let { trips.map(it) }
+            }
         }
     }
 
@@ -106,14 +111,14 @@ internal class LiveStateScreenTest {
         compose.waitForIdle()
     }
 
-    private fun listed(check: () -> Unit) {
-        ActivityScenario.launch(MainActivity::class.java).use {
+    private fun listed(check: (ActivityScenario<MainActivity>) -> Unit) {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             compose.awaitMap()
             compose.searchAndPick("destinationField", "Köln Zoo")
             compose.searchAndPick("startField", "Bonn UN Campus")
             compose.onNodeWithTag("modeTransit").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
-            check()
+            check(scenario)
         }
     }
 
@@ -133,22 +138,12 @@ internal class LiveStateScreenTest {
         assertEquals(listOf("4\u00A0Min. später", "pünktlich"), words("punctuality"))
         assertEquals("the 9, of which nothing is told", listOf("ohne Live-Daten"), words("noLive"))
         assertEquals(listOf("Fällt aus"), words("cancelledRides"))
-        assertEquals(
-            1,
-            compose.onAllNodesWithTag("connection").fetchSemanticsNodes().count {
-                "08:08 – 09:04" in it.config[SemanticsProperties.Text].joinToString()
-            }
-        )
+        assertEquals(1, rows("08:08 – 09:04"))
 
         pass(LiveRides.MAX_AGE_MS)
         assertEquals(emptyList<String>(), words("punctuality"))
         assertEquals("never running for want of data", listOf("Fällt aus (Stand\u00A007:55)"), words("cancelledRides"))
-        assertEquals(
-            1,
-            compose.onAllNodesWithTag("connection").fetchSemanticsNodes().count {
-                "08:04 – 09:00" in it.config[SemanticsProperties.Text].joinToString()
-            }
-        )
+        assertEquals(1, rows("08:04 – 09:00"))
         // With no live data in any row the line below the list says it once; a screen reader hears it in each row.
         assertEquals(emptyList<String>(), words("noLive"))
         assertEquals(listOf(true, true, false, true), (0..3).map { "ohne Live-Daten" in heard(it) })
@@ -179,5 +174,19 @@ internal class LiveStateScreenTest {
         pass(LiveRides.ASK_EVERY_MS)
         assertEquals(listOf("Fällt aus"), words("cancelledRides"))
         compose.onNodeWithTag("guideConnection").assertDoesNotExist()
+    }
+
+    @Test fun turningThePhoneKeepsTheStateAndAsksForNothingMore() = listed { scenario ->
+        told = { TripStatus(false, 360, 420) }
+        compose.onAllNodesWithTag("connection")[0].performScrollTo().performClick()
+        pass(LiveRides.ASK_EVERY_MS)
+        assertEquals(1, asked)
+        for (across in listOf(true, false)) {
+            compose.turnTo(scenario, across)
+            assertEquals(listOf("7\u00A0Min. später"), words("tripLive"))
+        }
+        assertEquals(1, asked)
+        pass(LiveRides.ASK_EVERY_MS)
+        assertEquals("asked about again once the minute is over", 2, asked)
     }
 }

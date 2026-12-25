@@ -120,13 +120,12 @@ internal class SpeedMeter(private val pace: Pace, initial: Double?, private val 
 
     fun measure(remaining: Double) {
         val time = clock()
-        last?.let { (then, before) ->
-            val seconds = (time - then) / MILLIS_PER_SECOND.toDouble()
-            if (seconds >= 1) {
-                val measured = ((before - remaining) / seconds).coerceIn(0.0, pace.speeds.max)
-                speed = (speed * SPEED_KEPT + measured * SPEED_MEASURED).coerceAtLeast(pace.speeds.min)
-            }
-        }
+        val (then, before) = last ?: (time to remaining).also { last = it }
+        val seconds = (time - then) / MILLIS_PER_SECOND.toDouble()
+        // Positions often come a little sooner than a second apart; the older one stays until one is far enough from it.
+        if (seconds < 1) return
+        val measured = ((before - remaining) / seconds).coerceIn(0.0, pace.speeds.max)
+        speed = (speed * SPEED_KEPT + measured * SPEED_MEASURED).coerceAtLeast(pace.speeds.min)
         last = time to remaining
     }
 

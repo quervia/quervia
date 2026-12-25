@@ -277,17 +277,18 @@ internal class Navigator(
         val near = snap(at, traveled - BACKTRACK, reach, exactly = true)
         val here = snap(held.average, traveled - LAGS, reach, exactly = true)
         val far = place(held.average).takeIf { it.along > reach }
-        val stayed = held.hasStayed(OnWay(max(traveled, here.along), here.distance), accuracy)
+        val stayed = held.hasStopped(here.along, accuracy)
         val farther = held.isFarther(here.onWay, far?.onWay, accuracy)
         val clearly = held.isClearly(near.onWay, hit.onWay, accuracy)
-        val repeated = held.isRepeated(leaps = hit.along > reach)
         // Before the first position the rider may be anywhere on the way.
         val first = progress == null
-        val leaps = hit.along > reach && (total - hit.along < lastStretch || !(first || repeated))
+        val leaps = hit.along > reach
+        val repeated = held.isRepeated(leaps && !first)
+        val soon = (first || repeated) && total - hit.along >= lastStretch
         val mostOff = OFF_ROUTE + if (first) 0.0 else accuracy
         return when {
             stayed -> Hit(xy.last(), total, 0.0, near.bearing)
-            !leaps || clearly || farther || near.distance > mostOff -> hit
+            !leaps || soon || clearly || farther || near.distance > mostOff -> hit.also { held.settle() }
             near.distance > OFF_ROUTE -> Hit(at, traveled, hit.distance, near.bearing)
             else -> near
         }

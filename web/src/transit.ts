@@ -150,19 +150,44 @@ export function onFoot(connection: Connection, mode: "WALK" | "BICYCLE") {
   return { meters: legs.reduce((sum, leg) => sum + leg.meters, 0), seconds: legs.reduce((sum, leg) => sum + seconds(leg), 0) };
 }
 
-/** One line on the collapsed card: a cancellation first, else the largest live delay of its rides, or null without live data. */
-export function liveSummary(connection: Connection): string | null {
+/** The words for a ride or connection whose live state is not known; "pünktlich" is said only where it is. */
+export const NO_LIVE = "ohne Live-Daten";
+const PARTLY = " (nicht für alle Fahrten)";
+
+const known = (leg: Leg) => leg.departureDelay !== null || leg.arrivalDelay !== null;
+
+/** Nothing is known about how the rides run today, neither on time nor late nor cancelled. */
+export function notKnown(connection: Connection): boolean {
+  const all = rides(connection);
+  return all.length > 0 && !cancelled(connection) && !all.some(known);
+}
+
+/** " (Stand 14:05)" after a cancellation that is only the last known state; [day] as for the times beside it. */
+export function lastKnownNote(legs: Leg[], day: number): string {
+  const told = legs.flatMap((leg) => leg.lastKnown ?? []);
+  return told.length === 0 ? "" : ` (Stand${NBSP}${clock(Math.min(...told), day)})`;
+}
+
+/** The largest live delay of [connection]'s rides in words, null for on time, and whether a ride is not known; null without live data. */
+function worstDelay(connection: Connection): { label: string | null; partly: string } | null {
+  const all = rides(connection);
+  const delays = all.flatMap((leg) => [leg.departureDelay, leg.arrivalDelay].filter((delay): delay is number => delay !== null));
+  if (delays.length === 0) return null;
+  const worst = delays.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
+  return { label: delayLabel(worst), partly: all.every(known) ? "" : PARTLY };
+}
+
+/** One line on the collapsed card: a cancellation first, else the largest live delay of its rides, or null without live data; [day] as for the times beside it. */
+export function liveSummary(connection: Connection, day: number): string | null {
   const all = rides(connection);
   if (cancelled(connection)) {
     const gone = all.filter((leg) => leg.cancelled);
-    return gone.length === all.length ? "Fällt aus" : `Fällt aus: ${gone.map(lineLabel).join(", ")}`;
+    const which = gone.length === all.length ? "" : `: ${gone.map(lineLabel).join(", ")}`;
+    return `Fällt aus${which}${lastKnownNote(gone, day)}`;
   }
-  const delays = all.flatMap((leg) => [leg.departureDelay, leg.arrivalDelay].filter((delay): delay is number => delay !== null));
-  if (delays.length === 0) return null;
-  const partly = all.every((leg) => leg.departureDelay !== null || leg.arrivalDelay !== null) ? "" : " (nicht für alle Fahrten)";
-  const worst = delays.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
-  const label = delayLabel(worst);
-  return label ? `Live: bis ${label}${partly}` : `Live: pünktlich${partly}`;
+  const live = worstDelay(connection);
+  if (!live) return null;
+  return `Live: ${live.label ? `bis ${live.label}` : "pünktlich"}${live.partly}`;
 }
 
 /** Up to three running connections; cancelled ones between them stay listed, so a cancellation never hides a running one. */
@@ -265,22 +290,20 @@ export function fasterBikeAndRide(shown: Connection[], bikeAndRide: Connection |
   return duration(bikeAndRide) <= Math.min(...running) - SUGGEST_FROM_SECONDS ? bikeAndRide : null;
 }
 
-/** The right column of a connection row: "pünktlich" or the largest live delay such as "+2 Min.". */
-export function punctuality(connection: Connection): { text: string; late: boolean } | null {
+/** The right column of a connection row: "pünktlich" or the largest live delay such as "+2 Min."; [partly] where a ride is not known. */
+export function punctuality(connection: Connection): { text: string; late: boolean; partly: string } | null {
   if (cancelled(connection)) return null;
-  const delays = rides(connection).flatMap((leg) =>
-    [leg.departureDelay, leg.arrivalDelay].filter((delay): delay is number => delay !== null),
-  );
-  if (delays.length === 0) return null;
-  const worst = delayLabel(delays.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a)));
-  return { text: worst ?? "pünktlich", late: worst !== null };
+  const live = worstDelay(connection);
+  return live && { text: live.label ?? "pünktlich", late: live.label !== null, partly: live.partly };
 }
 
 /**
  * The first ride the live times leave too little time to reach: the ride before it arrives, plus the walk between them, after it
- * leaves. As the app's endangeredConnection; with planned times it never holds.
+ * leaves. As the app's endangeredConnection; with planned times it never holds, and
+ * where a ride is cancelled the transfer no longer matters.
  */
 export function endangeredConnection(connection: Connection): Leg | null {
+  if (cancelled(connection)) return null;
   const legs = connection.legs;
   const indices = legs.map((leg, index) => (onStreet(leg) ? -1 : index)).filter((index) => index >= 0);
   for (let i = 0; i + 1 < indices.length; i++) {

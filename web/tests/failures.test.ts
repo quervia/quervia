@@ -57,6 +57,13 @@ describe("wording", () => {
     );
   });
 
+  test("a service that takes too long is named and can be asked again", () => {
+    expect(said({ kind: "timed_out", service: "transit" })).toEqual({
+      text: "Der eigene ÖPNV-Dienst braucht gerade zu lange. Bitte erneut versuchen.",
+      recovery: "retry",
+    });
+  });
+
   test("too many requests says how long to wait", () => {
     const wait = (retryAfter: string | null) =>
       said({ kind: "rate_limited", retryAfter }).text.match(/bitte (.*) erneut versuchen\.$/)?.[1];

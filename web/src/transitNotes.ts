@@ -47,9 +47,11 @@ export class TransitNotes {
     this.regionalOnly.setAttribute("aria-pressed", String(state.regionalOnly));
     this.regionalOnlyNote.hidden = !state.regionalOnly;
     const live = hasLiveData(state);
-    this.live.textContent = live
+    const text = live
       ? "Mit Live-Daten, wo Verkehrsbetriebe sie liefern. Ausgefallene Fahrten sind als solche markiert."
       : "Gerade keine Live-Daten – nach Fahrplan, Verspätungen sind nicht berücksichtigt.";
+    // A status region: written only when it changes, so it is read out when live data stop or come back and not on every refresh.
+    if (this.live.textContent !== text) this.live.textContent = text;
     this.live.classList.toggle("live", live);
     const timetable = timetableNotice(state.status, wallOf(Date.now()).date);
     this.timetableWarning.hidden = timetable?.warning !== true;

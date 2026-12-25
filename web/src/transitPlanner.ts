@@ -1,4 +1,5 @@
 import { type Endpoint, transit, trips } from "./api";
+import { browserClock } from "./clock";
 import type { ServiceError } from "./failures";
 import { requestedTime, requestWall, type TransitTime } from "./transit";
 import { type ListHost, TransitList } from "./transitList";
@@ -27,22 +28,10 @@ export class TransitPlanner {
     content: HTMLElement,
     private readonly host: TransitHost,
   ) {
-    this.search = new TransitSearch(
-      { transit, trips },
-      {
-        now: () => Date.now(),
-        every: (ms, run) => {
-          const timer = window.setInterval(run, ms);
-          return () => window.clearInterval(timer);
-        },
-        visible: () => !document.hidden,
-      },
-      (change) => this.changed(change),
-    );
+    this.search = new TransitSearch({ transit, trips }, browserClock, (change) => this.changed(change));
     this.list = new TransitList(this.search, content, host);
-    // Back on the page, the open connection's live state is brought up to date at once.
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) void this.search.tick();
+      if (!document.hidden) this.search.resume();
     });
   }
 
@@ -98,9 +87,17 @@ export class TransitPlanner {
         this.list.showPageNotices();
         return;
       case "live":
-        // Drawn anew, the keyboard stays on the same control.
-        if (!change.retired) this.list.show();
+        if (!change.retired) this.showLive();
         return;
     }
+  }
+
+  /** New live states, or old ones that went, in the open trip or in the list; drawn anew, the keyboard stays on the same control. */
+  private showLive() {
+    this.host.render();
+    if (!this.host.transitShown()) return;
+    this.list.show();
+    // The connection the map marks may be another one now.
+    if (!this.search.state.open) this.host.draw();
   }
 }

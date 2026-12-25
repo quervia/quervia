@@ -16,7 +16,7 @@ const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 
 test.describe("download files", () => {
   test("keep the tester password while the rest of the website is public, and stay out of search engines", async () => {
-    // Niels, 04.12.2026: the tester APK is not for everyone yet.
+    // The tester APK is not for everyone yet.
     for (const path of [
       "/app",
       "/app/",

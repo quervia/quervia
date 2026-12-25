@@ -14,6 +14,8 @@ export type Failure =
   | { kind: "rate_limited"; retryAfter: string | null }
   /** No answer at all: no network, or the service cannot be reached. */
   | { kind: "unreachable"; service: Service }
+  /** No whole answer in the time the page waits for one. */
+  | { kind: "timed_out"; service: Service }
   /** An answer, but a refusal without a reason of its own. */
   | { kind: "unavailable"; service: Service }
   /** An answer that does not hold together. */
@@ -78,6 +80,8 @@ export function explain(failure: Failure): Explanation {
       );
     case "unreachable":
       return retry(`Keine Verbindung zum eigenen ${SERVICE_NAMES[failure.service]}. Prüfe die Internetverbindung und versuche es erneut.`);
+    case "timed_out":
+      return retry(`Der eigene ${SERVICE_NAMES[failure.service]} braucht gerade zu lange. Bitte erneut versuchen.`);
     case "unavailable":
       return retry(`Der eigene ${SERVICE_NAMES[failure.service]} ist gerade nicht verfügbar. Bitte erneut versuchen.`);
     case "invalid_answer":

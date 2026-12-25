@@ -1,9 +1,10 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import "./style.css";
 import { type DataStatus, type Endpoint, status } from "./api";
+import { browserClock } from "./clock";
 import { Column } from "./column";
 import { mapPointLabel } from "./directions";
-import { element } from "./dom";
+import { element, oncePerFrame } from "./dom";
 import type { ServiceError } from "./failures";
 import { flyCloser, MapScene, pageColours, pointOf } from "./mapScene";
 import { ModeSwitch } from "./modeSwitch";
@@ -16,11 +17,13 @@ import { type Scene, sceneOf } from "./scene";
 import { PlaceSearch, type Target } from "./search";
 import { MAP_PATH, parseRoute, ROUTE_PATH, type SharedRoute } from "./share";
 import { ShareCard } from "./shareCard";
+import { StatusReader } from "./statusReader";
 import { type Street, StreetRoutes } from "./streetRoutes";
 import { TimeForm } from "./timeForm";
 import { quickestSeconds, type TransitTime } from "./transit";
 import { TransitNotes } from "./transitNotes";
 import { TransitPlanner } from "./transitPlanner";
+import { onScreen } from "./transitSearch";
 import { answerView, columnView, MODES, type Mode, modeFields, type Planned } from "./view";
 import { worldMap } from "./worldMap";
 
@@ -198,9 +201,10 @@ map.on("click", (event) => {
   const { lat, lon } = pointOf(event.lngLat.wrap());
   setEndpoint(plan.selection, { lat, lon, label: mapPointLabel(lat, lon) });
 });
-map.on("mousemove", (event) => {
-  map.getCanvas().style.cursor = placeSheet.tapped(event.point) ? "pointer" : "";
+const showCursor = oncePerFrame((point: { x: number; y: number }) => {
+  map.getCanvas().style.cursor = placeSheet.tapped(point) ? "pointer" : "";
 });
+map.on("mousemove", (event) => showCursor(event.point));
 
 // --- The column --------------------------------------------------------------------------------------------------------------
 
@@ -280,7 +284,7 @@ function showNotes() {
     mode: plan.mode,
     regionalOnly: plan.regionalOnly,
     status: dataStatus,
-    connections: found.connections,
+    connections: onScreen(found),
     rental: found.rental !== null,
   });
 }
@@ -456,7 +460,7 @@ function planningFailed(found: ServiceError) {
   if (found.recovery === "start" || found.recovery === "destination") plan.selection = found.recovery;
   // Maintenance ends with a data switch; the shown data stand must follow it. A service that no longer knows walks says so there.
   const { failure } = found;
-  if (failure.kind === "maintenance" || (failure.kind === "not_offered" && failure.what === "walk")) refreshStatus();
+  if (failure.kind === "maintenance" || (failure.kind === "not_offered" && failure.what === "walk")) statusReader.read();
 }
 
 /** The shown mode's answer: the column as the state says, then the route or the connections themselves. */
@@ -469,23 +473,21 @@ function showAnswer() {
 
 // --- Data status (timetable, live data, attribution) ---------------------------------------------------------------------------
 
-/** A second call while the status is asked for joins the running request. */
-let statusRequest: Promise<void> | null = null;
-
-function refreshStatus() {
-  if (statusRequest) return;
-  statusRequest = status().then((answer) => {
-    statusRequest = null;
-    if (answer) dataStatus = answer;
-    // Car routes where the status names a car area that was not known when the route was asked for.
-    if (dataStatus?.carArea && plan.start && plan.destination && routes.unasked("car")) routes.ask("car");
-    if (answer) offerWalk(answer.walk);
-    // Without an answer too: a later status must not change the mode of a page in use.
-    plan.walkWanted = false;
-    if (plan.mode === "car") showAnswer();
-    else render();
-  });
-}
+const statusReader = new StatusReader(status, browserClock, (answer) => {
+  if (answer) dataStatus = answer;
+  // Car routes where the status names a car area that was not known when the route was asked for.
+  if (dataStatus?.carArea && plan.start && plan.destination && routes.unasked("car")) routes.ask("car");
+  if (answer) offerWalk(answer.walk);
+  // Without an answer too: a later status must not change the mode of a page in use.
+  plan.walkWanted = false;
+  // Rental bicycles where the status names them only after the connections were found.
+  transitPlanner.suggest();
+  if (plan.mode === "car") showAnswer();
+  else render();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) statusReader.resume();
+});
 
 /** The field for walking comes with a service that plans it, also after the other modes were asked, and goes with it. */
 function offerWalk(offered: boolean) {
@@ -526,13 +528,13 @@ function openSharedRoute() {
   if (route.start) setEndpoint("start", route.start);
   setEndpoint("destination", route.destination);
   // offerWalk() switches over once the status asked for at the start says so.
-  plan.walkWanted = route.mode === "walk" && !walkOffered() && statusRequest !== null;
+  plan.walkWanted = route.mode === "walk" && !walkOffered() && statusReader.asking;
 }
 
 // --- Start -------------------------------------------------------------------------------------------------------------------
 
 const showFirstView = showWhereThePersonIs(map, mapScene, () => plan.start !== null || plan.destination !== null);
-refreshStatus();
+statusReader.read();
 render();
 
 // For the page's own tests (web/tests): the map, and a mark once it has loaded its first tiles and drawn them.

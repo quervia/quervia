@@ -45,6 +45,7 @@ export class TransitList {
   private readonly rows = new Map<Connection, HTMLLIElement>();
   private rowTheme = false;
   private hasLiveColumn = false;
+  private hasLive = false;
   /** The row under the pointer or the keyboard. */
   private pointed: Connection | null = null;
   /** Rides of the open trip whose passed stops are shown. */
@@ -146,7 +147,8 @@ export class TransitList {
     this.content.scrollTop = this.listScroll;
     this.keep(this.listPlace);
     if (!connection) return;
-    const item = this.rows.get(connection);
+    // A suggestion no longer faster by the timetable has no row to go back to.
+    const item = this.rows.get(connection) ?? this.list.firstElementChild;
     item?.querySelector<HTMLButtonElement>(".row")?.focus();
   }
 
@@ -209,14 +211,33 @@ export class TransitList {
     return added.some((it) => this.search.state.connections?.includes(it));
   }
 
+  /** Rows whose connection has a new live state keep their place, focus and pointer under the new one; gives those to draw anew. */
+  private renew(): Set<Connection> {
+    const latest = (connection: Connection) => this.search.latest(connection);
+    const renewed = new Set<Connection>();
+    for (const [connection, item] of [...this.rows]) {
+      const now = latest(connection);
+      if (now === connection) continue;
+      this.rows.delete(connection);
+      this.rows.set(now, item);
+      renewed.add(now);
+    }
+    if (this.pointed) this.pointed = latest(this.pointed);
+    if (this.pressed) this.pressed.connection = latest(this.pressed.connection);
+    this.listPlace = this.listPlace.map(([connection, top]) => [latest(connection), top]);
+    return renewed;
+  }
+
   /** Keep existing buttons mounted so an insertion preserves focus, screen reader position and pointer capture. */
   private showList() {
     const found = this.search.state;
+    const renewed = this.renew();
     const connections = found.connections ?? [];
     const listed = this.host.transitShown();
     const trip = found.open !== null && listed;
     const all = [...connections, ...this.shownSuggestions()].sort((a, b) => a.departure - b.departure || a.arrival - b.arrival);
     const liveColumn = all.some((connection) => punctuality(connection) !== null);
+    const live = all.some((connection) => connection.live);
     const visible = new Set(all);
     if (this.pointed && !visible.has(this.pointed)) this.pointed = null;
     const place = trip || this.showsEarlier(all) ? [] : this.place();
@@ -229,22 +250,25 @@ export class TransitList {
     const dark = this.host.dark();
     // The tint links the row to the map; with a single row there is nothing to tell apart.
     const marked = all.length > 1 ? this.shown() : null;
+    const anew = this.rowTheme !== dark || this.hasLiveColumn !== liveColumn || this.hasLive !== live;
     const row = (connection: Connection) => {
       const existing = this.rows.get(connection);
       if (existing) {
         existing.classList.toggle("shown", connection === marked);
-        if (this.rowTheme === dark && this.hasLiveColumn === liveColumn) return existing;
+        if (!anew && !renewed.has(connection)) return existing;
       }
       const item = connectionRow(connection, {
         reference: found.query?.at ?? 0,
         shown: connection === marked,
         liveColumn,
+        live,
         dark,
         note: connection === found.rental ? rentalNote(connection) : null,
-        open: () => this.openTrip(connection),
-        point: (on) => this.pointAt(on ? connection : null),
+        open: () => this.openTrip(this.search.latest(connection)),
+        point: (on) => this.pointAt(on ? this.search.latest(connection) : null),
       });
       if (existing) {
+        existing.classList.toggle("cancelled", item.classList.contains("cancelled"));
         existing.querySelector("button")!.replaceChildren(...item.querySelector("button")!.childNodes);
         return existing;
       }
@@ -259,6 +283,7 @@ export class TransitList {
     });
     this.rowTheme = dark;
     this.hasLiveColumn = liveColumn;
+    this.hasLive = live;
     this.keep(place);
     this.showPaging();
     this.pageButtons.earlier.hidden = connections.length === 0 || trip;
@@ -312,7 +337,7 @@ export class TransitList {
   private closeTrip() {
     const connection = this.search.state.open;
     this.search.close();
-    this.tripClosed(connection);
+    this.tripClosed(connection && this.search.latest(connection));
   }
 
   /** "Früher" / "Später": adds earlier or later connections to the shown ones; the open one stays open. */

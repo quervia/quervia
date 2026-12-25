@@ -8,7 +8,7 @@ Das hier ist eine frühe Testversion. Es kann etwas nicht klappen, und genau das
 
 Du brauchst ein Android-Handy ab Android 8.
 
-1. [quervia.de/app](https://quervia.de/app) auf dem Handy öffnen (in der Testphase mit dem Benutzernamen und Passwort, die du von Niels bekommst) und **APK herunterladen** antippen. Wer einen Nextcloud-Link bekommen hat, lädt `quervia-….apk` dort herunter.
+1. [quervia.de/app](https://quervia.de/app) auf dem Handy öffnen (in der Testphase mit dem Benutzernamen und Passwort, die du von uns bekommst) und **APK herunterladen** antippen. Wer einen Nextcloud-Link bekommen hat, lädt `quervia-….apk` dort herunter.
 2. Die heruntergeladene Datei antippen. Android fragt beim ersten Mal, ob der Browser (oder die Dateien-App) Apps installieren darf: **Einstellungen** → **Dieser Quelle vertrauen** einschalten, zurück, **Installieren**.
 3. Warnt Google Play Protect vor einer unbekannten App, **Weitere Details** → **Trotzdem installieren** wählen. Die Warnung kommt, weil die App nicht aus dem Play Store stammt.
 
@@ -40,7 +40,7 @@ Der Server speichert davon nichts: keine Zugriffsprotokolle, keine Suchbegriffe,
 
 ## Rückmeldung
 
-Schreib Niels einfach direkt, so wie du ihn sonst auch erreichst.
+Schreib uns einfach direkt, so wie du uns sonst auch erreichst.
 
 Am meisten hilft: was du gesucht oder geplant hast, was du erwartet hast und was passiert ist. Ein Bildschirmfoto ist gut, aber achte darauf, dass darauf nicht dein Zuhause oder dein Standort zu sehen ist, wenn du das nicht teilen möchtest.
 

@@ -1,0 +1,207 @@
+"""Which checks .claude/verify.sh runs for a diff, that it checks everything when it cannot tell, and its lock per checkout.
+
+verify.sh runs in a scratch checkout. The tools it calls there (ruff, mypy, npm, the emulator) are stand-ins."""
+
+import os
+import shutil
+import subprocess
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import temporary
+from test_device_plan import git
+from test_hang_guard import executable
+
+ROOT = Path(__file__).resolve().parents[2]
+PASSING = "#!/bin/sh\nexit 0\n"
+# A tool that is installed and finds something in the files it was given.
+FINDING = '#!/bin/sh\n[ "$1" != --version ] || exit 0\necho "$@"\nexit 1\n'
+# git as it is, but without an answer about the diff.
+BROKEN_GIT = """#!/usr/bin/env bash
+case " $* " in *" diff "*) echo "fatal: broken" >&2; exit 128 ;; esac
+exec "$REAL_GIT" "$@"
+"""
+# The first process to remove an abandoned lock is quick, the next one slow: it would remove the lock the first has taken since.
+STAGGERED_RM = """#!/usr/bin/env bash
+case "$*" in
+  *verify.lock/owner*) if mkdir "$MARKS/first" 2>/dev/null; then sleep 0.5; else sleep 1.5; fi ;;
+esac
+exec "$REAL_RM" "$@"
+"""
+FAKE_LOCK = """#!/usr/bin/env bash
+mktemp "$MARKS/run-XXXXXX"
+sleep 4
+"""
+
+
+class Checkout:
+    """A scratch checkout whose origin/main is its first commit."""
+
+    def __init__(self, test: unittest.TestCase):
+        self.folder = temporary.folder(test)
+        self.bin = temporary.folder(test)
+        self.marks = temporary.folder(test)
+        git(self.folder, "init", "-q")
+        (self.folder / ".gitignore").write_text(".claude/verify-out/\n__pycache__/\n")
+        for name in (".claude/verify.sh", "requirements-dev.txt"):
+            (self.folder / name).parent.mkdir(exist_ok=True)
+            shutil.copy(ROOT / name, self.folder / name)
+        self.write("backend/tests/test_nothing.py", "import unittest\n")
+        self.commit()
+        git(self.folder, "update-ref", "refs/remotes/origin/main", "HEAD")
+        # Tools that are ready, so that nothing is installed.
+        tools = self.folder / ".claude" / "verify-out" / "python-tools"
+        (tools / "bin").mkdir(parents=True)
+        shutil.copy(ROOT / "requirements-dev.txt", tools)
+        for name in ("ruff", "mypy", "shellcheck", "actionlint"):
+            executable(tools / "bin" / name, PASSING)
+        executable(self.bin / "npm", PASSING)
+        executable(self.bin / "docker", "#!/bin/sh\nexit 1\n")
+
+    def write(self, name: str, text: str = "changed\n") -> None:
+        path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def commit(self) -> None:
+        git(self.folder, "add", "-A", "-f", ":!.claude/verify-out")
+        git(self.folder, "commit", "-q", "-m", "change")
+
+    def verify(self, *arguments: str, **env: str) -> tuple[int, dict[str, str]]:
+        """The exit code, and the state and detail of each check by its name."""
+        # No Android SDK: neither in the environment nor in a home folder.
+        base = {key: value for key, value in os.environ.items() if key not in ("ANDROID_HOME", "ANDROID_SDK_ROOT")}
+        base |= {"HOME": str(self.bin), "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "MARKS": str(self.marks)}
+        for tool in ("git", "rm"):
+            base[f"REAL_{tool.upper()}"] = shutil.which(tool) or tool
+        command = [str(self.folder / ".claude" / "verify.sh"), *arguments]
+        run = subprocess.run(command, env=base | env, capture_output=True, text=True, timeout=120)
+        lines = run.stdout.partition("=== verify.sh result")[2].splitlines()[1:]
+        rows = [line.split(None, 2) for line in lines if len(line.split()) > 2]
+        return run.returncode, {name: f"{state} {detail}" for state, name, detail in rows}
+
+    def parts(self) -> set[str]:
+        """The parts that --scope auto checks: whatever the diff is not said to leave alone."""
+        _, results = self.verify("--scope", "auto", "--stage", "rest,web")
+        named = {"backend": "backend", "kotlin-style": "android"}
+        found = {part for name, part in named.items() if "the diff does not touch" not in results[name]}
+        return found | ({"web"} if "web-build" in results else set())
+
+
+EVERYTHING = {"backend", "android", "web"}
+
+
+class VerifyScopeTest(unittest.TestCase):
+    def test_a_diff_starts_the_checks_of_the_files_it_touches(self) -> None:
+        cases = {
+            "README.md": set(),
+            "backend/server.py": {"backend"},
+            "tools/motis_fixtures.py": {"backend"},
+            "app/prepare_glyphs.py": {"backend", "android"},
+            "app/src/main/A.kt": {"android"},
+            "app/src/main/Straße.kt": {"android"},
+            "web/src/a.ts": {"web"},
+            # The backend tests read these: the scripts they run, and the device tests they cut into shards.
+            ".claude/hang-guard.sh": {"backend"},
+            "scripts/publish-apk.sh": {"backend"},
+            "web/tests/e2e.sh": {"backend", "web"},
+            "app/src/androidTest/java/A.kt": {"backend", "android"},
+            ".github/workflows/android.yml": EVERYTHING,
+        }
+
+        def parts(name: str) -> set[str]:
+            checkout = Checkout(self)
+            checkout.write(name)
+            return checkout.parts()
+
+        with ThreadPoolExecutor(8) as pool:
+            for (name, expected), found in zip(cases.items(), pool.map(parts, cases)):
+                with self.subTest(name):
+                    self.assertEqual(found, expected)
+
+    def test_a_long_list_with_an_early_match_still_starts_every_check(self) -> None:
+        checkout = Checkout(self)
+        for name in ("app/a.kt", "backend/a.py", "web/a.ts"):
+            checkout.write(name)
+        # Sorted after all of them; more than a pipe holds.
+        for number in range(3000):
+            checkout.write(f"zz/{number:04}-{'long' * 20}.txt", "")
+        checkout.commit()
+        self.assertEqual(checkout.parts(), EVERYTHING)
+
+    def test_a_file_moved_out_of_a_part_still_starts_its_checks(self) -> None:
+        checkout = Checkout(self)
+        checkout.write("web/src/a.ts", "one\ntwo\nthree\n")
+        checkout.commit()
+        git(checkout.folder, "update-ref", "refs/remotes/origin/main", "HEAD")
+        (checkout.folder / "docs").mkdir()
+        git(checkout.folder, "mv", "web/src/a.ts", "docs/a.ts")
+        self.assertEqual(checkout.parts(), {"web"})
+
+    def test_without_an_answer_from_git_everything_is_checked_and_nothing_called_unchanged(self) -> None:
+        checkout = Checkout(self)
+        checkout.write("README.md")
+        executable(checkout.bin / "git", BROKEN_GIT)
+        self.assertEqual(checkout.parts(), EVERYTHING)
+        _, results = checkout.verify("--stage", "rest")
+        self.assertEqual(results["checks-unchanged"].split()[0], "FAIL")
+        code, results = checkout.verify("--fast")
+        self.assertEqual((code, results["fast"].split()[0]), (1, "FAIL"))
+
+    def test_an_empty_diff_checks_everything(self) -> None:
+        self.assertEqual(Checkout(self).parts(), EVERYTHING)
+
+    def test_the_fast_stage_checks_python_outside_the_backend_and_shell(self) -> None:
+        checkout = Checkout(self)
+        for name in ("tools/motis_fixtures.py", "app/prepare_glyphs.py", ".github/ci/device-tests.py", "scripts/a.sh"):
+            checkout.write(name, "x=1\n")
+        # Each check is red once its tool finds something in the files it was given.
+        for name in ("ruff", "shellcheck"):
+            executable(checkout.folder / ".claude/verify-out/python-tools/bin" / name, FINDING)
+        _, results = checkout.verify("--fast")
+        states = {name: results[name].split()[0] for name in ("fast-python-syntax", "fast-python-style", "fast-shell-style")}
+        self.assertEqual(states, {"fast-python-syntax": "PASS", "fast-python-style": "FAIL", "fast-shell-style": "FAIL"})
+        logs = checkout.folder / ".claude/verify-out"
+        for name in ("tools/motis_fixtures.py", "app/prepare_glyphs.py", ".github/ci/device-tests.py"):
+            self.assertIn(name, (logs / "fast-python-style.log").read_text())
+        self.assertIn("scripts/a.sh", (logs / "fast-shell-style.log").read_text())
+
+
+class ShellStyleTest(unittest.TestCase):
+    def test_a_finding_of_either_linter_is_red_and_an_empty_list_of_scripts_too(self) -> None:
+        for name in ("shellcheck", "actionlint"):
+            with self.subTest(name):
+                checkout = Checkout(self)
+                executable(checkout.folder / ".claude/verify-out/python-tools/bin" / name, FINDING)
+                self.assertEqual(checkout.verify("--stage", "rest")[1]["shell-style"].split()[0], "FAIL")
+        checkout = Checkout(self)
+        self.assertEqual(checkout.verify("--stage", "rest")[1]["shell-style"].split()[0], "PASS")
+        with (checkout.folder / ".gitignore").open("a") as ignore:
+            ignore.write("*.sh\n")
+        git(checkout.folder, "rm", "-q", "--cached", ".claude/verify.sh")
+        self.assertEqual(checkout.verify("--stage", "rest")[1]["shell-style"].split()[0], "FAIL")
+
+
+class RunLockTest(unittest.TestCase):
+    def test_only_one_of_two_runs_takes_over_an_abandoned_lock(self) -> None:
+        checkout = Checkout(self)
+        lock = checkout.folder / ".claude" / "verify-out" / "verify.lock"
+        lock.mkdir()
+        gone = subprocess.Popen(["true"])
+        gone.wait()
+        (lock / "owner").write_text(f"{gone.pid} 12:00:00 verify.sh\n")
+        executable(checkout.bin / "rm", STAGGERED_RM)
+        executable(checkout.bin / "adb", "#!/bin/sh\nprintf 'List\\nemulator-5554\\tdevice\\n'\n")
+        executable(checkout.folder / ".claude" / "emulator-lock.sh", FAKE_LOCK)
+        env = {"VERIFY_IF_BUSY": "skip", "ANDROID_HOME": str(checkout.bin)}
+        with ThreadPoolExecutor(2) as pool:
+            codes = list(pool.map(lambda _: checkout.verify("--device", "--device-only", **env)[0], range(2)))
+        self.assertEqual(len(list(checkout.marks.glob("run-*"))), 1)
+        # The run without test results is red; the other one never started.
+        self.assertEqual(sorted(codes), [1, 75])
+        self.assertFalse(lock.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

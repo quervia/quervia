@@ -30,7 +30,7 @@ SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [ -z "$SDK" ] && [ -f local.properties ]; then SDK=$(sed -n 's/^sdk\.dir=//p' local.properties | tail -n 1); fi
 [ -n "$SDK" ] && [ -d "$SDK" ] || fail "kein Android-SDK (ANDROID_HOME oder local.properties)"
 # Neueste stabile Build-Tools (ohne -rc), numerisch sortiert; macOS-sort kennt nicht überall -V.
-BUILD_TOOLS=$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | grep -v -- '-rc' | awk -F/ '{print $(NF-1) "\t" $0}' \
+BUILD_TOOLS=$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 ! -name '*-rc*' 2>/dev/null | awk -F/ '{print $NF "\t" $0 "/"}' \
   | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1 | cut -f2)
 [ -n "$BUILD_TOOLS" ] || fail "keine Android Build-Tools unter $SDK/build-tools"
 APKSIGNER="${BUILD_TOOLS}apksigner"

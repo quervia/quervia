@@ -15,6 +15,7 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
     httpCredentials: { username: "e2e", password: process.env.E2E_PASSWORD ?? "" },
     trace: "off",
+    screenshot: "only-on-failure",
     launchOptions: { args: ["--host-resolver-rules=MAP *.localhost 127.0.0.1"] },
   },
 });

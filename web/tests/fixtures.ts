@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
-import { expect, type Page, type Route } from "@playwright/test";
+import { expect, type Page, type Request, type Route } from "@playwright/test";
+import type { Map as MapLibreMap } from "maplibre-gl";
 
 export { at, leg, NOW, walk } from "./legs";
 
@@ -49,10 +50,73 @@ const MAP_READY_MS = 20_000;
 
 export async function mapReady(page: Page) {
   const start = Date.now();
-  await expect(page.locator("body")).toHaveAttribute("data-map", "ready", { timeout: MAP_READY_MS });
+  try {
+    await expect(page.locator("body")).toHaveAttribute("data-map", "ready", { timeout: MAP_READY_MS });
+  } catch (error) {
+    // A closed page has no evidence left; the failure of the wait must still come through.
+    const evidence = await mapEvidence(page).catch((reason: Error) => `no evidence: ${reason.message}`);
+    if (error instanceof Error) error.message += `\n\n${evidence}`;
+    throw error;
+  }
   // In the run's output, so a first load that keeps getting slower shows before it reaches the budget.
   const took = Date.now() - start;
   if (took > 5_000) console.log(`map ready ${took} ms after the page opened (budget ${MAP_READY_MS} ms)`);
+}
+
+/** A page that hangs must not take the evidence with it: only the map's state needs the page to answer, and gets this long. */
+const EVIDENCE_MS = 2_000;
+
+/** What explains a map that never became ready. Playwright and MapLibre keep all of it anyway, so a passing run pays nothing. */
+async function mapEvidence(page: Page): Promise<string> {
+  const state = await Promise.race([
+    page.evaluate(mapState).then(
+      (found) => Object.entries(found).map(([name, value]) => `${name}: ${value}`),
+      (error: Error) => [`not available: ${error.message}`],
+    ),
+    new Promise<string[]>((resolve) => setTimeout(resolve, EVIDENCE_MS, [`no answer within ${EVIDENCE_MS} ms`])),
+  ]);
+  const parts = {
+    map: state,
+    workers: page.workers().map((worker) => worker.url()),
+    "page errors": (await page.pageErrors()).map((error) => error.stack ?? error.message),
+    console: (await page.consoleMessages()).map((message) => `${message.type()}: ${message.text()}`),
+    "failed or pending requests": (await page.requests()).flatMap(unanswered),
+  };
+  return Object.entries(parts)
+    .map(([name, lines]) => `${name}:\n  ${lines.join("\n  ") || "none"}`)
+    .join("\n");
+}
+
+function unanswered(request: Request): string[] {
+  const response = request.existingResponse();
+  const outcome = request.failure()?.errorText ?? (response ? (response.ok() ? null : response.status()) : "pending");
+  return outcome === null ? [] : [`${outcome} ${request.method()} ${request.url()}`];
+}
+
+/** Runs in the page. */
+async function mapState() {
+  const { map } = (window as unknown as { quervia?: { map?: MapLibreMap } }).quervia ?? {};
+  // Without frames MapLibre never draws, and never loads.
+  const frame = await Promise.race([
+    new Promise<string>((resolve) => requestAnimationFrame(() => resolve("drawn"))),
+    new Promise<string>((resolve) => setTimeout(resolve, 1_000, "none within 1 s")),
+  ]);
+  const page = { document: document.readyState, visibility: document.visibilityState, online: navigator.onLine, frame };
+  if (!map) return { ...page, map: "not created" };
+  const canvas = map.getCanvas();
+  return {
+    ...page,
+    canvas: `${canvas.width} x ${canvas.height}`,
+    "WebGL context lost": canvas.getContext("webgl2")?.isContextLost() ?? "no context",
+    loaded: map.loaded(),
+    "style loaded": map.isStyleLoaded() ?? false,
+    "sources still loading":
+      Object.keys(map.getStyle()?.sources ?? {})
+        .filter((id) => !map.isSourceLoaded(id))
+        .join(", ") || "none",
+    moving: map.isMoving(),
+    message: document.getElementById("map-message")?.textContent || "none",
+  };
 }
 
 export async function openPage(page: Page) {

@@ -1,6 +1,6 @@
 import { expect, type Page, type Request, type Route, test } from "@playwright/test";
 import { loadOperator } from "../operator";
-import { choose, DOM, openPage, ZOO } from "./fixtures";
+import { answerSearchAndRoute, choose, DOM, mapReady, openPage, ZOO } from "./fixtures";
 import { CAFE, tile } from "./tiles";
 
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1049,5 +1049,29 @@ test.describe("map data", () => {
       (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map.jumpTo({ center: [6.9583, 50.9413], zoom: 12 }),
     );
     await expect(notice).toBeHidden();
+  });
+
+  // One change of the network while the script is on its way is enough: the browser drops the request, and never asks again.
+  test("a map whose worker script did not load says so, tries again until it does, and then opens the link's route", async ({ page }) => {
+    await serveTiles(page);
+    await answerSearchAndRoute(page);
+    let failing = true;
+    let asked = 0;
+    await page.route(/\/assets\/maplibre-gl-worker[^/]*$/, (route) => {
+      asked++;
+      return failing ? route.abort("connectionreset") : route.continue();
+    });
+    await page.goto("/route#from=50.9584%2C6.9739&fromName=K%C3%B6lner+Zoo&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=bicycle");
+    const notice = page.getByText("Die Karte konnte nicht geladen werden", { exact: false });
+    await expect(notice).toBeVisible();
+    await expect(page.getByRole("searchbox", { name: "Wohin?" })).toBeEditable();
+    // The first new attempt fails as well.
+    await expect.poll(() => asked).toBeGreaterThan(1);
+
+    failing = false;
+    await mapReady(page);
+    await expect(notice).toBeHidden();
+    await expect(page.locator("#route-title")).toHaveText("Kölner Dom");
+    await expect(page.getByRole("region", { name: "Fahrradroute" })).toContainText("12 Min.");
   });
 });

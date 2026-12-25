@@ -104,7 +104,9 @@ internal fun ConnectionRow(
                 .padding(rowInsets)
         ) {
             ConnectionHead(connection, times.day, times.now) { cut?.firstLinePlaced(key, it) }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Without live data for any row the line about the data says so once for all; read out, it belongs to every row.
+            val said = if (connection.notKnown && liveColumn == null) Modifier.semantics { contentDescription = NO_LIVE } else Modifier
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp).then(said), verticalAlignment = Alignment.CenterVertically) {
                 LineBand(connection, Modifier.weight(1f))
                 if (liveColumn != null) {
                     PunctualityLabel(connection, liveColumn)
@@ -112,29 +114,35 @@ internal fun ConnectionRow(
                     Text(onMap, Modifier.padding(start = 10.dp), style = Quervia.type.note, color = colors.muted)
                 }
             }
-            ConnectionWarnings(connection)
-            // With live data the right column is taken, so the mark's words go below the band.
-            if (onMap != null && liveColumn != null) {
-                Text(onMap, Modifier.padding(top = 6.dp), style = Quervia.type.note, color = colors.muted)
+            ConnectionWarnings(connection, times.day)
+            if (liveColumn != null) {
+                if (connection.notKnown) RowNote(NO_LIVE, "noLive")
+                // With live data the right column is taken, so the mark's words go below the band.
+                onMap?.let { RowNote(it) }
             }
-            note?.let {
-                Text(
-                    it,
-                    style = Quervia.type.note,
-                    color = colors.muted,
-                    modifier = Modifier.padding(top = 6.dp).then(noteTag?.let { tag -> Modifier.testTag(tag) } ?: Modifier)
-                )
-            }
+            note?.let { RowNote(it, noteTag) }
         }
     }
 }
 
-/** What runs worse than planned: the cancelled rides, else a transfer the live times endanger; the same in the list and the trip. */
+/** A quiet line below the band of a row. */
 @Composable
-internal fun ConnectionWarnings(connection: TransitConnection) {
+private fun RowNote(text: String, tag: String? = null) = Text(
+    text,
+    style = Quervia.type.note,
+    color = Quervia.colors.muted,
+    modifier = Modifier.padding(top = 6.dp).then(tag?.let { Modifier.testTag(it) } ?: Modifier)
+)
+
+/**
+ * What runs worse than planned: the cancelled rides, else a transfer the live times endanger; the same in the list and the trip. [day]
+ * is the one the times beside it are marked against.
+ */
+@Composable
+internal fun ConnectionWarnings(connection: TransitConnection, day: Instant?) {
     val colors = Quervia.colors
     if (connection.cancelled) {
-        connection.liveSummary()?.let { gone ->
+        connection.liveSummary(day ?: connection.departure)?.let { gone ->
             Text(
                 gone,
                 style = Quervia.type.note,
@@ -145,7 +153,7 @@ internal fun ConnectionWarnings(connection: TransitConnection) {
             )
         }
     }
-    connection.endangeredConnection()?.takeIf { !connection.cancelled }?.let { ride ->
+    connection.endangeredConnection()?.let { ride ->
         Text(
             "Anschluss an ${ride.lineLabel} ist laut Live-Daten gefährdet.",
             style = Quervia.type.note,

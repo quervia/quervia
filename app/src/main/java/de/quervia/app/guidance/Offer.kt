@@ -2,9 +2,11 @@ package de.quervia.app.guidance
 
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.SECONDS_PER_MINUTE
+import de.quervia.app.transit.ON_TIME
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
+import de.quervia.app.transit.delayWords
 import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.Instant
@@ -145,13 +147,17 @@ internal fun offerView(
 }
 
 /**
- * "10:30 ab Neumarkt, Gleis 1 · 2 Min. Fußweg"; far off "ab Neumarkt, Gleis 1", as the countdown above already is the clock time
- * and [leaveBy] names the walk.
+ * "10:30 ab Neumarkt, Gleis 1 · 5 Min. später · 2 Min. Fußweg", "ohne Live-Daten" where nothing is known of the ride; far off
+ * "ab Neumarkt, Gleis 1", as the countdown above already is the clock time and [leaveBy] names the walk.
  */
 private fun OfferParts.where(): String? = ride?.let { r ->
     val stop = listOfNotNull(r.from?.name?.let { "ab $it" }, r.from?.platform?.let(::platformLabel)).joinToString(", ")
     val leaves = listOfNotNull(clock(r.departure).takeIf { !far }, stop.ifEmpty { null }).joinToString(" ")
-    listOfNotNull(leaves.ifEmpty { null }, walkText.takeIf { !far }).joinToString(SEP).ifEmpty { null }
+    listOfNotNull(
+        leaves.ifEmpty { null },
+        delayWords(r.departureDelay).takeIf { it != ON_TIME },
+        walkText.takeIf { !far }
+    ).joinToString(SEP).ifEmpty { null }
 }
 
 /**
@@ -184,8 +190,8 @@ private fun OfferParts.chip(): EdgeChipView? = ride?.takeIf { it.points.isNotEmp
 }
 
 /**
- * The offer in one sentence for the announcement: "Stattdessen Linie 3 in 10 Minuten ab Gleis 1."; going on with the ride of
- * trip [riding] first, "Bleib in der 16 bis Ebertplatz, dann ICE 55 in 12 Minuten ab Gleis 3."
+ * The offer in one sentence for the announcement: "Stattdessen Linie 3 in 10 Minuten ab Gleis 1, pünktlich."; going on with the ride
+ * of trip [riding] first, "Bleib in der 16 bis Ebertplatz, dann ICE 55 in 12 Minuten ab Gleis 3, ohne Live-Daten."
  */
 internal fun offerSpoken(connection: TransitConnection, trips: Set<String>, now: Instant, riding: String? = null): String? {
     val first = connection.firstNewRide(trips) ?: return null
@@ -198,7 +204,7 @@ internal fun offerSpoken(connection: TransitConnection, trips: Set<String>, now:
         else -> "in $minutes Minuten"
     }
     val from = ride.from?.platform?.let { "Gleis $it" } ?: ride.from?.name
-    val then = "${takeName(ride)} $time${from?.let { " ab $it" }.orEmpty()}."
+    val then = "${takeName(ride)} $time${from?.let { " ab $it" }.orEmpty()}, ${spokenDelay(ride.departureDelay)}."
     val stay = connection.legs.take(first).filter { !it.onStreet }.singleOrNull()?.takeIf { it.trip != null && it.trip == riding }
     return stay?.let { "${stayIn(it)}, dann $then" } ?: "Stattdessen $then"
 }

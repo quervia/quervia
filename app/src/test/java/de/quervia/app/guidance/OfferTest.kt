@@ -63,12 +63,12 @@ class OfferTest {
         assertEquals("um 18:20", offer.countdown)
         assertEquals("Losgehen spätestens 18:10${SEP}10${NBSP}Min. Fußweg", offer.leaveBy)
         // The clock time stands in the line above; below it only where.
-        assertEquals("ab Ebertplatz, Gleis${NBSP}2", offer.where)
+        assertEquals("ab Ebertplatz, Gleis${NBSP}2${SEP}ohne Live-Daten", offer.where)
         assertEquals("an 18:40${SEP}51${NBSP}Min. später", offer.cost)
         assertEquals("RE5 nehmen", offer.take)
         assertEquals("RE5 nehmen", offer.takeShort)
         assertEquals("10${NBSP}Min. zu Fuß", offer.chip!!.how)
-        assertEquals("Stattdessen RE5 um 18:20 ab Gleis 2.", offerSpoken(replacement, trips, at(17, 20)))
+        assertEquals("Stattdessen RE5 um 18:20 ab Gleis 2, ohne Live-Daten.", offerSpoken(replacement, trips, at(17, 20)))
     }
 
     /**
@@ -89,7 +89,7 @@ class OfferTest {
             emptyList(),
             keepOld = false
         )
-        assertEquals("10:32 ab Köln Hbf${SEP}3${NBSP}Min. Fußweg", offer.where)
+        assertEquals("10:32 ab Köln Hbf${SEP}ohne Live-Daten${SEP}3${NBSP}Min. Fußweg", offer.where)
     }
 
     @Test fun aWalkOfAnotherWayOrWithoutRoomKeepsItsOwnMinutes() = with(DomTransfer) {
@@ -148,11 +148,11 @@ class OfferTest {
             )
         assertEquals("in${NBSP}10${NBSP}Min.", offer.countdown)
         assertEquals(false, offer.tight)
-        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${SEP}2${NBSP}Min. Fußweg", offer.where)
+        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${SEP}ohne Live-Daten${SEP}2${NBSP}Min. Fußweg", offer.where)
         assertTrue(offer.keepOld)
         assertNull(offer.keep)
         assertEquals(
-            "Stattdessen Linie 3 in 10 Minuten ab Gleis 2.",
+            "Stattdessen Linie 3 in 10 Minuten ab Gleis 2, ohne Live-Daten.",
             offerSpoken(TransitConnection(at(17, 0), at(17, 45), listOf(walk, three)), trips, at(17, 0))
         )
     }
@@ -163,7 +163,7 @@ class OfferTest {
         val replacement = TransitConnection(at(17, 0), at(17, 45), listOf(walk, three))
         // The plan says 2 minutes; the rider's way on foot knows 3 are left, as the strip would have said.
         val offer = offerView(replacement, base, OfferRider(at(17, 0), walkLeft = 180), emptyList(), keepOld = false)
-        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${SEP}3${NBSP}Min. Fußweg", offer.where)
+        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${SEP}ohne Live-Daten${SEP}3${NBSP}Min. Fußweg", offer.where)
         assertEquals("3${NBSP}Min. zu Fuß", offer.chip!!.how)
     }
 
@@ -178,7 +178,7 @@ class OfferTest {
         assertEquals("RE5 nehmen", offer.take)
         assertEquals("mit der 12", offer.chip!!.how)
         assertEquals(
-            "Bleib in der 12 bis Slabystr., dann RE5 in 16 Minuten ab Gleis 2.",
+            "Bleib in der 12 bis Slabystr., dann RE5 in 16 Minuten ab Gleis 2, ohne Live-Daten.",
             offerSpoken(connection, trips, at(17, 20), riding = "nv:t1")
         )
         // Not sitting in it: what stays reads as planned.
@@ -241,7 +241,7 @@ class OfferTest {
         val near = choice(TransitConnection(now, at(17, 45), listOf(walk, soon)), base, OfferRider(now))
         assertEquals("in${NBSP}10${NBSP}Min.", near.offer.countdown)
         assertEquals(false, near.offer.tight)
-        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${SEP}5${NBSP}Min. Fußweg", near.offer.where)
+        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${SEP}ohne Live-Daten${SEP}5${NBSP}Min. Fußweg", near.offer.where)
         assertNull(near.offer.leaveBy)
 
         val tight = choice(TransitConnection(now, at(17, 40), listOf(walk, soon.copy(departure = at(17, 5)))), base, OfferRider(now))
@@ -253,7 +253,7 @@ class OfferTest {
         val far = choice(TransitConnection(now, at(17, 55), listOf(farWalk, re5)), base, OfferRider(now))
         assertEquals("um 17:39", far.offer.countdown)
         assertNull(far.offer.tight)
-        assertEquals("ab Ebertplatz, Gleis${NBSP}2", far.offer.where)
+        assertEquals("ab Ebertplatz, Gleis${NBSP}2${SEP}ohne Live-Daten", far.offer.where)
         assertEquals("Losgehen spätestens 17:14${SEP}25${NBSP}Min. Fußweg", far.offer.leaveBy)
         assertEquals("an 17:55${SEP}6${NBSP}Min. später", far.cost)
         assertEquals("RE5 nehmen", far.offer.take)

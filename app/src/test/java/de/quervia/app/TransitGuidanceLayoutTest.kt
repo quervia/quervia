@@ -295,7 +295,9 @@ internal class TransitGuidanceLayoutTest(private val heldAcross: Boolean) : Tran
         compose.onNodeWithTag("guidanceColumn").assertIsDisplayed()
         compose.onNodeWithTag("nextStops").assertDoesNotExist()
         // TalkBack still hears every stop, also one that gives way.
-        compose.onNodeWithTag("stopColumn").assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
+        compose.onNodeWithTag(
+            "stopColumn"
+        ).assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz, 1\u00A0Min. später")
         // In the order they stand, top to bottom: the row holding the vehicle is drawn above the others and so comes last in the tree.
         fun rows(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
             .map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString() to it.positionInRoot.y }

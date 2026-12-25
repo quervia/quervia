@@ -45,7 +45,7 @@ internal fun PunctualityLabel(connection: TransitConnection, column: LiveColumn)
         // A delay is a word, not an alarm: the red is for a break in the guidance's head.
         color = if (punctuality?.late == true) colors.text else colors.muted,
         modifier = Modifier.padding(start = 10.dp).width(punctualityWidth(column)).testTag("punctuality")
-            // Read out in full: which rides the live data cover.
-            .semantics { connection.liveSummary()?.let { contentDescription = it } }
+            // Read out in full: which rides the live data cover. The words on a cancelled one stand below the band.
+            .semantics { if (punctuality != null) connection.liveSummary()?.let { contentDescription = it } }
     )
 }

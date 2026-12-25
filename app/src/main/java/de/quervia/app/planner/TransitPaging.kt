@@ -2,6 +2,7 @@ package de.quervia.app.planner
 
 import de.quervia.app.data.MAINTENANCE
 import de.quervia.app.data.PlanningService
+import de.quervia.app.transit.LiveRides
 import de.quervia.app.transit.PageDirection
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TravelMode
@@ -20,6 +21,7 @@ internal class TransitPaging(
     private val state: MutableStateFlow<PlannerState>,
     private val service: () -> PlanningService,
     private val request: LatestRequest,
+    private val rides: LiveRides,
     /** Maintenance ends with a data switch; the shown data stand must follow it. */
     private val refreshStatus: () -> Unit
 ) {
@@ -35,7 +37,11 @@ internal class TransitPaging(
                 return@launch
             }
             result.fold(
-                { page -> state.value = now.withPage(direction, page) },
+                { page ->
+                    // The page may tell something new of the rides already shown.
+                    val heard = rides.hear(page)
+                    state.value = now.withLive(rides).withPage(direction, heard)
+                },
                 { error ->
                     val problem = error.problem("Weitere Verbindungen konnten nicht geladen werden. Bitte erneut versuchen.")
                     state.value = now.withPageFailed(direction, if (now.isNoConnection(problem)) null else problem.message)
@@ -73,7 +79,7 @@ internal fun PlannerState.withPage(direction: PageDirection, page: List<TransitC
         pageNotice = if (merged.size == listed.size) PageNotice(direction, noMore(direction)) else null
     )
     // A faster connection on the new page can retire the suggestion; then nothing stays open.
-    return if (paged.openConnection == null) paged.copy(expanded = null) else paged
+    return if (paged.expanded?.let(paged::connectionAt) == null) paged.copy(expanded = null) else paged
 }
 
 /** A failed page says why, or that there is nothing more when the service found no connection. */

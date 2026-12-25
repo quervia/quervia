@@ -229,8 +229,11 @@ internal interface PlanningService {
         regionalOnly: Boolean = false
     ): List<TransitConnection> = throw PlanningException(NO_RENTAL_SERVICE)
 
-    /** Live state of the rides of a guided connection, in the same order; refused when the service has none. */
-    suspend fun tripStatus(trips: List<TripRef>): List<TripStatus> = throw PlanningException("Kein Live-Stand verfügbar.")
+    /**
+     * Live state of up to six rides, in the same order; null for a ride the service could not ask about, and null for all of them where it
+     * has no fresh live data. Neither says anything about how they run.
+     */
+    suspend fun tripStatus(trips: List<TripRef>): List<TripStatus?>? = throw PlanningException("Kein Live-Stand verfügbar.")
 
     /**
      * The next [limit] departures (1 to 20) of a stop from [time] or now, and the lines that serve it; refused when the service
@@ -303,7 +306,9 @@ internal enum class Recovery { RETRY, CHANGE_TIME, CHANGE_START, CHANGE_DESTINAT
 
 internal data class PlanningProblem(val message: String, val recovery: Recovery)
 
-internal class PlanningException(val userMessage: String, val recovery: Recovery = Recovery.NONE) : Exception(userMessage) {
+/** [outage]: the service answers nothing at the moment, whatever it is asked: out of reach, too slow, overrun or in maintenance. */
+internal class PlanningException(val userMessage: String, val recovery: Recovery = Recovery.NONE, val outage: Boolean = false) :
+    Exception(userMessage) {
     val problem get() = PlanningProblem(userMessage, recovery)
 }
 
@@ -669,7 +674,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         )
     }
 
-    override suspend fun tripStatus(trips: List<TripRef>): List<TripStatus> {
+    override suspend fun tripStatus(trips: List<TripRef>): List<TripStatus?>? {
         val body = JSONObject().put(
             "trips",
             JSONArray(
@@ -679,9 +684,11 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
             )
         )
         val json = post("/trips", body, readTimeout = 15_000, "Die Fahrplanauskunft") { _, _ -> null }
+        if (!json.optBoolean("live", true)) return null
         val answers = json.getJSONArray("trips")
         return (0 until answers.length()).map { answers.getJSONObject(it) }.map {
             TripStatus(it.optBoolean("cancelled", false), it.delay("departureDelay"), it.delay("arrivalDelay"))
+                .takeIf { _ -> !it.optBoolean("timedOut", false) }
         }.also { require(it.size == trips.size) }
     }
 
@@ -766,13 +773,15 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
                     if (status == HttpURLConnection.HTTP_UNAVAILABLE && error == "maintenance") {
                         throw PlanningException(
                             MAINTENANCE,
-                            Recovery.RETRY
+                            Recovery.RETRY,
+                            outage = true
                         )
                     }
                     if (status == HTTP_TOO_MANY_REQUESTS) {
                         throw PlanningException(
                             rateLimited(connection.getHeaderField("Retry-After")),
-                            Recovery.RETRY
+                            Recovery.RETRY,
+                            outage = true
                         )
                     }
                     throw refused(
@@ -787,13 +796,14 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
             } catch (error: PlanningException) {
                 throw error
             } catch (_: SocketTimeoutException) {
-                throw PlanningException("$service dauert gerade zu lange.", Recovery.RETRY)
+                throw PlanningException("$service dauert gerade zu lange.", Recovery.RETRY, outage = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 throw PlanningException(
                     "Der Server ist nicht erreichbar. Prüfe Internetverbindung und Serveradresse.",
-                    Recovery.RETRY
+                    Recovery.RETRY,
+                    outage = true
                 )
             }
         }

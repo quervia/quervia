@@ -126,12 +126,17 @@ class DepartureStripTest {
         val steps = laterSteps(connection, emptyList(), 1)
         assertEquals(
             listOf(
-                LaterStep("17:03", tram12, "Richtung Merkenich${SEP}4${NBSP}Halte bis Ebertplatz${SEP}an 17:22"),
+                LaterStep("17:03", tram12, "Richtung Merkenich${SEP}4${NBSP}Halte bis Ebertplatz${SEP}an 17:22${SEP}ohne Live-Daten"),
                 LaterStep("17:22", null, "Umsteigen${SEP}1${NBSP}Min. zu Gleis${NBSP}2"),
-                LaterStep("17:34", tram18, "Richtung Thielenbruch${SEP}2${NBSP}Halte bis Slabystr.${SEP}an 17:41"),
+                LaterStep("17:34", tram18, "Richtung Thielenbruch${SEP}2${NBSP}Halte bis Slabystr.${SEP}an 17:41${SEP}ohne Live-Daten"),
                 LaterStep("17:49", null, "dein Ziel")
             ),
             steps
+        )
+        // The strip of the ride walked to says how it runs already.
+        assertEquals(
+            "Richtung Merkenich${SEP}4${NBSP}Halte bis Ebertplatz${SEP}an 17:22",
+            laterSteps(connection, emptyList(), 1, inStrip = 1).first().text
         )
         // Waiting, "Danach" begins after the ride waited for, which the head and its row name.
         assertEquals(2, TransitStage.Wait(1, tram12, at(17, 3)).laterFrom(connection))

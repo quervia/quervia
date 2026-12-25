@@ -5,6 +5,7 @@ import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
+import de.quervia.app.transit.lastKnownNote
 import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.Instant
@@ -63,14 +64,16 @@ internal sealed interface GuidanceTop {
 
     /**
      * A break, on the ink banner with the warning sign until the rider decides: the [ride] as a pill, "fällt aus" when [cancelled],
-     * else "schaffst du nicht", and below it which ride and when, or [why] it is out of reach.
+     * else "schaffst du nicht", and below it which ride and when, or [why] it is out of reach. [lastKnown]: when the cancellation was
+     * told, once that is only the last known state.
      */
-    data class Break(val ride: TransitLeg, val cancelled: Boolean, val why: String?) : GuidanceTop {
+    data class Break(val ride: TransitLeg, val cancelled: Boolean, val why: String?, val lastKnown: Instant? = null) : GuidanceTop {
         val words get() = if (cancelled) "fällt aus" else "schaffst du nicht"
         val line get() = if (cancelled) "${lineOf(ride)}$SEP$short" else why ?: lineOf(ride)
 
         /** The line where room is short: "10:24 ab Köln Neumarkt". */
-        val short get() = listOfNotNull(clock(ride.departure), ride.from?.name?.let { "ab $it" }).joinToString(" ")
+        val short get() = listOfNotNull(clock(ride.departure), ride.from?.name?.let { "ab $it" }).joinToString(" ") +
+            lastKnownNote(lastKnown, null)
     }
 }
 
@@ -212,41 +215,6 @@ private fun notification(navigation: Navigation, at: Instant): Pair<String, Stri
             distanceLabel(progress.remainingMeters),
             to
         )
-}
-
-private fun transitNotification(transit: TransitProgress, destination: String?, at: Instant): Pair<String, String> {
-    val ending = "Ankunft ca. ${clock(transit.arrival)}${destination?.let { " · $it" }.orEmpty()}"
-    transit.problem?.let { return it.text to ending }
-    val title = when (val stage = transit.stage) {
-        is TransitStage.Walk -> stage.away?.let {
-            "${distanceLabel(
-                it
-            )} · ${stage.goal()}"
-        } ?: stage.progress?.takeIf { !it.arrived }?.let {
-            "${distanceLabel(
-                it.metersToNext
-            )} · ${it.next.instruction()}"
-        }
-            ?: stage.goal()
-        // As in the head on the phone: "in 4 Min.", "jetzt" in the last minute.
-        is TransitStage.Wait -> "${lineOf(
-            stage.ride
-        )} um ${clock(stage.departure)}${stage.ride.from?.platform?.let { " · Gleis $it" }.orEmpty()} · " +
-            untilDeparture(at, stage.departure).replace(NBSP, ' ')
-        is TransitStage.Ride -> if (stage.exitSoon) {
-            "Jetzt aussteigen: ${stage.ride.to?.name ?: ""}".trim()
-        } else if (stage.getOffNext) {
-            "Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: ""}".trim()
-        } else {
-            if (stage.exitNext) {
-                "$NEXT_STOP: ${stage.ride.to?.name ?: "Ausstieg"}"
-            } else {
-                "Noch ${stage.stopsLeft} Halte bis ${stage.ride.to?.name ?: "zum Ausstieg"}"
-            }
-        }
-        TransitStage.Arrived -> "Ziel erreicht"
-    }
-    return title to ending
 }
 
 /**

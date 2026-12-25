@@ -382,7 +382,13 @@ internal data class PlannerState(
         else -> connections?.getOrNull(index)
     }
 
-    val openConnection get() = expanded?.let(::connectionAt)
+    /** A suggestion stays open though the live times no longer make it the faster one. */
+    val openConnection get() = when (expanded) {
+        null -> null
+        SUGGESTION -> bikeAndRide
+        RENTAL_SUGGESTION -> rental
+        else -> connectionAt(expanded)
+    }
 
     /** The connection the map draws: the opened one, else the one the transit field stands for. */
     val shownConnection get() = openConnection ?: fieldConnection?.takeIf { it in connections.orEmpty() }
@@ -391,7 +397,9 @@ internal data class PlannerState(
     val listed get() = connections != null && !loading && error == null
 
     /** Whether the connections carry live data; before there are any, whether the service reports it. */
-    val live get() = connections?.takeIf { it.isNotEmpty() }?.any { it.live } ?: (dataStatus?.realtime == true)
+    val live get() = connections?.takeIf { it.isNotEmpty() }
+        ?.let { it + listOfNotNull(suggestion, rentalSuggestion) }?.any { it.live }
+        ?: (dataStatus?.realtime == true)
 
     /**
      * What the map draws: a running guidance, whatever mode is chosen, with what lies behind the rider in grey; else the planned

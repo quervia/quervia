@@ -36,12 +36,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -155,8 +151,8 @@ private val ROW_BOTTOM = 8.dp
  * its lines close: without Material's line height style the space above the first and below the last line is trimmed, so a row is
  * as high as before the steps.
  */
-private val StopStyle = Quervia.type.title.copy(lineHeight = 22.sp, lineHeightStyle = null)
-private val StopTimeStyle = StopStyle.copy(fontWeight = FontWeight.SemiBold)
+internal val StopStyle = Quervia.type.title.copy(lineHeight = 22.sp, lineHeightStyle = null)
+internal val StopTimeStyle = StopStyle.copy(fontWeight = FontWeight.SemiBold)
 
 /** The type of the stops passed on the way and of the other lines, set as close. */
 internal val SmallStyle = Quervia.type.bodySmall.copy(lineHeight = 20.sp, lineHeightStyle = null)
@@ -215,6 +211,7 @@ private fun LegRows(
         StreetRow(connection, index, rides, here)
         return
     }
+    val (boarding, exit) = stopCalls(leg, now, connection.live)
     val ride = RailStretch.Ride(leg.lineColors())
     val boardedAfterRide = rides.any { it < index }
     val leftBeforeRide = rides.any { it > index }
@@ -227,95 +224,19 @@ private fun LegRows(
     }
     StopRow(
         Rail(before, ride, if (boardedAfterRide) RailNode.CAPSULE_BOTTOM else RailNode.STOP),
-        now?.departure ?: leg.departure,
-        if (now != null) now.departureDelay else leg.departureDelay,
+        boarding,
         day,
-        "ab",
-        leg.from?.label(leg.mode) ?: "Start",
-        connection.live,
-        leg.cancelled
+        "ab ${leg.from?.label(leg.mode) ?: "Start"}"
     )
     RideLine(leg, ride)
     PassedStops(leg, ride, now?.stops, day, here, behind)
     StopRow(
         Rail(ride, after, if (leftBeforeRide) RailNode.CAPSULE_TOP else RailNode.STOP),
-        now?.arrival ?: leg.arrival,
-        if (now != null) now.arrivalDelay else leg.arrivalDelay,
+        exit,
         day,
-        "an",
-        leg.to?.label(leg.mode) ?: "Ziel",
-        connection.live,
-        leg.cancelled
+        "an ${leg.to?.label(leg.mode) ?: "Ziel"}"
     )
     TransferRow(connection, index, times)
-}
-
-private const val NO_LIVE = "ohne Live-Daten"
-
-/**
- * A stop where a ride is boarded ([verb] "ab") or left ("an"): the live time on the left with the timetable time struck through below
- * it when they differ, the stop with its platform on the right, then how punctual the ride is there. Read aloud as one line, as
- * before: a struck-through time would sound like a second departure.
- */
-@Composable
-private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb: String, place: String, live: Boolean, cancelled: Boolean) {
-    val colors = Quervia.colors
-    val late = delay?.takeIf {
-        !cancelled
-    }?.let { seconds -> delayLabel(seconds)?.let { label -> label to clock(time.minusSeconds(seconds), day) } }
-    val shown = clock(time, day)
-    // Without live data that is a note below the stop, not a state beside it.
-    val unknown = !cancelled && late == null && delay == null && live
-    val status: Pair<String, SpanStyle>? = when {
-        // State is a word; the red stays for the head of a break.
-        cancelled -> "fällt aus" to SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)
-        late != null -> late.first to SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)
-        delay != null -> ON_TIME to SpanStyle(color = colors.muted)
-        unknown -> NO_LIVE to SpanStyle(color = colors.muted)
-        else -> null
-    }
-    val said = listOfNotNull(late?.second, shown).joinToString(" ") + " $verb $place" + status?.let { "$SEP${it.first}" }.orEmpty()
-    val description = when {
-        cancelled -> "$verb $place, fällt aus, laut Fahrplan $shown"
-        late != null -> "$shown $verb $place, ${late.first}, laut Fahrplan ${late.second}"
-        else -> null
-    }
-    BandRow(
-        rail,
-        center = 11.sp,
-        modifier = Modifier.testTag("stopTime").clearAndSetSemantics {
-            text = AnnotatedString(said)
-            description?.let { contentDescription = it }
-        },
-        time = {
-            Text(
-                shown,
-                style = StopTimeStyle,
-                textAlign = TextAlign.End,
-                color = if (cancelled) colors.muted else colors.text,
-                textDecoration = if (cancelled) TextDecoration.LineThrough else null
-            )
-            late?.let {
-                Text(
-                    it.second,
-                    style = SmallStyle,
-                    textAlign = TextAlign.End,
-                    color = colors.muted,
-                    textDecoration = TextDecoration.LineThrough
-                )
-            }
-        }
-    ) {
-        JoinedText(
-            buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(place) }
-                status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append("$SEP$text") } }
-            },
-            style = StopStyle,
-            color = colors.text
-        )
-        if (unknown) Text(NO_LIVE, style = Quervia.type.note, color = colors.muted)
-    }
 }
 
 /**

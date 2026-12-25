@@ -1,6 +1,7 @@
 package de.quervia.app.planner
 
 import de.quervia.app.data.PlanningException
+import de.quervia.app.transit.LiveRides
 import de.quervia.app.transit.TravelMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +24,7 @@ internal class SuggestionsTest : PlannerTestBase() {
     @Test fun `bike and ride is asked once for the shown connections, and only while they are the shown mode`() = runTest(dispatcher) {
         val service = BikeAndRideService(listOf(quickBikeAndRide))
         val state = MutableStateFlow(shown(TravelMode.BICYCLE))
-        val suggestions = Suggestions(state, { service }, this)
+        val suggestions = Suggestions(state, { service }, LiveRides(), this)
         suggestions.ask()
         advanceUntilIdle()
         assertEquals(emptyList<String>(), service.asked)
@@ -43,7 +44,7 @@ internal class SuggestionsTest : PlannerTestBase() {
         for (answer in listOf(emptyList(), listOf(bikeAndRide))) {
             val state = MutableStateFlow(shown(TravelMode.TRANSIT))
             val service = BikeAndRideService(answer)
-            Suggestions(state, { service }, this).ask()
+            Suggestions(state, { service }, LiveRides(), this).ask()
             assertEquals(true, state.value.bikeAndRideLoading)
             assertEquals(listOf(direct), state.value.departureRows().map { it.value })
             advanceUntilIdle()
@@ -64,7 +65,7 @@ internal class SuggestionsTest : PlannerTestBase() {
             refusal = PlanningException("Mit dem Rad direkt bist du schneller am Ziel")
         }
         val state = MutableStateFlow(shown(TravelMode.TRANSIT))
-        Suggestions(state, { service }, this).ask()
+        Suggestions(state, { service }, LiveRides(), this).ask()
         advanceUntilIdle()
         assertEquals(listOf(direct), state.value.departureRows().map { it.value })
         assertNull(state.value.bikeAndRide)

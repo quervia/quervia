@@ -282,7 +282,8 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
         // With a ride ahead gone for sure the steps after it would not happen at their times: no "Danach" until a new connection.
         if (wide && transit.goneRide() == null) {
             transit.stage.laterFrom(connection)?.let { from ->
-                LaterRows(laterSteps(connection, transit.times, from), room - (layout.rows - layout.later)) { layout.later = it }
+                val inStrip = connection.legs.indexOf((transit.stage as? TransitStage.Walk)?.ride)
+                LaterRows(laterSteps(connection, transit.times, from, inStrip), room - (layout.rows - layout.later)) { layout.later = it }
             }
         }
     }

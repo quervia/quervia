@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.SECONDS_PER_MINUTE
+import de.quervia.app.transit.NO_LIVE
 import de.quervia.app.transit.TIGHT_TRANSFER_SECONDS
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
@@ -48,8 +49,8 @@ import java.time.Instant
 /**
  * A departure to catch, as a deadline: [countdown] ("in 4 Min.", "jetzt"), [later] how much it runs behind ("5 Min. später"),
  * [tight] whether the way there leaves less than the transfer rule's margin, [detail] the second line ("10:24 ab Neumarkt, Gleis 2
- * · noch 3 Min. Fußweg", delayed "10:29 statt 10:24 ab Neumarkt, Gleis 2"), [brief] the same in one row after the countdown
- * and [departs] its clock time alone.
+ * · noch 3 Min. Fußweg", delayed "10:29 statt 10:24 ab Neumarkt, Gleis 2", and "ohne Live-Daten" where nothing is known of it),
+ * [brief] the same in one row after the countdown and [departs] its clock time alone.
  */
 internal data class DepartureStrip(
     val ride: TransitLeg,
@@ -68,14 +69,16 @@ internal data class DepartureStrip(
 }
 
 /**
- * The strip for [ride] leaving as [times] know it, counted from [now]; [from] is when the way to it starts (now on foot, the
- * arrival when getting off) and [walkSeconds] how long that way still takes. Tight is the rule of a transfer, [TIGHT_TRANSFER_SECONDS].
+ * The strip for [ride] leaving as [times] know it, or without them as the ride itself says, counted from [now]; [from] is when the
+ * way to it starts (now on foot, the arrival when getting off) and [walkSeconds] how long that way still takes. Tight is the rule of
+ * a transfer, [TIGHT_TRANSFER_SECONDS].
  */
 internal fun departureStrip(ride: TransitLeg, times: LegTimes?, now: Instant, from: Instant, walkSeconds: Long): DepartureStrip {
     val departure = times?.departure ?: ride.departure
-    val delay = times?.departureDelay ?: 0L
-    val later = delayLabel(delay)
-    val planned = departure.minusSeconds(delay)
+    val delay = if (times != null) times.departureDelay else ride.departureDelay
+    val later = delay?.let(::delayLabel)
+    val unknown = NO_LIVE.takeIf { delay == null }
+    val planned = departure.minusSeconds(delay ?: 0)
     val platform = ride.from?.platform?.let(::platformLabel)
     val where = listOfNotNull(ride.from?.name?.let { "ab $it" }, platform).joinToString(", ")
     val time = if (later != null) "${clock(departure)} statt ${clock(planned)}" else clock(departure)
@@ -85,8 +88,8 @@ internal fun departureStrip(ride: TransitLeg, times: LegTimes?, now: Instant, fr
         countdown = untilDeparture(now, departure),
         later = later,
         tight = tightTransfer(Duration.between(from, departure).seconds, walkSeconds),
-        detail = listOfNotNull(listOf(time, where).filter { it.isNotEmpty() }.joinToString(" "), walk).joinToString(SEP),
-        brief = listOfNotNull(clock(departure), platform).joinToString(SEP),
+        detail = listOfNotNull(listOf(time, where).filter { it.isNotEmpty() }.joinToString(" "), unknown, walk).joinToString(SEP),
+        brief = listOfNotNull(clock(departure), platform, unknown).joinToString(SEP),
         departs = clock(departure)
     )
 }

@@ -24,6 +24,7 @@ import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.Turn
 import de.quervia.app.planner.PlannerViewModel
+import de.quervia.app.transit.LiveRides
 import de.quervia.app.transit.PassedStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
@@ -125,7 +126,7 @@ internal abstract class TransitGuidanceTestBase : GuidanceMeasures() {
     protected val fixes = Channel<LocationOutcome>(Channel.UNLIMITED)
     protected val said = Collections.synchronizedList(mutableListOf<Announcement>())
 
-    /** Trips the live data says are cancelled. */
+    /** Trips the live data says are cancelled, from the moment one is guided: the planning lets nobody be guided on a cancelled one. */
     @Volatile protected var cancelled = emptySet<String>()
 
     /** Seconds the live data says a trip runs late; a minute where not given. */
@@ -133,6 +134,12 @@ internal abstract class TransitGuidanceTestBase : GuidanceMeasures() {
 
     /** Seconds the live data says a trip arrives late, where it departs as [delays] says. */
     @Volatile protected var arrivalDelays = emptyMap<String, Long>()
+
+    /** "Begleiten" was tapped. */
+    @Volatile private var guiding = false
+
+    /** The clock ages are measured on runs ahead by this much. */
+    @Volatile private var laterMs = 0L
     protected val asked = Collections.synchronizedList(mutableListOf<List<TripRef>>())
 
     /** Each search for connections: the first is the planning, later ones come from the guidance. */
@@ -156,10 +163,12 @@ internal abstract class TransitGuidanceTestBase : GuidanceMeasures() {
         application.testLocation = null
         application.testGuidance = null
         application.testClock = null
+        application.testElapsed = null
     }
 
     @Before fun answerPlanning() {
         application.testClock = { now }
+        application.testElapsed = { SystemClock.elapsedRealtime() + laterMs }
         application.testGuidance = object : Guidance {
             override fun announce(announcement: Announcement, speak: Boolean) {
                 said += announcement
@@ -186,7 +195,7 @@ internal abstract class TransitGuidanceTestBase : GuidanceMeasures() {
                 asked += trips
                 return trips.map {
                     TripStatus(
-                        it.trip in cancelled,
+                        guiding && it.trip in cancelled,
                         delays[it.trip] ?: 60L,
                         arrivalDelays[it.trip] ?: delays[it.trip] ?: 60L
                     )
@@ -221,17 +230,27 @@ internal abstract class TransitGuidanceTestBase : GuidanceMeasures() {
         }
     }
 
+    /** Taps "Begleiten" a minute after the trip was opened, so the guidance asks for its rides at once. */
+    protected fun tapGuide() {
+        guiding = true
+        laterMs += LiveRides.ASK_EVERY_MS
+        compose.onNodeWithTag("guideConnection").performClick()
+    }
+
     protected fun startGuidance(
         planned: () -> Unit = {
         }
     ): ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java).also { scenario ->
+        // What an earlier guidance of the same test was told is over.
+        guiding = false
+        laterMs += LiveRides.MAX_AGE_MS
         planToTheZoo(scenario)
         compose.onNodeWithTag("modeTransit").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("connection").performScrollTo().performClick()
         planned()
         // "Begleiten" stays at the bottom edge of the chosen trip, outside its scrolling band.
-        compose.onNodeWithTag("guideConnection").performClick()
+        tapGuide()
         // Until the guidance screen shows, the planner may still be listening for the position dot.
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
     }

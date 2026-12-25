@@ -17,12 +17,14 @@ import de.quervia.app.guidance.EbertplatzTransfer.home
 import de.quervia.app.guidance.EbertplatzTransfer.stopB
 import de.quervia.app.guidance.EbertplatzTransfer.stopC
 import de.quervia.app.guidance.EbertplatzTransfer.stopD
+import de.quervia.app.transit.LiveRides
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
 import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
+import de.quervia.app.transit.planned
 import java.time.LocalDateTime
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -381,12 +383,14 @@ class NavigationSessionTest {
             }
         }
         val session = NavigationSession(TestScope(dispatcher), guidance = { recorder }, clock = { clock().toEpochMilli() })
-        session.startTransit(planned, "Slabystr.", source, replan = {
-            asked += it
-            replan(it)
-        }) {
+        val rides = LiveRides({ clock().toEpochMilli() }) { testScheduler.currentTime }
+        val live = LiveFeed(rides) {
             trips += it
             status(it)
+        }
+        session.startTransit(planned, "Slabystr.", source, live) {
+            asked += it
+            replan(it)
         }
         return Rider(session, fixes, said, asked, trips)
     }
@@ -402,7 +406,7 @@ class NavigationSessionTest {
                 val state = rider.session.state.value!!
                 // Asked once, from where the rider is, at once.
                 assertEquals(listOf(ReplanStart(home, null, at(17, 0))), rider.asked)
-                assertEquals(fromHome, state.connection)
+                assertEquals(fromHome, state.connection!!.planned)
                 // The replacement is offered, not taken: the guidance leads along it until the rider takes it or boards the bus.
                 assertEquals(
                     TransitReplan(
@@ -422,8 +426,8 @@ class NavigationSessionTest {
                 assertTrue(state.replan!!.pending)
                 // The break and the offer in one sentence each, then the step to do now.
                 assertEquals(
-                    "Stadtbahn 18 fällt aus. Stattdessen Linie 140 um 17:36 ab Gleis B. Zu Fuß zur Haltestelle Zollstockgürtel. " +
-                        "Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.",
+                    "Stadtbahn 18 fällt aus. Stattdessen Linie 140 um 17:36 ab Gleis B, ohne Live-Daten. " +
+                        "Zu Fuß zur Haltestelle Zollstockgürtel. Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03, pünktlich.",
                     rider.said.last()
                 )
                 assertFalse(rider.said.contains("Stadtbahn 18 fällt aus."))
@@ -470,7 +474,7 @@ class NavigationSessionTest {
                 runCurrent()
                 tapping.session.takeOffer()
                 assertNull(tapping.session.state.value!!.replan)
-                assertEquals(fromHome, tapping.session.state.value!!.connection)
+                assertEquals(fromHome, tapping.session.state.value!!.connection!!.planned)
             } finally {
                 tapping.session.stop()
             }
@@ -494,7 +498,7 @@ class NavigationSessionTest {
                 val after = rider.session.state.value!!.replan!!
                 assertTrue(after.pending)
                 assertEquals(offered.replaced, after.replaced)
-                assertEquals(fromHome, rider.session.state.value!!.connection)
+                assertEquals(fromHome, rider.session.state.value!!.connection!!.planned)
             } finally {
                 rider.session.stop()
             }
@@ -523,7 +527,9 @@ class NavigationSessionTest {
                 assertEquals(listOf(slower), switched.replan!!.options)
                 assertTrue(
                     rider.said.last(),
-                    rider.said.last().startsWith("Stadtbahn 18 fällt aus. Stattdessen Linie 140 in 26 Minuten ab Gleis B. ")
+                    rider.said.last().startsWith(
+                        "Stadtbahn 18 fällt aus. Stattdessen Linie 140 in 26 Minuten ab Gleis B, ohne Live-Daten. "
+                    )
                 )
                 rider.session.adopt(slower)
                 runCurrent()
@@ -562,7 +568,7 @@ class NavigationSessionTest {
                 assertFalse(state.replan!!.switched)
                 assertEquals(
                     "Anschluss an Stadtbahn 18 ist laut Live-Daten nicht zu schaffen. Andere Verbindung möglich: " +
-                        "Bus 140 Richtung Ostheim, Gleis B um 17:36, Ankunft 17:52.",
+                        "Bus 140 Richtung Ostheim, Gleis B um 17:36, ohne Live-Daten, Ankunft 17:52.",
                     rider.said.last()
                 )
                 // The offer stands; it is not asked again every tick or minute.
@@ -613,7 +619,9 @@ class NavigationSessionTest {
                 assertEquals(byBus, rider.session.state.value!!.connection)
                 assertTrue(
                     rider.said.last(),
-                    rider.said.last().startsWith("Anschluss an Stadtbahn 18 verpasst. Stattdessen Linie 140 in 1 Minute ab Gleis B.")
+                    rider.said.last().startsWith(
+                        "Anschluss an Stadtbahn 18 verpasst. Stattdessen Linie 140 in 1 Minute ab Gleis B, ohne Live-Daten."
+                    )
                 )
             } finally {
                 rider.session.stop()
@@ -657,7 +665,7 @@ class NavigationSessionTest {
                 now = at(17, 2)
                 advanceTimeBy(60_000)
                 runCurrent()
-                assertEquals(fromHome, rider.session.state.value!!.connection)
+                assertEquals(fromHome, rider.session.state.value!!.connection!!.planned)
             } finally {
                 rider.session.stop()
             }

@@ -148,7 +148,10 @@ class GuidanceViewTest {
         assertEquals("in${NBSP}4${NBSP}Min.", head.large)
         assertEquals(tram12, head.ride)
         assertNull(head.symbol)
-        assertEquals("Stadtbahn 12 um 17:03 · Gleis 1 · in 4 Min." to "Ankunft ca. 17:49 · Slabystr.", waiting.notification)
+        assertEquals(
+            "Stadtbahn 12 um 17:03 · Gleis 1 · in 4 Min." to "12: ohne Live-Daten · Ankunft ca. 17:49 · Slabystr.",
+            waiting.notification
+        )
         // The chip has a few characters: without "in".
         assertEquals("4 Min.", waiting.chip)
         assertEquals("17:49", waiting.foot.arrivalText)
@@ -164,7 +167,7 @@ class GuidanceViewTest {
         assertEquals("400 m", head.large)
         assertEquals("Zur Haltestelle Zollstockgürtel", head.line)
         assertEquals(StageSymbol.WALK, head.symbol)
-        assertEquals("400 m · Zur Haltestelle Zollstockgürtel" to "Ankunft ca. 17:49 · Slabystr.", away.notification)
+        assertEquals("400 m · Zur Haltestelle Zollstockgürtel" to "12: ohne Live-Daten · Ankunft ca. 17:49 · Slabystr.", away.notification)
         assertEquals("400 m", away.chip)
     }
 
@@ -264,8 +267,8 @@ class GuidanceViewTest {
         val walk = walking.walkSeconds(connection.legs, 1)
         val card = departureStrip(tram12, null, at(16, 59), at(16, 59), walk)
         val offer = (view(navigation, at(16, 59)).message as GuidanceMessage.Offer).offer
-        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
-        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}7${NBSP}Min. Fußweg", offer.where)
+        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1${SEP}ohne Live-Daten${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}ohne Live-Daten${SEP}7${NBSP}Min. Fußweg", offer.where)
     }
 
     @Test fun `an offer found by a search from here counts the same minutes on foot as the ride card`() {
@@ -284,8 +287,8 @@ class GuidanceViewTest {
         )
         val card = departureStrip(tram12, null, at(16, 59), at(16, 59), walking.walkSeconds(connection.legs, 1))
         val offer = (view(navigation, at(16, 59)).message as GuidanceMessage.Offer).offer
-        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
-        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}7${NBSP}Min. Fußweg", offer.where)
+        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1${SEP}ohne Live-Daten${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}ohne Live-Daten${SEP}7${NBSP}Min. Fußweg", offer.where)
     }
 
     @Test fun `walking to the stop of a replacement already led along the ride card and the offer count the same minutes`() {
@@ -299,8 +302,8 @@ class GuidanceViewTest {
         )
         val card = departureStrip(instead, null, at(16, 59), at(16, 59), walking.walkSeconds(later.legs, 1))
         val offer = (view(navigation, at(16, 59)).message as GuidanceMessage.Offer).offer
-        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
-        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}7${NBSP}Min. Fußweg", offer.where)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}ohne Live-Daten${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}ohne Live-Daten${SEP}7${NBSP}Min. Fußweg", offer.where)
     }
 
     @Test fun `a break offers the replacement the guidance already leads along until it is taken`() {
@@ -324,7 +327,7 @@ class GuidanceViewTest {
         assertFalse(offer.keepOld)
         val other = offer.others.single()
         assertEquals("in${NBSP}20${NBSP}Min.", other.offer.countdown)
-        assertEquals("17:30 ab Ebertplatz, Gleis${NBSP}2", other.offer.where)
+        assertEquals("17:30 ab Ebertplatz, Gleis${NBSP}2${SEP}ohne Live-Daten", other.offer.where)
         assertEquals("an 17:55${SEP}6${NBSP}Min. später", other.cost)
         assertEquals("Linie 18 nehmen", other.offer.take)
         assertEquals("Linie 18 nehmen, ab Ebertplatz 17:30, Ankunft 17:55", other.spoken)

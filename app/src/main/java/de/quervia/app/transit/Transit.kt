@@ -19,7 +19,6 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Time zone of the Köln–Bonn data region; requests and displayed times both use it. */
@@ -33,8 +32,17 @@ internal data class TransitStop(val name: String, val platform: String?, val id:
 /** A stop a ride passes on the way; [arrival] includes a live delay when [live]. */
 internal data class PassedStop(val name: String?, val point: MapPoint, val arrival: Instant, val live: Boolean = false)
 
-/** What identifies a ride when asking the own service for its live state during guidance. */
-internal data class TripRef(val trip: String, val serviceDate: String, val from: String, val to: String)
+/** What identifies a ride when asking the own service for its live state. */
+internal data class TripRef(val trip: String, val serviceDate: String, val from: String, val to: String) {
+    /** Whether the service takes it: one identifier it refuses would have the whole group refused. */
+    val askable get() = TRIP_ID.matches(trip) && SERVICE_DATE.matches(serviceDate) && STOP_ID.matches(from) && STOP_ID.matches(to)
+
+    private companion object {
+        val TRIP_ID = Regex("[A-Za-z0-9_.:-]{1,80}")
+        val STOP_ID = Regex("[^\\x00-\\x1f\\x7f,]{1,80}")
+        val SERVICE_DATE = Regex("\\d{4}-\\d{2}-\\d{2}")
+    }
+}
 
 /**
  * A rental bicycle on a cycling leg: the [system] such as "KVB Rad", the stations to pick it up at and leave it at (null where
@@ -57,8 +65,14 @@ internal data class Rental(
     }
 }
 
-/** Live state of one ride; delays are null where there is no live data. */
-internal data class TripStatus(val cancelled: Boolean, val departureDelay: Long?, val arrivalDelay: Long?)
+/**
+ * Live state of one ride; delays are null where there is no live data. [lastKnown]: a cancellation that no fresh answer confirms any
+ * more, with the time it was told.
+ */
+internal data class TripStatus(val cancelled: Boolean, val departureDelay: Long?, val arrivalDelay: Long?, val lastKnown: Instant? = null) {
+    /** Something is known about how the ride runs today: on time, late, early or cancelled. */
+    val known get() = cancelled || departureDelay != null || arrivalDelay != null
+}
 
 internal data class TransitLeg(
     val mode: String,
@@ -88,9 +102,15 @@ internal data class TransitLeg(
     val color: Int? = null,
     val textColor: Int? = null,
     /** Of a train: LONG_DISTANCE, REGIONAL or SUBURBAN, as the own service tells them apart; null for other vehicles. */
-    val service: String? = null
+    val service: String? = null,
+    /** Set where [cancelled] is only the last known state: when it was told. */
+    val lastKnown: Instant? = null
 ) {
-    val tripRef get() = trip?.let { t -> serviceDate?.let { d -> from?.id?.let { f -> to?.id?.let { TripRef(t, d, f, it) } } } }
+    val tripRef
+        get() = trip?.let { t ->
+            serviceDate?.let { d -> from?.id?.let { f -> to?.id?.let { TripRef(t, d, f, it) } } }
+        }?.takeIf { it.askable }
+    val status get() = TripStatus(cancelled, departureDelay, arrivalDelay, lastKnown)
     val walking get() = mode == "WALK"
     val cycling get() = mode == "BICYCLE"
     val rented get() = cycling && rental != null
@@ -103,8 +123,17 @@ internal data class TransitLeg(
     val lineLabel: String get() = line ?: tripName ?: lineName ?: modeLabel(mode)
 }
 
-/** [live]: the service had fresh live data when it planned; legs without delays then simply have none. */
-internal data class TransitConnection(val departure: Instant, val arrival: Instant, val legs: List<TransitLeg>, val live: Boolean = false) {
+/**
+ * [live]: there are fresh live data for it; legs without delays then simply have none. [answered]: the connection as the service
+ * planned it, on which a later state of its rides is laid; null where it is that itself.
+ */
+internal data class TransitConnection(
+    val departure: Instant,
+    val arrival: Instant,
+    val legs: List<TransitLeg>,
+    val live: Boolean = false,
+    val answered: TransitConnection? = null
+) {
     val rides get() = legs.filterNot { it.onStreet }
     val cancelled get() = legs.any { it.cancelled }
     val transfers get() = maxOf(0, rides.size - 1)
@@ -144,6 +173,9 @@ internal fun List<TransitConnection>.pageTime(direction: PageDirection): Pair<Zo
     }
 }
 
+/** The connection as the service planned it: the same one however the live state of its rides changes. */
+internal val TransitConnection.planned get() = answered ?: this
+
 /** The same rides make the same connection, even when its live times moved between two requests; a walk is a walk. */
 private val TransitConnection.identity: List<Any> get() =
     if (rides.isEmpty()) {
@@ -152,7 +184,7 @@ private val TransitConnection.identity: List<Any> get() =
         rides.map { ride ->
             ride.trip?.let {
                 listOf(it, ride.serviceDate)
-            } ?: listOf(ride.lineLabel, ride.departure, ride.arrival)
+            } ?: listOf(ride.lineLabel, ride.plannedDeparture, ride.plannedArrival)
         }
     }
 
@@ -281,47 +313,6 @@ internal fun delayLabel(seconds: Long): String? {
         rounded < 0 -> "${durationMinutes(-rounded, NBSP)} früher"
         else -> null
     }
-}
-
-/** One line on the collapsed card: a cancellation first, else the largest live delay of its rides, or null without live data. */
-internal fun TransitConnection.liveSummary(): String? {
-    if (cancelled) {
-        val gone = rides.filter { it.cancelled }
-        return if (gone.size == rides.size) "Fällt aus" else "Fällt aus: ${gone.joinToString(", ") { it.lineLabel }}"
-    }
-    val delays = rides.flatMap { listOfNotNull(it.departureDelay, it.arrivalDelay) }
-    if (delays.isEmpty()) return null
-    val partly = if (rides.all { it.live }) "" else " (nicht für alle Fahrten)"
-    val worst = delays.maxBy { abs(it) }
-    return delayLabel(worst)?.let { "Live: bis $it$partly" } ?: "Live: pünktlich$partly"
-}
-
-/** What a stop or connection with live data and no delay says. */
-internal const val ON_TIME = "pünktlich"
-
-/** The right column of a connection row: "pünktlich" or the largest live delay such as "2 Min. später"; [late] marks a delay. */
-internal data class Punctuality(val text: String, val late: Boolean)
-
-/** Null without live data for any of its rides, and for a cancelled connection, which says so below its band instead. */
-internal fun TransitConnection.punctuality(): Punctuality? {
-    if (cancelled) return null
-    val delays = rides.flatMap { listOfNotNull(it.departureDelay, it.arrivalDelay) }
-    if (delays.isEmpty()) return null
-    val worst = delayLabel(delays.maxBy { abs(it) })
-    return Punctuality(worst ?: ON_TIME, late = worst != null)
-}
-
-/**
- * The first ride the live times leave too little time to reach: the ride before it arrives, plus the walk between them, after
- * it leaves. The same test as during guidance; with planned times it never holds.
- */
-internal fun TransitConnection.endangeredConnection(): TransitLeg? {
-    val rides = legs.indices.filter { !legs[it].onStreet }
-    for ((a, b) in rides.zipWithNext()) {
-        val walk = (a + 1 until b).sumOf { ChronoUnit.SECONDS.between(legs[it].departure, legs[it].arrival) }
-        if (legs[a].arrival.plusSeconds(walk).isAfter(legs[b].departure)) return legs[b]
-    }
-    return null
 }
 
 internal const val BIKE_WAY = "mit dem Rad"

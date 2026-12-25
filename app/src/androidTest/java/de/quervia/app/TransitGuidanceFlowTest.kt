@@ -175,7 +175,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             // On the last ride the second line names the end of the trip.
             compose.onNodeWithTag("maneuverText").assertTextEquals("Ebertplatz ·\u00A008:23 ·\u00A0dein Ziel")
             // The next stops up to the one to get off at, after the stop left.
-            stops().assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
+            stops().assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz, 1\u00A0Min. später")
 
             // Past Friesenplatz by the position, six minutes before the arrival: one stop left, not yet the moment to get ready.
             now = at(8, 17)
@@ -1184,7 +1184,12 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             assertEquals(home, searches.last())
             assertTrue(
                 said.joinToString { it.text },
-                said.any { it.text.startsWith("Stadtbahn 12 fällt aus. Stattdessen Linie 16 in 1") && "Minuten ab Gleis 1." in it.text }
+                said.any {
+                    it.text.startsWith(
+                        "Stadtbahn 12 fällt aus. Stattdessen Linie 16 in 1"
+                    ) &&
+                        "Minuten ab Gleis 1, ohne Live-Daten." in it.text
+                }
             )
             compose.onNodeWithTag("offerLabel").assertTextEquals("Stattdessen")
             lineNumberIn("offerDeparture", "16").assertIsDisplayed()
@@ -1874,7 +1879,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
     }
 
     private fun startBonnGuidance(): ActivityScenario<MainActivity> = chooseTheBonnTrip().also {
-        compose.onNodeWithTag("guideConnection").performClick()
+        tapGuide()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
     }
 

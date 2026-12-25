@@ -34,27 +34,29 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import de.quervia.app.transit.clock
+import de.quervia.app.transit.delayWords
 import de.quervia.app.ui.Quervia
 import java.time.Instant
 
 /** The stops of a ride as the rail shows them: the one passed last (if any), those ahead, and the one to get off at. */
 private class RideStops(val passed: RailStop?, val ahead: List<RailStop>, val exit: RailStop) {
-    val said get() = (if (ahead.isEmpty()) "" else "Nächste Halte: ${ahead.joinToString(", ") { it.name }}. ") + "Aussteigen: ${exit.name}"
+    val said get() = (if (ahead.isEmpty()) "" else "Nächste Halte: ${ahead.joinToString(", ") { it.name }}. ") +
+        "Aussteigen: ${exit.name}, ${exit.runs}"
 }
 
-private fun TransitStage.Ride.railStops(): RideStops {
+/** The stops at their times as now known; [times] are the ride's. */
+private fun TransitStage.Ride.railStops(times: LegTimes?): RideStops {
     val k = nextStop.coerceIn(0, ride.stops.size)
+    val stops = ride.stops.mapIndexed { i, stop -> RailStop(stop.name ?: "Halt", times?.stops?.getOrNull(i) ?: stop.arrival) }
     val passed = if (k == 0) {
-        ride.from?.let { RailStop(it.name ?: "Einstieg", ride.departure, passed = true) }
+        ride.from?.let { RailStop(it.name, times?.departure ?: ride.departure) }
     } else {
-        ride.stops[k - 1].let { RailStop(it.name ?: "Halt", it.arrival, passed = true) }
+        stops[k - 1]
     }
     return RideStops(
-        passed,
-        ride.stops.drop(k).map {
-            RailStop(it.name ?: "Halt", it.arrival)
-        },
-        RailStop(ride.to?.name ?: "Ausstieg", arrival, exit = true)
+        passed?.copy(passed = true),
+        stops.drop(k),
+        RailStop(ride.to?.name ?: "Ausstieg", arrival, exit = true, runs = delayWords(times?.arrivalDelay))
     )
 }
 
@@ -64,8 +66,8 @@ private fun TransitStage.Ride.railStops(): RideStops {
  * dotted. Names wrap onto two lines; the stop to get off at is never cut short, and where room runs out the passed stop goes first.
  */
 @Composable
-internal fun NextStops(stage: TransitStage.Ride, now: Instant) {
-    val stops = stage.railStops()
+internal fun NextStops(stage: TransitStage.Ride, times: LegTimes?, now: Instant) {
+    val stops = stage.railStops(times)
     val shown = stops.ahead.take(2)
     val paint = railPaint(stage, now)
     val measurer = rememberTextMeasurer()
@@ -75,29 +77,46 @@ internal fun NextStops(stage: TransitStage.Ride, now: Instant) {
     val bold = plain.copy(fontWeight = FontWeight.Bold)
     // TalkBack hears the stops as one sentence; the names stay in the tree beneath it for tests to measure.
     GuidanceBlock(Modifier.testTag("nextStops").semantics(mergeDescendants = true) { contentDescription = stops.said }) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            val need = nameNeed(measurer, density, plain, bold)
-            val band = listOfNotNull(stops.passed?.let { BandStop(it.name, need(it.name, false), passed = true) }) +
-                shown.map { BandStop(it.name, need(it.name, false)) } + BandStop(stops.exit.name, need(stops.exit.name, true), exit = true)
-            val columns = bandColumns(band, constraints.maxWidth.toFloat(), least = with(density) { STOP_LEAST_WIDTH.dp.toPx() })
-            val nodes = railNodes(
-                columns.map { (stop, _) -> RailStop(stop.name, null, stop.passed, stop.exit) },
-                passedFirst = columns.firstOrNull()?.first?.passed == true,
-                dotted = stops.ahead.size > shown.size
-            )
-            // Without gaps between the stops, so their rail runs through.
-            Row(Modifier.fillMaxWidth()) {
-                nodes.forEachIndexed { i, node ->
-                    // The vehicle may reach over the edge of the column it stands in: that one is drawn over its neighbours.
-                    Column(
-                        Modifier.width(with(density) { columns[i].second.toDp() }).zIndex(if (node.holdsVehicle(paint.share)) 1f else 0f),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Canvas(Modifier.fillMaxWidth().height(12.dp)) { drawRailNode(node, paint, vertical = false) }
-                        BandStopName(node.stop, if (node.stop.exit) bold else plain)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val need = nameNeed(measurer, density, plain, bold)
+                val band = listOfNotNull(stops.passed?.let { BandStop(it.name, need(it.name, false), passed = true) }) +
+                    shown.map {
+                        BandStop(
+                            it.name,
+                            need(it.name, false)
+                        )
+                    } + BandStop(stops.exit.name, need(stops.exit.name, true), exit = true)
+                val columns = bandColumns(band, constraints.maxWidth.toFloat(), least = with(density) { STOP_LEAST_WIDTH.dp.toPx() })
+                val nodes = railNodes(
+                    columns.map { (stop, _) -> RailStop(stop.name, null, stop.passed, stop.exit) },
+                    passedFirst = columns.firstOrNull()?.first?.passed == true,
+                    dotted = stops.ahead.size > shown.size
+                )
+                // Without gaps between the stops, so their rail runs through.
+                Row(Modifier.fillMaxWidth()) {
+                    nodes.forEachIndexed { i, node ->
+                        // The vehicle may reach over the edge of the column it stands in: that one is drawn over its neighbours.
+                        Column(
+                            Modifier.width(
+                                with(density) { columns[i].second.toDp() }
+                            ).zIndex(if (node.holdsVehicle(paint.share)) 1f else 0f),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Canvas(Modifier.fillMaxWidth().height(12.dp)) { drawRailNode(node, paint, vertical = false) }
+                            BandStopName(node.stop, if (node.stop.exit) bold else plain)
+                        }
                     }
                 }
             }
+            // Below the stop it is about, the last of the band.
+            Text(
+                stops.exit.runs.orEmpty(),
+                style = Quervia.type.label,
+                color = Quervia.colors.muted,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth().testTag("exitRuns")
+            )
         }
     }
 }
@@ -132,6 +151,9 @@ private fun BandStopName(stop: RailStop, style: TextStyle) {
     )
 }
 
+/** How the ride runs where it is left: quiet beside the stop, below its name above [LARGE_FONT], where the name needs the width. */
+private val runsStyle = Quervia.type.note
+
 /** The rows of the column across for [fold]. */
 private fun RideStops.rowsOf(fold: StopFold) = listOfNotNull(passed?.takeIf { fold.passed }) + ahead.take(fold.kept) +
     listOfNotNull(RailStop("${fold.folded} weitere Halte", null, folded = fold.folded).takeIf { fold.row }) +
@@ -147,8 +169,8 @@ private fun RideStops.rowsOf(fold: StopFold) = listOfNotNull(passed?.takeIf { fo
  * shows and the head names the exit alone.
  */
 @Composable
-internal fun StopColumn(stage: TransitStage.Ride, now: Instant, room: Int, height: (Int) -> Unit) {
-    val stops = stage.railStops()
+internal fun StopColumn(stage: TransitStage.Ride, times: LegTimes?, now: Instant, room: Int, height: (Int) -> Unit) {
+    val stops = stage.railStops(times)
     val paint = railPaint(stage, now)
     val textStyle = LocalTextStyle.current.merge(Quervia.type.body)
     val measurer = rememberTextMeasurer()
@@ -192,9 +214,12 @@ private class RowHeights(val measurer: TextMeasurer, val style: TextStyle, val w
         val gap = 12.dp.roundToPx()
         val style = style.copy(fontWeight = if (row.exit) FontWeight.Bold else FontWeight.Normal)
         val time = row.at?.let { measurer.measure(clock(it), style).size }
-        val nameWidth = width - 32.dp.roundToPx() - 12.dp.roundToPx() - gap - (time?.let { it.width + gap } ?: 0)
+        val runs = row.runs?.let { measurer.measure(it, runsStyle, maxLines = 1).size }
+        val beside = listOfNotNull(time, runs.takeIf { fontScale <= LARGE_FONT })
+        val nameWidth = width - 32.dp.roundToPx() - 12.dp.roundToPx() - gap - beside.sumOf { it.width + gap }
         val name = measurer.measure(row.name, style, constraints = Constraints(maxWidth = nameWidth.coerceAtLeast(1))).size.height
-        return maxOf(40.dp.roundToPx(), name + 12.dp.roundToPx(), time?.height ?: 0)
+        val below = runs?.height.takeIf { fontScale > LARGE_FONT } ?: 0
+        return maxOf(40.dp.roundToPx(), name + below + 12.dp.roundToPx(), time?.height ?: 0)
     }
 
     fun column(rows: List<RailStop>, compact: Boolean) =
@@ -243,19 +268,28 @@ private fun androidx.compose.foundation.layout.RowScope.StopColumnText(stop: Rai
     val colors = Quervia.colors
     val weight = if (stop.exit) FontWeight.Bold else FontWeight.Normal
     val color = if (stop.exit || (!stop.passed && stop.folded == 0)) colors.text else colors.muted
-    Text(
-        stop.name,
-        style = style,
-        fontWeight = weight,
-        color = color,
-        modifier = Modifier.weight(1f).padding(vertical = 6.dp).testTag(
-            when {
-                stop.exit -> "stopColumnExit"
-                stop.passed -> "stopColumnPassed"
-                stop.folded > 0 -> "stopColumnFolded"
-                else -> "stopColumnStop"
-            }
+    val runsBelow = LocalDensity.current.fontScale > LARGE_FONT
+    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+        Text(
+            stop.name,
+            style = style,
+            fontWeight = weight,
+            color = color,
+            modifier = Modifier.testTag(
+                when {
+                    stop.exit -> "stopColumnExit"
+                    stop.passed -> "stopColumnPassed"
+                    stop.folded > 0 -> "stopColumnFolded"
+                    else -> "stopColumnStop"
+                }
+            )
         )
-    )
+        if (runsBelow) stop.runs?.let { ExitRuns(it) }
+    }
+    if (!runsBelow) stop.runs?.let { ExitRuns(it) }
     stop.at?.let { Text(clock(it), style = style, fontWeight = weight, color = color) }
 }
+
+@Composable
+private fun ExitRuns(runs: String) =
+    Text(runs, style = runsStyle, color = Quervia.colors.muted, maxLines = 1, softWrap = false, modifier = Modifier.testTag("exitRuns"))

@@ -130,6 +130,12 @@ internal interface TurnAnnouncer {
     val speed: Double
 
     /**
+     * Measures the speed from [progress] at the time [now] also where nothing may be said: away from the route, where nobody gets
+     * along it, and while other words are being said. On foot the slowest and the fastest are close together.
+     */
+    fun measure(progress: NavigationProgress, now: Long) = Unit
+
+    /**
      * [heard]: the sound is on, so what is said now can count as said. [talking]: its first words are still being said, so a manoeuvre
      * they named is only felt.
      */
@@ -151,8 +157,7 @@ internal class SpeedMeter(private val pace: Pace, initial: Double?, private val 
     var speed = initial ?: pace.speeds.default
         private set
 
-    fun measure(remaining: Double) {
-        val time = clock()
+    fun measure(remaining: Double, time: Long = clock()) {
         val (then, before) = last ?: (time to remaining).also { last = it }
         val seconds = (time - then) / MILLIS_PER_SECOND.toDouble()
         // Positions often come a little sooner than a second apart; the older one stays until one is far enough from it.
@@ -192,6 +197,8 @@ internal class Announcer(
     private val meter = SpeedMeter(pace, initialSpeed, clock)
     override val speed get() = meter.speed
 
+    override fun measure(progress: NavigationProgress, now: Long) = meter.measure(progress.remainingMeters, now)
+
     private enum class Stage { FAR, EARLY, NOW }
 
     private val early get() = ahead.earlyAt(speed)
@@ -215,15 +222,12 @@ internal class Announcer(
         // On a replanned route the rider is moving: "In 20 Metern …" would be over only behind the turn.
         val due = if (initialSpeed != null && !step.goesOn) now(progress) else null
         opened = listOfNotNull(step, progress.then?.takeIf { due != null && it to Stage.EARLY in done })
-        return due?.let { it.copy(text = "$intro ${it.text}") } ?: openingAhead(progress)
-    }
-
-    private fun openingAhead(progress: NavigationProgress): Announcement {
-        val step = progress.next
-        if (progress.metersToNext <= early) done += step to Stage.EARLY
-        // The speed is not known yet at the start; whether the far heads-up is due is decided when the turn comes near.
-        if (progress.metersToNext <= FAR_METERS) done += step to Stage.FAR
-        return Announcement("$intro In ${spokenDistance(progress.metersToNext)} ${spoken(step)}.", null)
+        return due?.let { it.copy(text = "$intro ${it.text}") } ?: run {
+            if (progress.metersToNext <= early) done += step to Stage.EARLY
+            // The speed is not known yet at the start; whether the far heads-up is due is decided when the turn comes near.
+            if (progress.metersToNext <= FAR_METERS) done += step to Stage.FAR
+            Announcement("$intro In ${spokenDistance(progress.metersToNext)} ${spoken(step)}.", null)
+        }
     }
 
     private fun now(progress: NavigationProgress): Announcement? {

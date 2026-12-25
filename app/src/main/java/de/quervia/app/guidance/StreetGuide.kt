@@ -3,7 +3,6 @@ package de.quervia.app.guidance
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.LocationSource
-import de.quervia.app.data.MILLIS_PER_SECOND
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.planningResult
 import kotlinx.coroutines.CoroutineScope
@@ -69,11 +68,11 @@ internal class StreetGuide(
     private var announcer = turnAnnouncer(pace, clock = clock)
     private var awaySince: Long? = null
 
-    /** When and where the rider was last found to have left the route. */
-    private var left: Pair<Long, MapPoint>? = null
     private var lastAttempt: Long? = null
     private var replanning: Job? = null
-    private var newest: LocationOutcome.Fix? = null
+
+    /** The positions since a new route was asked for, with their times. */
+    private val meanwhile = mutableListOf<Pair<LocationOutcome.Fix, Long>>()
 
     /** The first words of a new route or the last ones of the guidance, while they wait for the words before them. */
     private var waiting: Job? = null
@@ -95,7 +94,10 @@ internal class StreetGuide(
 
     private fun CoroutineScope.follow(fix: LocationOutcome.Fix, current: Navigation) {
         val progress = navigator.update(fix, clock()) ?: current.progress
-        newest = fix
+        if (progress != null && (fix.accuracyMeters ?: 0f) <= navigator.maxAccuracy) {
+            announcer.measure(progress, clock())
+            if (replanning?.isActive == true) meanwhile += fix to clock()
+        }
         val asks = asksForRoute(fix, progress)
         val routeNotice = when {
             awaySince == null -> null
@@ -131,7 +133,7 @@ internal class StreetGuide(
         if ((fix.accuracyMeters ?: 0f) > PRECISE_ENOUGH) return false
         val now = clock()
         val away = progress != null && !progress.arrived && progress.offRouteMeters > Navigator.OFF_ROUTE
-        val since = if (away) awaySince ?: now.also { left = it to fix.point } else null
+        val since = if (away) awaySince ?: now else null
         awaySince = since
         val long = since != null && now - since >= AWAY_FOR_MS
         val due = long && lastAttempt?.let { now - it < REPLAN_EVERY_MS } != true
@@ -167,6 +169,8 @@ internal class StreetGuide(
     }
 
     private fun CoroutineScope.replanFrom(fix: LocationOutcome.Fix) {
+        meanwhile.clear()
+        meanwhile += fix to clock()
         replanning = launch {
             // Often the route is there before these words would be over; then its own say enough.
             val told = launch {
@@ -178,7 +182,7 @@ internal class StreetGuide(
             ensureActive()
             if (fresh != null) {
                 told.cancel()
-                this@replanFrom.goOn(fresh, fix)
+                this@replanFrom.goOn(fresh)
             } else if (awaySince != null) {
                 state.value = state.value?.copy(
                     routeNotice = "Abseits der Route – neue Route gerade nicht möglich. Neuer Versuch in Kürze."
@@ -187,14 +191,14 @@ internal class StreetGuide(
         }
     }
 
-    /** Leads along [fresh] from now on, which begins at [fix]. */
-    private fun CoroutineScope.goOn(fresh: BicycleRoute, fix: LocationOutcome.Fix) {
+    /** Leads along [fresh] from now on, which begins where it was asked for. */
+    private fun CoroutineScope.goOn(fresh: BicycleRoute) {
         navigator = Navigator(fresh, pace)
-        announcer = turnAnnouncer(pace, "Neue Route.", speedNow(), clock)
+        announcer = turnAnnouncer(pace, "Neue Route.", announcer.speed, clock)
         awaySince = null
-        val begun = navigator.update(fix, clock())
-        // The rider went on while the route was planned.
-        val progress = newest?.takeIf { it !== fix }?.let { navigator.update(it, clock()) } ?: begun
+        // The rider went on while the route was planned, or stood.
+        meanwhile.forEach { (fix, at) -> navigator.update(fix, at)?.let { announcer.measure(it, at) } }
+        val progress = navigator.progress
         state.value = state.value?.copy(route = fresh, progress = progress, routeNotice = null)
         ensureActive()
         onRoute(fresh)
@@ -205,17 +209,6 @@ internal class StreetGuide(
             val now = state.value?.takeIf { it.routeNotice == null } ?: return@launch
             now.progress?.let { voice.guide(announcer, it, whole = holds) }
         }
-    }
-
-    /**
-     * Who turns off the route gets no farther along it, so the announcer takes them for slow and would say the first turn of a new
-     * route too late. Riding, the straight way since then tells better. On foot the slowest and the fastest are close together.
-     */
-    private fun speedNow(): Double {
-        val (since, from) = left?.takeIf { pace != Pace.WALK } ?: return announcer.speed
-        val seconds = maxOf(1.0, (clock() - since) / MILLIS_PER_SECOND.toDouble())
-        val straight = meters(from, newest?.point ?: from) / seconds
-        return maxOf(announcer.speed, straight.coerceAtMost(pace.speeds.max))
     }
 
     private companion object {

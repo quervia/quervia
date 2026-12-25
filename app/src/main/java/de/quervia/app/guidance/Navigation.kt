@@ -373,7 +373,7 @@ private fun List<Jam>.delayAfter(traveled: Double) =
 
 private fun dist(a: Pair<Double, Double>, b: Pair<Double, Double>) = hypot(a.first - b.first, a.second - b.second)
 
-internal fun meters(a: MapPoint, b: MapPoint): Double {
+private fun meters(a: MapPoint, b: MapPoint): Double {
     val dLat = Math.toRadians(b.latitude - a.latitude)
     val dLon = Math.toRadians(b.longitude - a.longitude)
     val h = sin(dLat / 2).pow(2) + cos(Math.toRadians(a.latitude)) * cos(Math.toRadians(b.latitude)) * sin(dLon / 2).pow(2)

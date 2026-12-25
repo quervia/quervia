@@ -172,9 +172,72 @@ class ReplanningWordsTest {
                     val how = "$pace at $speed m/s after $takes ms, turn after $after s at $turn: $said"
                     assertTrue(how, said.any { it.at < turn && "rechts abbiegen auf Domstraße" in it.text })
                     assertEquals(how, 1, said.count { it.at < turn && it.haptic == Haptic.RIGHT })
-                    // Only words about being away give way, and only to a turn that is near.
-                    assertTrue(how, said.zipWithNext().all { (cut, next) -> !cut.cut || (cut.text == AWAY && turn - next.at <= 6_000) })
+                    // Only words about being away give way, and only to a turn that is near, or its heads-up to its own "Jetzt …".
+                    val given = said.zipWithNext().filter { (before, _) -> before.cut }
+                    assertTrue(how, given.all { (cut, _) -> cut.text == AWAY || cut.text.startsWith("In ") })
+                    assertTrue(how, given.all { (_, next) -> turn - next.at <= 6_000 })
                 }
+            }
+        }
+    }
+
+    /**
+     * What is said to someone who stands beside the route until [WAITS] seconds after they were found to be away, and then drives
+     * eastwards at five metres a second to a turn 80 m ahead, each with how far that is from there. [comes]: how they came there,
+     * a position a second; [strays]: how far off the positions are, to either side in turn; [jumpsAt]: when a position comes that is
+     * 220 m off and says so.
+     */
+    private fun standing(
+        pace: Pace,
+        takes: Long,
+        comes: List<MapPoint> = emptyList(),
+        strays: Double = 0.0,
+        jumpsAt: Int? = null
+    ): List<Pair<Double, Said>> {
+        lateinit var voice: Voice
+        val beside = (comes.lastOrNull() ?: start).moved(50.0, 0.0)
+        val drivesOff = comes.size + WAITS
+        val far = { at: Long -> 80 - 5 * maxOf(0.0, at / 1_000.0 - drivesOff) }
+        runTest {
+            voice = Voice { currentTime }
+            val fixes = MutableSharedFlow<LocationOutcome>()
+            val session = NavigationSession(backgroundScope, guidance = { voice }, clock = { currentTime })
+            session.start(route, "Kölner Dom", preciseSource(fixes), pace) {
+                delay(takes)
+                eastwards(beside, turnAfter = 80.0)
+            }
+            runCurrent()
+            for (second in 0..drivesOff + 15) {
+                val at = comes.getOrNull(second) ?: beside.moved(80 - far(second * 1_000L) + if (second % 2 == 0) strays else -strays, 0.0)
+                val jumps = jumpsAt != null && second == comes.size + jumpsAt
+                fixes.emit(
+                    LocationOutcome.Fix(if (jumps) at.moved(220.0, 0.0) else at, if (jumps) 300f else maxOf(5f, strays.toFloat()), false)
+                )
+                advanceTimeBy(1_000)
+            }
+            session.stop()
+        }
+        return (voice.said + voice.felt).sortedBy { it.at }.map { far(it.at) to it }
+    }
+
+    @Test fun whoStandsWhenTheNewRouteComesHearsOfItsTurnWhenTheyComeToIt() {
+        // Along the route at ten metres a second, and away from it so gently that they still get along it.
+        val driven = List(20) { start.moved(0.0, it * 10.0) } + List(5) { start.moved((it + 1) * 7.0, 200 + it * 7.0) }
+        for ((pace, takes) in rides.flatMap { listOf(it to 0L, it to 2_500L) }) {
+            val cases = mapOf(
+                "from the start" to standing(pace, takes),
+                "after driving" to standing(pace, takes, comes = driven),
+                "with a poor position" to standing(pace, takes, strays = STRAYS),
+                "with a position that jumps before the answer" to standing(pace, takes, jumpsAt = 2),
+                "with one that jumps while they wait" to standing(pace, takes, jumpsAt = 7)
+            )
+            for ((case, said) in cases) {
+                val how = "$pace $case after $takes ms: $said"
+                val turns = said.filter { (_, words) -> words.haptic == Haptic.RIGHT }
+                assertEquals(how, 1, turns.size)
+                // "Jetzt …" for someone slow, and as far as the position strays.
+                val near = 30.0 + if ("poor" in case) STRAYS else 0.0
+                assertTrue(how, turns.single().first in 5.0..near)
             }
         }
     }
@@ -207,6 +270,12 @@ class ReplanningWordsTest {
     }
 
     private companion object {
+        val rides = listOf(Pace.BICYCLE, Pace.CAR)
+
+        /** Longer than it takes to ask for a new route and to say its first words. */
+        const val WAITS = 18
+        const val STRAYS = 12.0
+
         const val AWAY = "Abseits der Route. Neue Route wird berechnet."
         const val NEW = "Neue Route. Dem Weg zum Ziel folgen."
     }

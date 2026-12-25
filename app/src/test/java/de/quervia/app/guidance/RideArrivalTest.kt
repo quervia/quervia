@@ -185,6 +185,38 @@ class RideArrivalTest {
         }
     }
 
+    @Test fun whoLeavesOutADetourArrivesAfterAMinuteThoughAPositionStraysAhead() {
+        // Past the destination, on to a far place and back on the same street; the rider stops at the destination at once.
+        val route = way(0.0 to 0.0, 0.0 to 400.0, 0.0 to 200.0)
+        for ((before, ahead) in listOf(0.0 to 12.0, 10.0 to 28.0)) {
+            val parked = route.points.last().moved(0.0, -before)
+            val stay = List(150) { Second(parked, 0.0, if (it == 30) parked.moved(0.0, ahead) else parked) }
+            assertEndsInTime("$before m before it, $ahead m ahead", route, along(route, 5.0, to = 195.0 - before) + stay, 5.0)
+        }
+    }
+
+    @Test fun aPositionBetweenTwoCarriagewaysPassesNoTurn() {
+        // Out on one carriageway, round at its end, back on the other one and far on from there.
+        val places = listOf(0.0 to 0.0, 0.0 to 400.0, 20.0 to 400.0, 20.0 to -300.0, 200.0 to -300.0)
+        val route = way(*places.toTypedArray()).let {
+            val streets = listOf("Hinweg", "Wendeplatz", "Rückweg", "Domstraße")
+            it.copy(steps = streets.mapIndexed { i, name -> RouteStep(if (i == 0) Turn.DEPART else Turn.RIGHT, name, it.points[i], 0.0) })
+        }
+        for (pace in rides) {
+            var now = 0L
+            val navigator = Navigator(route, pace)
+            val announcer = turnAnnouncer(pace) { now }
+            val said = along(route, 5.0, to = 420.0).mapIndexedNotNull { second, ridden ->
+                now = second * 1_000L
+                val seen = if (second == 30) ridden.at.moved(12.0, 0.0) else ridden.at
+                navigator.update(LocationOutcome.Fix(seen, 12f, false), now)?.let { announcer.next(it) }
+            }
+            for (street in listOf("Wendeplatz", "Rückweg")) {
+                assertTrue("$pace, $street: $said", said.any { it.text.startsWith("Jetzt") && street in it.text })
+            }
+        }
+    }
+
     @Test fun aTurnRightBehindACrossingToTheOtherCarriagewayIsNamed() {
         // Two hundred metres out, twenty across, back past the crossing to a turn, and seventy more to the destination.
         val places = listOf(0.0 to 0.0, 0.0 to 200.0, 20.0 to 200.0, 20.0 to 60.0, -50.0 to 60.0)

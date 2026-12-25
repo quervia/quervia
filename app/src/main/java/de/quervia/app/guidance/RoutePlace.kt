@@ -55,6 +55,7 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
 
     private var newest: Flat? = null
     private var clearSince: Long? = null
+    private var leapsSince: Long? = null
 
     /** How many metres farther along the way a vehicle may be than at the position before: about as far as it is from there. */
     var driven = STRAYS
@@ -92,6 +93,14 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
         return since != null && now - since >= SURE * MILLIS_PER_SECOND
     }
 
+    /** Whether the positions before fitted a place much farther along best as well; [leaps]: whether this one does. */
+    fun isRepeated(leaps: Boolean): Boolean {
+        val now = last ?: 0
+        val since = (leapsSince ?: now).takeIf { leaps }
+        leapsSince = since
+        return since != null && now - since >= REPEATED_MS
+    }
+
     /** Whether a walker [here] on the way has arrived by staying at the destination. */
     fun hasStayed(here: OnWay, accuracy: Double): Boolean {
         // One position in three is worse than its accuracy; who waits long enough may believe that too.
@@ -101,7 +110,7 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
         val now = last ?: 0
         // A position that is sure to a few metres tells the destination from the way on the other side of a wall.
         val there = moved && off < max(within, strays) && (leaps.acrossToo || off <= strays || off < here.off)
-        val since = stay?.takeIf { (_, along) -> here.along - along <= max(GOES_ON, more) } ?: (now to here.along)
+        val since = stay?.takeIf { (_, along) -> here.along - along <= max(leaps.goesOn, more) } ?: (now to here.along)
         stay = since.takeIf { there }
         return there && now - since.first >= leaps.staysSeconds * MILLIS_PER_SECOND
     }
@@ -134,6 +143,9 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
         /** Seconds it has to hold where the position leaves no doubt. */
         private const val SURE = 2
 
+        /** Milliseconds until the next position, which often comes a little sooner than a second later. */
+        private const val REPEATED_MS = 900
+
         /** The share of the newest position in the averages, and after how many seconds without one the average begins anew. */
         private const val NEWEST = .25
         private const val NEWEST_SLOWLY = .04
@@ -146,8 +158,6 @@ internal class RoutePlace(private val destination: Flat, private val within: Dou
         private const val WALKED_A_SECOND = 2.0
         private val RUN_A_SECOND = Pace.WALK.speeds.max
 
-        /** More metres than this along the way are getting on, not staying. */
-        private const val GOES_ON = 10.0
         private const val CLEARLY = 8.0
         private const val ONWARD = 8.0
         private const val BACKWARDS = 3.0

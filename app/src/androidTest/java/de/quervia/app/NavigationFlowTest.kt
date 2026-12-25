@@ -204,6 +204,10 @@ class NavigationFlowTest {
     @Test
     fun aRoutePreviewedDuringACarGuidanceIsFramedWhole() = compose.previewDuringGuidance(application)
 
+    @OnlyIn("hoch")
+    @Test
+    fun theCarsMapRestsWhileTheCarsControlsComeAndGo() = compose.controlsOverTheCarsMap(application)
+
     private fun waitForText(tag: String, text: String) = compose.waitUntil(5_000) {
         compose.onAllNodes(hasTestTag(tag) and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     }
@@ -1604,6 +1608,12 @@ private val CAR_START = MapPoint(50.9600, 6.9000)
 /** What the car's cards leave free of its display. */
 private val FREE_MAP = AreaRect(520, 20, 1260, 700)
 
+/** The same while the car's buttons show at its edges. */
+private val BESIDE_CONTROLS = AreaRect(520, 90, 1180, 630)
+
+/** The same beside a wider card. */
+private val BESIDE_CARD = AreaRect(700, 90, 1180, 630)
+
 /** East, so that the following map is turned. */
 private val ACROSS = BicycleRoute(
     listOf(GOTTESWEG, along(0.0, 1_600.0)),
@@ -1691,6 +1701,49 @@ private fun ComposeTestRule.previewDuringGuidance(application: QuerviaApplicatio
     waitUntil(MAP_MILLIS) { car.at(here) && car.camera().tilt > 40 }
 }
 
+/** What Android Auto tells of the free map moves neither the following map nor a preview unless they have to give way. */
+private fun ComposeTestRule.controlsOverTheCarsMap(application: QuerviaApplication) = withCar(application) { car, position ->
+    val here = along(0.0, 400.0)
+    car.connect(Intent())
+    car.show(FREE_MAP)
+    car.onMain { car.surface.onStableAreaChanged(BESIDE_CONTROLS) }
+    position.now.value = LocationOutcome.Fix(here, 5f, false)
+    car.onMain { application.navigation.start(ACROSS, "Rheinufer", position, Pace.CAR) }
+    waitUntil(MAP_MILLIS) { car.at(here) && car.camera().tilt > 44.9 && car.resting() }
+
+    // Half a metre on, the map rests where it is.
+    position.now.value = LocationOutcome.Fix(along(0.0, 400.5), 5f, false)
+    waitUntil(MAP_MILLIS) { car.onMain { application.navigation.state.value!!.rider != here } }
+    assertEquals("the same area again, following", 0, car.moves { onVisibleAreaChanged(FREE_MAP) })
+    assertEquals("a changed area, following", 1, car.moves { onVisibleAreaChanged(BESIDE_CONTROLS) })
+    waitUntil(MAP_MILLIS) { car.resting() }
+    val padding = car.camera().padding!!.toList()
+    car.moves {
+        onVisibleAreaChanged(FREE_MAP)
+        onVisibleAreaChanged(BESIDE_CONTROLS)
+    }
+    waitUntil(MAP_MILLIS) { car.resting() }
+    car.camera().padding!!.zip(padding).forEach { (now, before) -> assertEquals("an area back at once", before, now, 1.0) }
+
+    car.onMain { car.surface.preview(LONG_RIDE) }
+    waitUntil(MAP_MILLIS) { car.resting() && car.frames(LONG_RIDE, BESIDE_CONTROLS) }
+    val gone = car.moves { repeat(3) { listOf(FREE_MAP, BESIDE_CONTROLS).forEach(::onVisibleAreaChanged) } }
+    assertEquals("controls coming and going over a preview", 0, gone)
+
+    // While the camera is still on its way to the next preview.
+    car.onMain {
+        car.surface.preview(ACROSS)
+        val before = car.surface.map!!.cameraPosition
+        car.surface.onVisibleAreaChanged(BESIDE_CONTROLS)
+        car.surface.onVisibleAreaChanged(BESIDE_CARD)
+        car.surface.onStableAreaChanged(BESIDE_CARD)
+        val after = car.surface.map!!.cameraPosition
+        assertEquals("no jump on the way, in metres", 0.0, before.target!!.distanceTo(after.target!!), 1.0)
+        assertEquals("no jump on the way, in zoom", before.zoom, after.zoom, .01)
+    }
+    waitUntil(MAP_MILLIS) { car.resting() && car.frames(ACROSS, BESIDE_CARD) }
+}
+
 /** Android Auto with an off-screen surface as its display: the session, its screens and the map are the real ones. */
 private class CarDisplay(application: QuerviaApplication) : AutoCloseable {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -1729,6 +1782,32 @@ private class CarDisplay(application: QuerviaApplication) : AutoCloseable {
 
     /** Whether the planned route stands on the car's screen. */
     fun previews() = onMain { (screens.top.onGetTemplate() as? RoutePreviewNavigationTemplate)?.itemList != null }
+
+    private var watched: MapLibreMap? = null
+    private var underWay = false
+
+    /** Whether the camera has arrived. */
+    fun resting() = onMain {
+        val map = surface.map
+        if (map != null && map !== watched) {
+            watched = map
+            map.addOnCameraMoveStartedListener { underWay = true }
+            map.addOnCameraIdleListener { underWay = false }
+        }
+        map != null && !underWay
+    }
+
+    /** How often the camera sets out because of [told]; MapLibre tells of it in a message of its own right after. */
+    fun moves(told: CarMap.() -> Unit): Int {
+        var moves = 0
+        val count = MapLibreMap.OnCameraMoveStartedListener { moves++ }
+        onMain {
+            surface.map!!.addOnCameraMoveStartedListener(count)
+            surface.told()
+        }
+        onMain { surface.map!!.removeOnCameraMoveStartedListener(count) }
+        return moves
+    }
 
     fun camera(): CameraPosition = onMain { surface.map!!.cameraPosition }
 

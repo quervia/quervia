@@ -1,6 +1,5 @@
 package de.quervia.app.planner
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -167,19 +166,10 @@ private fun ConnectionRows(
 /** "Verbindungen aktualisieren", where the failure does not offer its own retry, and the footer with the data's state. */
 @Composable
 private fun ListFooter(state: PlannerState, model: PlannerViewModel, settings: () -> Unit) {
-    val colors = Quervia.colors
     Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(16.dp))
         if (state.error?.recovery != Recovery.RETRY) {
-            OutlinedButton(
-                onClick = model::retry,
-                enabled = !state.loading,
-                shape = RoundedCornerShape(26.dp),
-                border = BorderStroke(1.dp, colors.edgeOf(!state.loading)),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("planRoute")
-            ) {
-                Text("Verbindungen aktualisieren", color = colors.labelOf(!state.loading))
-            }
+            RecalculateButton("Verbindungen aktualisieren", state, model)
         }
         SheetFooter(state, model.now(), settings, about = model::openAbout)
     }
@@ -240,10 +230,13 @@ private fun carSourceText(incidents: Boolean, jams: Boolean) = when {
     else -> "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen."
 }
 
+/** The blank above the first note of [SheetFooter]. */
+internal val FOOTER_TOP = 20.dp
+
 @Composable
 internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -> Unit, about: () -> Unit) {
     val colors = Quervia.colors
-    Column(Modifier.padding(top = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.padding(top = FOOTER_TOP, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (state.mode == TravelMode.TRANSIT) TransitNotes(state, now)
         JoinedText(
             sourceText(state),

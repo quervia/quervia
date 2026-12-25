@@ -1,14 +1,21 @@
 package de.quervia.app.guidance
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.os.Looper
 import androidx.compose.ui.graphics.toArgb
 import androidx.test.core.app.ApplicationProvider
+import de.quervia.app.JvmApplication
 import de.quervia.app.MainActivity
+import de.quervia.app.PHONE_UPRIGHT
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.LocationOutcome
+import de.quervia.app.data.MapPoint
+import de.quervia.app.data.preciseSource
 import de.quervia.app.guidance.EbertplatzTransfer.a
 import de.quervia.app.guidance.EbertplatzTransfer.at
 import de.quervia.app.guidance.EbertplatzTransfer.b
@@ -19,6 +26,8 @@ import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.asColor
 import de.quervia.app.transit.lineColors
 import de.quervia.app.ui.paletteFor
+import java.time.LocalDateTime
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -27,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -59,6 +69,31 @@ class NavigationServiceTest {
             assertEquals(listOf(palette.accent.toArgb(), palette.walk.toArgb()), fallbackSegs)
             assertEquals(listOf(palette.accent.toArgb()), fallbackPoints)
             assertNotEquals(tram12.lineColors().background.asColor().toArgb(), segments[1])
+        }
+    }
+
+    // Pulled open on the lock screen, the card shows this line under the next turn.
+    @Test
+    @Config(application = JvmApplication::class, qualifiers = PHONE_UPRIGHT)
+    fun theOngoingNotificationSaysWhenTheRiderArrivesAlsoOnTheLockScreen() {
+        val application = ApplicationProvider.getApplicationContext<JvmApplication>()
+        val noon = LocalDateTime.of(2026, 11, 24, 12, 0).atZone(PlanningZone)
+        application.testClock = { noon }
+        application.testGuidance = SilentGuidance
+        val start = MapPoint(50.9310, 6.9300)
+        val corner = MapPoint(50.9345, 6.9300)
+        val route = BicycleRoute(listOf(start, corner), 400.0, 600.0, listOf(RouteStep(Turn.DEPART, "Gottesweg", start, 400.0)))
+        application.navigation.start(route, "Venloer Straße", preciseSource(flowOf(LocationOutcome.Fix(start, 8f, false))))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val controller = Robolectric.buildService(NavigationService::class.java).create().startCommand(0, 0)
+        try {
+            val shown = shadowOf(controller.get()).lastForegroundNotification
+            assertEquals("Ankunft ca. 12:10 · 400 m bis Venloer Straße", shown.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            assertEquals(Notification.VISIBILITY_PUBLIC, shown.visibility)
+        } finally {
+            application.navigation.stop()
+            controller.destroy()
         }
     }
 

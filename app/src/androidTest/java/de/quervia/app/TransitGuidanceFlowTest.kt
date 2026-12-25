@@ -1169,6 +1169,8 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             waitForText("maneuverText", "Richtung Merkenich ·\u00A0Gleis\u00A01")
             waitForNotification("Stadtbahn 12 um 08:04")
+            val shown = application.getSystemService(NotificationManager::class.java).activeNotifications.single().notification
+            assertTrue("Dienst im Vordergrund", shown.flags and Notification.FLAG_FOREGROUND_SERVICE != 0)
         } finally {
             scenario.close()
         }
@@ -1785,7 +1787,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             strip = compose.onNodeWithTag("thenManeuver").fetchSemanticsNode().size.height
             compose.onNodeWithTag("showTimeline").inColumn().performClick()
             compose.onNodeWithTag("replanTransit").inColumn().assertIsDisplayed()
-            compose.onNode(hasTestTag("replanTransit") and hasAnyAncestor(hasTestTag("timelineSheet"))).assertExists()
+            compose.onNode(hasTestTag("replanTransit") and hasAnyAncestor(hasTestTag("timelineSheet"))).assertIsDisplayed()
         } finally {
             application.navigation.stop()
             five.close()

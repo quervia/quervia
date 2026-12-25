@@ -183,7 +183,7 @@ class EmulatorLockTest(unittest.TestCase):
             with self.subTest(pin):
                 code, out, err = self.run_locked(**pin)
                 self.assertEqual((code, out), (69, ""))
-                self.assertIn("no emulator", err)
+                self.assertIn("no usable emulator", err)
                 serial = pin.get("ANDROID_SERIAL", "emulator-5554")
                 self.assertEqual(self.run_locked(QUERVIA_LOCK_START="1", **pin)[:2], (0, serial))
         self.emulator(state="offline")

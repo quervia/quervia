@@ -139,7 +139,7 @@ class DeviceVerdictTest(unittest.TestCase):
         self.assertNotIn("dialog", verdict)
 
     def test_a_run_that_got_no_emulator_is_red_and_says_so(self) -> None:
-        code, verdict, commands = self.verify(Run(rc=69, log="emulator-lock: no emulator to use\n", announced=""))
+        code, verdict, commands = self.verify(Run(rc=69, log="emulator-lock: no usable emulator\n", announced=""))
         self.assertEqual((code, verdict.split()[0], len(commands)), (1, "FAIL", 1))
         self.assertIn("no emulator, nothing tested", verdict)
 

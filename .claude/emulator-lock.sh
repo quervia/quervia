@@ -103,7 +103,7 @@ while [ -z "$SERIAL" ]; do
   starts=""
   if [ -z "$candidates" ]; then
     if [ -z "$START" ]; then
-      say "no emulator to use${PIN:+ (ANDROID_SERIAL=$PIN)}; adb lists: $(listed | paste -sd, - | grep . || echo none). Start one with .claude/emulator-pool.sh start"
+      say "no usable emulator${PIN:+ (ANDROID_SERIAL=$PIN)}; adb lists: $(listed | paste -sd, - | grep . || echo none). Start one with .claude/emulator-pool.sh start"
       exit 69
     fi
     candidates=${PIN:-emulator-5554}; starts=1

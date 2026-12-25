@@ -1375,10 +1375,6 @@ button.page.later {
   color: var(--warn);
   background: var(--warn-surface);
 }
-.message button {
-  margin-left: 8px;
-}
-
 #results {
   list-style: none;
   margin: 0;

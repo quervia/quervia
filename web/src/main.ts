@@ -201,6 +201,11 @@ map.on("mousemove", (event) => {
 
 // --- The column --------------------------------------------------------------------------------------------------------------
 
+/** The own service plans whole ways on foot: its status is known and says so. */
+function walkOffered(): boolean {
+  return dataStatus?.walk === true;
+}
+
 function planned(): Planned {
   const found = transitPlanner.state;
   const street = (mode: Street) => {
@@ -228,7 +233,7 @@ function planned(): Planned {
       car: street("car"),
     },
     carOffered: Boolean(dataStatus?.carArea),
-    walkOffered: dataStatus?.walk === true,
+    walkOffered: walkOffered(),
   };
 }
 
@@ -420,7 +425,7 @@ function planAll() {
 
 /** The car and walking only where the own service's status says that it plans them, the car also as the chosen mode (a link). */
 function asked(mode: Street): boolean {
-  if (mode === "walk") return dataStatus?.walk === true;
+  if (mode === "walk") return walkOffered();
   return mode === "bicycle" || Boolean(dataStatus?.carArea) || plan.mode === "car";
 }
 
@@ -507,7 +512,7 @@ function openSharedRoute() {
   }
   // Walking has no field until the service offers it: the link opens with the bicycle, and offerWalk() switches over.
   plan.walkWanted = route.mode === "walk" && dataStatus === null;
-  const mode = route.mode === "walk" && !dataStatus?.walk ? "bicycle" : route.mode;
+  const mode = route.mode === "walk" && !walkOffered() ? "bicycle" : route.mode;
   if (mode !== plan.mode) {
     plan.mode = mode;
     render();

@@ -55,7 +55,8 @@ export function say(box: HTMLElement, text: string, error = false, action?: Acti
   if (action) {
     const next = button(null, action.label);
     next.addEventListener("click", action.run);
-    box.append(next);
+    // A space, not a margin: it stays on the line it ends, so a wrapped button starts where the text does.
+    box.append("\u2002", next);
   }
 }
 

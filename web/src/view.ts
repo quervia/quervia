@@ -207,7 +207,7 @@ export function answerView(planned: Planned, answer: AnswerState): AnswerView {
     const { text, recovery } = explain(answer.failure);
     return {
       ...view,
-      message: { text, error: true, recovery: recovery === "start" || recovery === "destination" || recovery === "none" ? null : recovery },
+      message: { text, error: true, recovery: recovery === "retry" || recovery === "time" || recovery === "transit" ? recovery : null },
     };
   }
   if (planned.mode === "car" && !answer.route && !planned.carOffered) {

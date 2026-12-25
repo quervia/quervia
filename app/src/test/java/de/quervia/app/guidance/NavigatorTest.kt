@@ -69,7 +69,7 @@ class NavigatorTest {
         fixes.emit(away)
         advanceTimeBy(7000)
         fixes.emit(away)
-        advanceTimeBy(2100)
+        runCurrent()
         assertEquals("Abseits der Route. Neue Route wird berechnet.", said.last())
         val before = said.toList()
         val replacement = route.copy(points = route.points.reversed())

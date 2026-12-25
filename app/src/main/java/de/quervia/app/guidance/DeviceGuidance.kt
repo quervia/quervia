@@ -6,7 +6,6 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -34,11 +33,6 @@ internal class DeviceGuidance(context: Context) : Guidance {
     @Volatile private var ready = false
     private val utterance = AtomicLong(0L)
 
-    /** The utterance being said and when it began; the engine tells of its end on another thread. */
-    @Volatile private var current: Pair<String, Long>? = null
-
-    override val speaking get() = current?.let { (_, since) -> SystemClock.elapsedRealtime() - since < LONGEST_MS } == true
-
     @Volatile override var problem: String? = null
         private set
 
@@ -57,11 +51,7 @@ internal class DeviceGuidance(context: Context) : Guidance {
                 override fun onStart(utteranceId: String?) = Unit
                 override fun onDone(utteranceId: String?) {
                     audio.abandonAudioFocusRequest(focus)
-                    // Last: whoever waits for the end asks for the focus again.
-                    over(utteranceId)
                 }
-
-                override fun onStop(utteranceId: String?, interrupted: Boolean) = over(utteranceId)
 
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
@@ -89,21 +79,13 @@ internal class DeviceGuidance(context: Context) : Guidance {
         if (!speak || !ready || tts == null) return
         // Android 17 refuses the focus and silences the speech of an app in the background without a foreground service.
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) Log.w(TAG, "Audio focus refused for an announcement")
-        val id = "u-${utterance.incrementAndGet()}"
-        current = id to SystemClock.elapsedRealtime()
-        if (tts.speak(announcement.text, TextToSpeech.QUEUE_FLUSH, OFFLINE_ONLY, id) != TextToSpeech.SUCCESS) current = null
-    }
-
-    /** The end of [id] may be told only after the next one has begun. */
-    private fun over(id: String?) {
-        if (current?.first == id) current = null
+        tts.speak(announcement.text, TextToSpeech.QUEUE_FLUSH, OFFLINE_ONLY, "u-${utterance.incrementAndGet()}")
     }
 
     /** An offline voice whose data is missing cannot speak; it must not fall back to the engine's server voice. */
     private fun failed() {
         audio.abandonAudioFocusRequest(focus)
         ready = false
-        current = null
         problem = NO_VOICE
     }
 
@@ -122,15 +104,11 @@ internal class DeviceGuidance(context: Context) : Guidance {
         speech?.shutdown()
         speech = null
         ready = false
-        current = null
         audio.abandonAudioFocusRequest(focus)
     }
 
     private companion object {
         const val TAG = "DeviceGuidance"
-
-        /** Longer than any announcement takes: an engine that never tells of the end must not silence the guidance. */
-        const val LONGEST_MS = 12_000L
 
         /** Larger than any voice quality, so a voice from Germany wins over a better one from Austria or Switzerland. */
         const val GERMANY_FIRST = 1000

@@ -26,9 +26,6 @@ internal data class Announcement(val text: String, val haptic: Haptic?, val quie
 internal interface Guidance {
     /** Why speech is unavailable, or null when it works. */
     val problem: String? get() = null
-
-    /** Words are being said. Another announcement would cut them off. */
-    val speaking: Boolean get() = false
     fun start() = Unit
     fun announce(announcement: Announcement, speak: Boolean)
     fun stop() = Unit
@@ -129,17 +126,8 @@ internal interface TurnAnnouncer {
     /** The speed measured so far, in metres per second. */
     val speed: Double
 
-    /**
-     * Measures the speed from [progress] at the time [now] also where nothing may be said: away from the route, where nobody gets
-     * along it, and while other words are being said. On foot the slowest and the fastest are close together.
-     */
-    fun measure(progress: NavigationProgress, now: Long) = Unit
-
-    /**
-     * [heard]: the sound is on, so what is said now can count as said. [talking]: its first words are still being said, so a manoeuvre
-     * they named is only felt.
-     */
-    fun next(progress: NavigationProgress, heard: Boolean = true, talking: Boolean = false): Announcement?
+    /** [heard]: the sound is on, so what is said now can count as said. */
+    fun next(progress: NavigationProgress, heard: Boolean = true): Announcement?
 }
 
 /** The announcer for a street route travelled at [pace]; the other parameters as in [Announcer]. */
@@ -157,11 +145,20 @@ internal class SpeedMeter(private val pace: Pace, initial: Double?, private val 
     var speed = initial ?: pace.speeds.default
         private set
 
-    fun measure(remaining: Double, time: Long = clock()) {
-        val (then, before) = last ?: (time to remaining).also { last = it }
+    /** The first position of a new route is where it was asked for, so older than the time it is measured at. */
+    private var firstIsOld = initial != null
+
+    fun measure(remaining: Double) {
+        val time = clock()
+        val (then, before) = last ?: return run { last = time to remaining }
+        val old = firstIsOld
+        firstIsOld = false
         val seconds = (time - then) / MILLIS_PER_SECOND.toDouble()
         // Positions often come a little sooner than a second apart; the older one stays until one is far enough from it.
-        if (seconds < 1) return
+        if (seconds < 1) {
+            if (old) last = time to remaining
+            return
+        }
         val measured = ((before - remaining) / seconds).coerceIn(0.0, pace.speeds.max)
         speed = (speed * SPEED_KEPT + measured * SPEED_MEASURED).coerceAtLeast(pace.speeds.min)
         last = time to remaining
@@ -182,7 +179,7 @@ internal class Announcer(
     private val intro: String = GUIDANCE_STARTED,
     pace: Pace = Pace.BICYCLE,
     /** A replanned route goes on at the speed already measured, so the far heads-up is not lost while it is measured again. */
-    private val initialSpeed: Double? = null,
+    initialSpeed: Double? = null,
     clock: () -> Long = System::currentTimeMillis
 ) : TurnAnnouncer {
     private val ahead = pace.announcing
@@ -191,25 +188,19 @@ internal class Announcer(
     private val warnedIncidents = mutableSetOf<Incident>()
     private var started = false
     private var arrived = false
-
-    /** The manoeuvres the first words name. */
-    private var opened = emptyList<RouteStep>()
     private val meter = SpeedMeter(pace, initialSpeed, clock)
     override val speed get() = meter.speed
-
-    override fun measure(progress: NavigationProgress, now: Long) = meter.measure(progress.remainingMeters, now)
 
     private enum class Stage { FAR, EARLY, NOW }
 
     private val early get() = ahead.earlyAt(speed)
     private val now get() = ahead.nowAt(speed)
 
-    override fun next(progress: NavigationProgress, heard: Boolean, talking: Boolean): Announcement? {
+    override fun next(progress: NavigationProgress, heard: Boolean): Announcement? {
         meter.measure(progress.remainingMeters)
         return when {
             progress.arrived -> if (arrived) null else Announcement("Ziel erreicht.", Haptic.ARRIVE).also { arrived = true }
             !started -> opening(progress).also { started = true }
-            talking && progress.next in opened -> now(progress)?.copy(quiet = true)
             // Without a turn to prepare for, a jam or an incident ahead is the only thing to say.
             progress.next.goesOn || progress.next.turn == Turn.ARRIVE -> trafficWarning(progress)
             else -> now(progress) ?: trafficWarning(progress) ?: headsUp(progress)
@@ -219,15 +210,10 @@ internal class Announcer(
     private fun opening(progress: NavigationProgress): Announcement {
         val step = progress.next
         if (step.turn == Turn.ARRIVE) return Announcement("$intro Dem Weg zum Ziel folgen.", null)
-        // On a replanned route the rider is moving: "In 20 Metern …" would be over only behind the turn.
-        val due = if (initialSpeed != null && !step.goesOn) now(progress) else null
-        opened = listOfNotNull(step, progress.then?.takeIf { due != null && it to Stage.EARLY in done })
-        return due?.let { it.copy(text = "$intro ${it.text}") } ?: run {
-            if (progress.metersToNext <= early) done += step to Stage.EARLY
-            // The speed is not known yet at the start; whether the far heads-up is due is decided when the turn comes near.
-            if (progress.metersToNext <= FAR_METERS) done += step to Stage.FAR
-            Announcement("$intro In ${spokenDistance(progress.metersToNext)} ${spoken(step)}.", null)
-        }
+        if (progress.metersToNext <= early) done += step to Stage.EARLY
+        // The speed is not known yet at the start; whether the far heads-up is due is decided when the turn comes near.
+        if (progress.metersToNext <= FAR_METERS) done += step to Stage.FAR
+        return Announcement("$intro In ${spokenDistance(progress.metersToNext)} ${spoken(step)}.", null)
     }
 
     private fun now(progress: NavigationProgress): Announcement? {

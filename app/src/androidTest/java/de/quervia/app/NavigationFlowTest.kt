@@ -527,9 +527,7 @@ class NavigationFlowTest {
             waitForText("maneuverText", "Links abbiegen auf Ehrenfeldgürtel")
             assertEquals(2, planned.get())
             compose.onAllNodes(hasTestTag("navigationNotice") and hasText("Abseits", substring = true)).assertCountEquals(0)
-            // The route is there at once, so only its own words are said.
-            compose.waitUntil(5_000) { said.last().first.text.startsWith("Neue Route. In ") }
-            assertEquals(emptyList<String>(), said.map { it.first.text }.filter { it.startsWith("Abseits") })
+            assertEquals(Announcement("Abseits der Route. Neue Route wird berechnet.", null) to true, said[said.size - 2])
         } finally {
             scenario.close()
         }

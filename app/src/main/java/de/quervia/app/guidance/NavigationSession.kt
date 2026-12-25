@@ -3,6 +3,7 @@ package de.quervia.app.guidance
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.LocationSource
+import de.quervia.app.data.MapPoint
 import de.quervia.app.data.NO_CONNECTION
 import de.quervia.app.data.NO_REGIONAL_CONNECTION
 import de.quervia.app.data.PlanningException
@@ -14,6 +15,7 @@ import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -106,7 +108,7 @@ internal data class TransitReplan(
  */
 internal data class Replaced(val ride: TransitLeg, val cancelled: Boolean, val why: String?, val arrival: Instant, val trips: Set<String>)
 
-internal const val APPROXIMATE_NAVIGATION =
+private const val APPROXIMATE_NAVIGATION =
     "Nur ungefährer Standort freigegeben – die Hinweise können springen. " +
         "Für genaue Führung in den Android-Einstellungen „Genauer Standort“ erlauben."
 
@@ -157,27 +159,118 @@ internal class NavigationSession(
 
     /**
      * [replan] plans from a position to the same destination; without it a rider who leaves the route is only told so.
-     * It is asked only after the rider has been away from the route for a while, and not again right after ([StreetGuide]).
+     * It is asked only after the rider has been away from the route for a while, and at most every [REPLAN_EVERY_MS].
      */
-    fun start(route: BicycleRoute, destination: String?, source: LocationSource, pace: Pace = Pace.BICYCLE, replan: RoutePlanner? = null) {
+    fun start(
+        route: BicycleRoute,
+        destination: String?,
+        source: LocationSource,
+        pace: Pace = Pace.BICYCLE,
+        replan: (suspend (MapPoint) -> BicycleRoute)? = null
+    ) {
         job?.cancel()
         search?.cancel()
         guide = null
         replanner = null
         transitStep = null
         output?.stop()
+        var navigator = Navigator(route, pace)
+        var announcer = turnAnnouncer(pace, clock = clock)
         val speaker = guidance().also { it.start() }
         output = speaker
         mutable.value = Navigation(route, destination, pace = pace)
         onStart()
         onRoute(route)
-        val street = StreetGuide(route, mutable, Voice(speaker, mutableMuted::value), clock, replan, onRoute)
-        job = scope.launch { street.follow(source, this) }
+        var awaySince: Long? = null
+        var lastAttempt: Long? = null
+        var replanning: Job? = null
+        job = scope.launch(start = CoroutineStart.LAZY) {
+            val session = this
+            source.fixes().collect { outcome ->
+                session.ensureActive()
+                val current = mutable.value ?: return@collect
+                val precise = outcome is LocationOutcome.Fix && (outcome.accuracyMeters ?: 0f) <= PRECISE_ENOUGH
+                val progress = (outcome as? LocationOutcome.Fix)?.let { navigator.update(it, clock()) } ?: current.progress
+                val away = precise && progress != null && !progress.arrived && progress.offRouteMeters > AWAY_METERS
+                val now = clock()
+                awaySince = if (away) {
+                    awaySince ?: now
+                } else if (precise) {
+                    null
+                } else {
+                    awaySince
+                }
+                val since = awaySince
+                var replanFrom: LocationOutcome.Fix? = null
+                val routeNotice = when {
+                    since == null -> null
+                    !away -> current.routeNotice
+                    replanning?.isActive == true -> current.routeNotice
+                    replan == null -> "Abseits der Route."
+                    now - since >= AWAY_FOR_MS && lastAttempt.let { it == null || now - it >= REPLAN_EVERY_MS } -> {
+                        lastAttempt = now
+                        replanFrom = outcome
+                        "Abseits der Route – neue Route wird berechnet …"
+                    }
+                    else -> current.routeNotice ?: "Abseits der Route."
+                }
+                val next = when (outcome) {
+                    is LocationOutcome.Fix -> current.copy(
+                        progress = progress,
+                        routeNotice = routeNotice,
+                        notice = if (outcome.approximate) APPROXIMATE_NAVIGATION else null,
+                        roughFix = outcome.takeIf { (it.accuracyMeters ?: 0f) > navigator.maxAccuracy }
+                    )
+                    LocationOutcome.Disabled -> current.copy(
+                        notice = "Standort ist auf dem Gerät ausgeschaltet. Zum Navigieren einschalten."
+                    )
+                    LocationOutcome.Denied -> current.copy(
+                        notice = "Standort nicht freigegeben – ohne Standort kann die App nicht führen. " +
+                            "Freigabe in den Android-Einstellungen der App."
+                    )
+                    LocationOutcome.NoFix -> current.copy(notice = "Gerade kein Standort. Die Route bleibt sichtbar.")
+                }
+                if (outcome is LocationOutcome.Fix && routeNotice == null) next.progress?.let { speaker.guide(announcer, it) }
+                mutable.value = next.copy(speechProblem = speaker.problem)
+                // Launched only after this fix is stored: the main dispatcher may run a quick answer at once.
+                replanFrom?.let { fix ->
+                    speaker.announce(Announcement("Abseits der Route. Neue Route wird berechnet.", null), speak = !mutableMuted.value)
+                    replanning = session.launch {
+                        val fresh = planningResult { replan!!(fix.point) }.getOrNull()
+                        ensureActive()
+                        if (job !== session.coroutineContext[Job]) return@launch
+                        val latest = mutable.value ?: return@launch
+                        if (fresh == null) {
+                            mutable.value = latest.copy(
+                                routeNotice = "Abseits der Route – neue Route gerade nicht möglich. Neuer Versuch in Kürze."
+                            )
+                            return@launch
+                        }
+                        navigator = Navigator(fresh, pace)
+                        announcer = turnAnnouncer(pace, "Neue Route.", announcer.speed, clock)
+                        awaySince = null
+                        val restarted = navigator.update(fix, clock())
+                        mutable.value = latest.copy(route = fresh, progress = restarted, routeNotice = null)
+                        ensureActive()
+                        onRoute(fresh)
+                        ensureActive()
+                        restarted?.let { speaker.guide(announcer, it) }
+                    }
+                }
+                if (next.arrived) job?.cancel()
+            }
+        }
+        job?.start()
     }
 
     /** Names the chosen place the guidance just started leads to; the route may end a little beside it, at the street. */
     fun leadsTo(goal: Endpoint) {
         mutable.value = mutable.value?.copy(goal = goal)
+    }
+
+    private fun Guidance.guide(announcer: TurnAnnouncer, progress: NavigationProgress) {
+        val heard = !mutableMuted.value
+        announcer.next(progress, heard)?.let { announce(it, speak = heard && !it.quiet) }
     }
 
     /**
@@ -489,7 +582,11 @@ internal class NavigationSession(
     private companion object {
         const val LIVE_EVERY_MS = 60_000L
         const val TICK_MS = 15_000L
+        const val PRECISE_ENOUGH = 30f
+        const val AWAY_METERS = 40.0
+        const val AWAY_FOR_MS = 6_000L
         const val SHOWN_OPTIONS = 3
+        const val REPLAN_EVERY_MS = 15_000L
 
         /** Searches the guidance makes by itself during a connection, at most one in this time. */
         const val AUTO_EVERY_MS = 60_000L

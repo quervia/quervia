@@ -40,7 +40,7 @@ internal class WalkAnnouncer(private val intro: String, initialSpeed: Double?, p
     private val pace = FastestPace(initialSpeed, clock)
     private val hurry get() = maxOf(speed, pace.fastest)
 
-    override fun next(progress: NavigationProgress, heard: Boolean, talking: Boolean): Announcement? {
+    override fun next(progress: NavigationProgress, heard: Boolean): Announcement? {
         meter.measure(progress.remainingMeters)
         pace.measure(progress.remainingMeters)
         val ahead = progress.ahead.filter { (step, _) -> !step.goesOn }.map { (step, meters) -> Ahead(step, meters) }

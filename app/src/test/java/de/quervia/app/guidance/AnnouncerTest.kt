@@ -92,6 +92,21 @@ class AnnouncerTest {
         }
     }
 
+    /** The service took 2.8 s, so the new route begins 28 m behind the rider, who is told the first words a moment before a position. */
+    @Test fun theWayRiddenWhileTheNewRouteWasPlannedDoesNotCountAsSpeed() {
+        for (pace in Pace.entries) {
+            var time = 2_800L
+            val speed = pace.speeds.default
+            val meter = SpeedMeter(pace, speed) { time }
+            meter.measure(1_000.0)
+            for (second in 3..8) {
+                time = second * 1_000L
+                meter.measure(1_000 - second * speed)
+                assertEquals("$pace after $second s", speed, meter.speed, .01)
+            }
+        }
+    }
+
     @Test fun nothingIsRepeatedWhileStandingStill() {
         val navigator = Navigator(route)
         val announcer = Announcer { 0L }

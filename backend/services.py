@@ -527,8 +527,9 @@ LINE_BREAK = 50.0
 # of the line.
 LINE_ENOUGH = 400.0
 LINE_SHARE = 0.8
-# Fewer metres beside the line (or than a third of a shorter one) can come from a drawing that reaches past the junction where the
-# route turns off. More count wherever they are: at the start, at the destination and between two turns there is a barrier too.
+# Fewer metres in a row beside the line (or than a third of a shorter one) can come from a drawing that reaches past the junction
+# where the route turns off. More count wherever they are: at the start, at the destination and between two turns there is a
+# barrier too.
 LINE_FOLLOWS = 15.0
 # So short a piece counts only this close to the line on average: a street over a tunnel's mouth or beside a ramp runs along it for
 # some 20 m too, but 11 m and more aside, where the pieces really on the closed road lay within 7 m (25.12.2026).
@@ -561,6 +562,19 @@ class Roads:
 Span = tuple[int, float, float]
 # A place that blocks an edge: metres along the route, and half the length and width of its area.
 Spot = tuple[float, float]
+
+
+@dataclass
+class Run:
+    """Where the route runs beside a line on one edge: from and to in metres along the route, the line's places at both, and the
+    metres between the two all along."""
+
+    edge: int
+    first: float
+    last: float
+    entered: int
+    left: int
+    aside: list[float]
 
 
 class Course:
@@ -635,11 +649,13 @@ class Course:
             grid.setdefault((math.floor(x / LINE_NEAR), math.floor(y / LINE_NEAR)), []).append(number)
 
         def beside(x: float, y: float, dx: float, dy: float) -> tuple[int, float] | None:
-            """The nearest place of the line beside this one of the route, when the line runs the same way there."""
+            """The nearest place of the line beside this one of the route, when the line runs the same way there. A place clearly
+            farther off does not count instead: on a winding road the other leg of a bend runs the opposite way."""
             column, row = math.floor(x / LINE_NEAR), math.floor(y / LINE_NEAR)
             near = [n for i in (-1, 0, 1) for j in (-1, 0, 1) for n in grid.get((column + i, row + j), ())]
-            for distance, number in sorted((math.hypot(samples[n][0] - x, samples[n][1] - y), n) for n in near):
-                if distance > LINE_NEAR:
+            ranked = sorted((math.hypot(samples[n][0] - x, samples[n][1] - y), n) for n in near)
+            for distance, number in ranked:
+                if distance > min(LINE_NEAR, ranked[0][0] + LINE_STEP):
                     break
                 sx, sy, hx, hy = samples[number]
                 turn = hx * dx + hy * dy
@@ -672,49 +688,64 @@ class Course:
 
     def follows(self, line: list[list[float]], both: bool, slip: bool | None) -> list[Span]:
         """Where the route drives along the line in its direction (with both, in either), for each edge that does: where it runs
-        beside the line (beside) without parting from it (LINE_ENDS) for more than a few metres (LINE_FOLLOWS), without the other
-        kind of road than a named one (OTHER_KIND)."""
+        beside the line (beside) without parting from it (LINE_ENDS), without the other kind of road than a named one (OTHER_KIND),
+        when these edges together make more than a few metres in a row (LINE_FOLLOWS)."""
         length = meters_along(line)
         if length <= 0:
             return []
         step = min(LINE_STEP, length / 4)
         beside_line, count = self.beside(line, both, step)
-        # Edge, from and to along the route, and the line's places at both, for each run beside the line without a break.
-        runs: list[tuple[int, float, float, int, int]] = []
+        # The runs beside the line without a break.
+        runs: list[Run] = []
         for edge, places in beside_line.items():
-            for start, end, number, _ in places:
-                if runs and runs[-1][0] == edge and start - runs[-1][2] <= LINE_BREAK:
-                    runs[-1] = (edge, runs[-1][1], end, runs[-1][3], number)
+            for start, end, number, distance in places:
+                if runs and runs[-1].edge == edge and start - runs[-1].last <= LINE_BREAK:
+                    runs[-1].last, runs[-1].left = end, number
+                    runs[-1].aside.append(distance)
                 else:
-                    runs.append((edge, start, end, number, number))
-        enough = min(LINE_FOLLOWS, length / 3)
+                    runs.append(Run(edge, start, end, number, number, [distance]))
 
-        def covered(runs: list[tuple[int, float, float, int, int]]) -> float:
+        def covered(runs: list[Run]) -> float:
             """The share of the line these runs lie beside."""
-            return min(1.0, sum(abs(left - entered) + 1 for *_, entered, left in runs) / count)
+            return min(1.0, sum(abs(run.left - run.entered) + 1 for run in runs) / count)
 
-        def is_drive(run: tuple[int, float, float, int, int]) -> bool:
-            edge, first, last, entered, left = run
-            start, end = self.bounds[edge]
-            if last - first >= min(LINE_ENOUGH, LINE_SHARE * (end - start)) or covered([run]) >= LINE_SHARE:
-                return True
+        def fills(run: Run) -> bool:
+            """Whether it is long enough to be a drive on the closed road wherever it lies."""
+            start, end = self.bounds[run.edge]
+            return run.last - run.first >= min(LINE_ENOUGH, LINE_SHARE * (end - start)) or covered([run]) >= LINE_SHARE
+
+        def reaches(run: Run) -> bool:
+            """Whether it begins and ends where the edge or the line does."""
+            (start, end), entered, left = self.bounds[run.edge], run.entered, run.left
             if left < entered:
                 # Driven against the way it is drawn.
                 entered, left = count - 1 - entered, count - 1 - left
-            begins = min(first - start, entered * step) <= LINE_ENDS
-            ends = min(end - last, (count - 1 - left) * step) <= LINE_ENDS
-            return begins and ends and last - first >= enough
+            begins = min(run.first - start, entered * step) <= LINE_ENDS
+            return begins and min(end - run.last, (count - 1 - left) * step) <= LINE_ENDS
 
-        closed = [run for run in runs if is_drive(run)]
+        runs = [run for run in runs if fills(run) or reaches(run)]
         links = self.roads.links
-        if slip is not None and links and covered(closed) < OTHER_KIND:
+        if slip is not None and links and covered(runs) < OTHER_KIND:
             link = {self.edge[index]: value for index, value in enumerate(links)}
-            closed = [run for run in closed if link[run[0]] is not (not slip)]
-        driven = sum(last - first for _, first, last, *_ in closed)
-        aside = [distance for edge in {run[0] for run in closed} for *_, distance in beside_line[edge]]
-        if driven < enough or (driven < LINE_SHORT and sum(aside) / len(aside) > LINE_CLOSE):
-            return []
-        return [(edge, first, last) for edge, first, last, *_ in closed]
+            runs = [run for run in runs if link[run.edge] is not (not slip)]
+        # Runs that follow each other make one drive, for a junction may part it into edges of a few metres. Others are judged apart:
+        # a way around leaves just before the closure and comes back just behind it, where a drawing often reaches a bit too far.
+        drives: list[list[Run]] = []
+        for run in runs:
+            if drives and run.first - drives[-1][-1].last <= LINE_BREAK:
+                drives[-1].append(run)
+            else:
+                drives.append([run])
+        enough = min(LINE_FOLLOWS, length / 3)
+        closed: list[Run] = []
+        for drive in drives:
+            driven = sum(run.last - run.first for run in drive)
+            aside = [distance for run in drive for distance in run.aside]
+            if driven < enough or (driven < LINE_SHORT and sum(aside) / len(aside) > LINE_CLOSE):
+                continue
+            # The few metres a drawing reaches past the junction do not close the road there.
+            closed += [run for run in drive if fills(run) or run.last - run.first >= enough] or drive
+        return [(run.edge, run.first, run.last) for run in closed]
 
 
 def stepped(line: list[tuple[float, float]], step: float) -> list[tuple[float, float]]:

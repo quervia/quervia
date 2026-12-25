@@ -522,12 +522,32 @@ class DrawnClosureTest(unittest.TestCase):
             with self.subTest(name):
                 [closure] = self.drive(route, closed)[0]
                 self.assertAlmostEqual(20, closure["to"] - closure["from"], delta=6)
+        # They count together when a junction parts them, whether the graph makes one edge of them or two.
+        way = [(-100, 0), (0, 0), (0, 13), (0, 500)]
+        for name, nodes in (("one edge", [way[:2], way[1:]]), ("two edges", [way[:2], way[1:3], way[2:]])):
+            with self.subTest(name):
+                self.assert_counts(True, tuple(("residential", False, places) for places in nodes), [(0, -200), (0, 20)])
+        # The road behind the closure stays open where the drawing ends just past the junction.
+        self.assertEqual(1, len(self.drive(self.STREET, [(0, 100), (0, 207)])[1]))
+        # A way around the closure is none, though the drawing reaches a few metres past the junctions where it leaves and returns.
+        around = [(0, 0), (0, 200), (300, 200), (300, 600), (0, 600), (0, 900)]
+        self.assert_counts(False, tuple(("residential", False, [a, b]) for a, b in itertools.pairwise(around)), [(0, 190), (0, 610)])
         # A drawing is only this exact: a few metres past the junction where the route turns off are not a drive through.
         turning = (*self.STREET[:2], ("residential", False, [(0, 200), (300, 200)]))
         self.assert_counts(False, turning, [(0, 192), (0, 400)])
         # Nor is a short street beside the mouth of a closed tunnel.
         beside = tuple((road_class, link, [(x + 13, y) for x, y in places]) for road_class, link, places in between)
         self.assert_counts(False, beside, closed)
+
+    def test_a_winding_road_closed_one_way_stays_open_the_other_way(self):
+        """The two legs of a bend lie close together and run opposite ways."""
+        bend = [(0, 0), (0, 200), (4, 208), (12, 208), (16, 200), (16, 0), (20, -8), (28, -8), (32, 0), (32, 200)]
+        for name, nodes in (("one edge", [bend]), ("an edge for each stretch", [[a, b] for a, b in itertools.pairwise(bend)])):
+            with self.subTest(name):
+                self.assert_counts(True, tuple(("primary", False, places) for places in nodes), bend)
+                back = tuple(("primary", False, places[::-1]) for places in nodes[::-1])
+                self.assert_counts(False, back, bend)
+                self.assert_counts(True, back, bend, both=True)
 
     def test_a_road_that_leaves_the_closed_one_and_returns_to_it_does_not_count(self):
         """The road graph leaves out a road its map already calls closed, and with it the junctions there: the way around can be

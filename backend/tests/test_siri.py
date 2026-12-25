@@ -25,7 +25,8 @@ S3_STATIONS = ["de:08111:1", "de:08111:2", "de:08111:3", "de:08111:4", "de:08111
 def delfi_zip(folder):
     """A small DELFI timetable: S3 trains, a bus that is also called S3, an S3 branch that does not run on 5.12. and one that runs
     past midnight; an RE5 listed twice (other platform ids, same stations), and RE6 trains on two lines' tracks at the very same
-    minutes; trams called 1 in Cologne and in Bonn at the very same minutes, and a Berlin U7 both ways at the same minutes."""
+    minutes; trams called 1 in Cologne and in Bonn at the very same minutes, a Berlin U7 both ways at the same minutes, and a
+    Hamburg bus 19 most of whose stops have no IFOPT id."""
     path = folder / "delfi.gtfs.zip"
     trips = {
         "s3-a": ("s3", "daily", ["13:00", "13:05", "13:10", "13:15", "13:20"], S3_STATIONS),
@@ -42,12 +43,18 @@ def delfi_zip(folder):
         "tram1-b": ("tram1b", "daily", ["17:00", "17:05", "17:10"], ["de:05314:901:1:1", "de:05314:902:1:1", "de:05314:903:1:1"]),
         "u7-a": ("u7", "daily", ["17:00", "17:02", "17:04", "17:06"], [f"de:11000:90010{n}:1:1" for n in range(4)]),
         "u7-b": ("u7", "daily", ["17:00", "17:02", "17:04", "17:06"], [f"de:11000:90010{n}:2:2" for n in range(3, -1, -1)]),
+        "bus19": (
+            "bus19",
+            "daily",
+            ["18:00", "18:02", "18:04", "18:06"],
+            ["de:02000:90042", "000019002808", "000019002710", "000019002621"],
+        ),
     }
     with zipfile.ZipFile(path, "w") as timetable:
         timetable.writestr(
             "routes.txt",
             "route_id,agency_id,route_short_name,route_type\ns3,1,S 3,109\nbus,2,S3,700\nre5,1,RE5,106\nre6,1,RE6,106\n"
-            "tram1k,3,1,0\ntram1b,4,1,900\nu7,5,U7,400\n",
+            "tram1k,3,1,0\ntram1b,4,1,900\nu7,5,U7,400\nbus19,6,19,700\n",
         )
         timetable.writestr(
             "trips.txt",
@@ -115,14 +122,16 @@ def delivery(*journeys):
     ).encode()
 
 
+# The EVA numbers of S3_STATIONS, which DELFI's timetable does not have.
+S3_NUMBERS = [f"800000{n}" for n in range(1, 6)]
 S3_LATE = journey(
     "S3",
-    recorded=[call("2026-12-05T13:00:00+01:00", actual="2026-12-05T13:01:30+01:00")],
+    recorded=[call("2026-12-05T13:00:00+01:00", actual="2026-12-05T13:01:30+01:00", stop=S3_NUMBERS[0])],
     estimated=[
-        call("2026-12-05T13:05:00+01:00", "2026-12-05T13:07:00+01:00"),
-        call("2026-12-05T13:10:00+01:00", cancelled=True),
-        call("2026-12-05T12:15:00Z", "2026-12-05T12:17:00Z"),
-        call("2026-12-05T13:20:00+01:00", "2026-12-05T13:22:00+01:00", kind="Arrival"),
+        call("2026-12-05T13:05:00+01:00", "2026-12-05T13:07:00+01:00", stop=S3_NUMBERS[1]),
+        call("2026-12-05T13:10:00+01:00", cancelled=True, stop=S3_NUMBERS[2]),
+        call("2026-12-05T12:15:00Z", "2026-12-05T12:17:00Z", stop=S3_NUMBERS[3]),
+        call("2026-12-05T13:20:00+01:00", "2026-12-05T13:22:00+01:00", kind="Arrival", stop=S3_NUMBERS[4]),
     ],
 )
 
@@ -170,6 +179,7 @@ class SiriTest(unittest.TestCase):
                 "matched": 1,
                 "unknownLine": 0,
                 "timesDoNotFit": 0,
+                "stationsDoNotFit": 0,
                 "ambiguous": 0,
                 "domesticJourneys": 1,
                 "matchedDomestic": 1,
@@ -242,6 +252,7 @@ class SiriTest(unittest.TestCase):
                 "matched": 0,
                 "unknownLine": 1,
                 "timesDoNotFit": 1,
+                "stationsDoNotFit": 0,
                 "ambiguous": 1,
                 "domesticJourneys": 3,
                 "matchedDomestic": 0,
@@ -302,9 +313,7 @@ class SiriTest(unittest.TestCase):
 
     def test_a_journey_days_ahead_still_finds_its_trip(self):
         # The Nord delivery lists journeys for each of the next nine days.
-        far = journey(
-            "S3", day="2026-12-09", estimated=[call(f"2026-12-09T13:{m}:00+01:00", "2026-12-09T13:59:00+01:00") for m in (30, 35, 40)]
-        )
+        far = tram(S3_NUMBERS[:3], line="S3", day="2026-12-09", hour=13, minutes=(30, 35, 40))
         found, counts, _ = self.updates(S3_LATE, far)
         self.assertEqual((["s3-a", "s3-b"], 2), (sorted(found), counts["matched"]))
         self.assertIn(b"siri:s3-b:20261209", found["s3-b"])
@@ -362,6 +371,41 @@ class SiriTest(unittest.TestCase):
             rail=False,
         )
         self.assertEqual(["re6-z"], list(found))
+
+    def test_a_report_for_a_train_the_timetable_lacks_does_not_reach_the_one_before_it(self):
+        # An S3 ten minutes behind s3-a: it shares three of its five planned minutes, each at another station.
+        lacking = (
+            tram(S3_STATIONS, line="S3", hour=13, minutes=(10, 15, 20, 25, 28)),
+            tram(S3_NUMBERS, line="S3", hour=13, minutes=(10, 15, 20, 25, 28)),
+        )
+        found, counts, _ = self.updates(lacking[0])
+        self.assertEqual(({}, 0, 1), (found, counts["matched"], counts["stationsDoNotFit"]))
+        # The same with EVA numbers, once a train that does run has shown where they lie.
+        found, counts, _ = self.updates(S3_LATE, lacking[1])
+        self.assertEqual((["s3-a"], 1, 1), (list(found), counts["matched"], counts["stationsDoNotFit"]))
+        self.assertEqual([(0, None, 90, None), (1, None, 120, None)], stops(found["s3-a"])[:2])
+        # On the train's own minutes and stations it is found, also with one of the five calls at another station.
+        found, _, _ = self.updates(tram([*S3_STATIONS[:4], "de:08111:3"], line="S3", hour=13, minutes=(30, 35, 40, 45, 50)))
+        self.assertEqual(["s3-b"], list(found))
+
+    def test_a_stop_without_a_station_id_in_the_timetable_does_not_speak_against_a_trip(self):
+        # DELFI gives most stops of this Hamburg bus ids of their own; only the first call can be told.
+        found, _, _ = siri.trip_updates(
+            delivery(tram([f"de:02000:900{n}" for n in (42, 28, 27, 26)], line="19", hour=18, minutes=(0, 2, 4, 6))),
+            self.lines,
+            self.timetable.planned,
+            rail=False,
+        )
+        self.assertEqual([(n, None, 120, None) for n in range(4)], stops(found["bus19"]))
+
+    def test_numbers_learned_from_a_wrong_train_do_not_turn_the_right_ones_away_for_good(self):
+        # The first delivery has only a train the timetable lacks: nothing speaks against s3-a yet, and it teaches wrong stations.
+        found, _, _ = self.updates(tram(S3_NUMBERS, line="S3", hour=13, minutes=(10, 15, 20, 25, 28)))
+        self.assertEqual(["s3-a"], list(found))
+        right = [tram(S3_NUMBERS[:3], line="S3", day=f"2026-12-0{day}", hour=13, minutes=(30, 35, 40)) for day in (7, 8, 9)]
+        self.updates(*right)
+        found, counts, _ = self.updates(*right)
+        self.assertEqual((["s3-b"], 3), (list(found), counts["matched"]))
 
     def test_the_platforms_a_journey_names_are_kept_by_trip_day_and_station(self):
         # The Bahndaten name the platform at nearly every call, with its sections; a call without one names none.
@@ -467,7 +511,7 @@ class SupplementTest(unittest.TestCase):
         self.deliveries["https://siri.test/bahn"].append(
             delivery(
                 S3_LATE,
-                journey("S3", estimated=[call(f"2026-12-05T13:{m}:00+01:00", f"2026-12-05T13:{m + 1}:00+01:00") for m in (30, 35, 40)]),
+                tram(S3_NUMBERS[:3], line="S3", hour=13, minutes=(30, 35, 40), late=1),
             )
         )
         self.assertTrue(self.supplement.waiting())
@@ -482,6 +526,7 @@ class SupplementTest(unittest.TestCase):
                 "matched": 2,
                 "unknownLine": 0,
                 "timesDoNotFit": 0,
+                "stationsDoNotFit": 0,
                 "ambiguous": 0,
                 "domesticJourneys": 2,
                 "matchedDomestic": 2,
@@ -777,6 +822,7 @@ class SiriSourceTest(unittest.TestCase):
                 "matched": 1,
                 "unknownLine": 0,
                 "timesDoNotFit": 0,
+                "stationsDoNotFit": 0,
                 "ambiguous": 0,
                 "domesticJourneys": 1,
                 "matchedDomestic": 1,

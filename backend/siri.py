@@ -5,13 +5,14 @@ The Mobilithek's GTFS-RT stream leaves out many trains that DELFI's SIRI ET Bahn
 nor its stops (`DatedVehicleJourneyRef` is train number, operator, first stop and time; stops come as EVA numbers or IFOPT), and
 DELFI's trip_short_name rarely carries the train number (554 of 5,086 found that way). A journey is therefore matched by its line
 name and its planned minutes: the DELFI trip of that line, running that service day, that has most of the journey's planned
-arrival and departure minutes, and no other trip as many. That matched 4,197 of 5,132 journeys (82 %), 94 % of those with a
-German stop; most others run abroad (see german), and 161 were too short to tell S-Bahn trips apart or matched two DELFI
-trips with the very same times. Stops therefore break such ties: SIRI's IFOPT ids name DELFI's stations directly, and its EVA
-numbers either sit in DELFI's IFOPT id (de:16073:8012222) or are learned from the journeys matched by times alone (the stop
-each call lands on). Trips
-that still tie on every planned minute and station are the same train listed twice, and all of them get the update. The stops
-are then found by their planned minutes along the trip, in order."""
+arrival and departure minutes, and no other trip as many, provided the journey's stations agree: on a dense line the trip
+before or after shares the minutes too, and a journey whose own trip the timetable lacks must reach none (see agrees). That
+matched 4,197 of 5,132 journeys (82 %), 94 % of those with a German stop; most others run abroad (see german), and 161 were
+too short to tell S-Bahn trips apart or matched two DELFI trips with the very same times. Stops therefore break such ties:
+SIRI's IFOPT ids name DELFI's stations directly, and its EVA numbers either sit in DELFI's IFOPT id (de:16073:8012222) or are
+learned from the journeys matched by times alone (the stop each call lands on). Trips that still tie on every planned minute
+and station are the same train listed twice, and all of them get the update. The stops are then found by their planned minutes
+along the trip, in order."""
 
 import collections
 import csv
@@ -30,6 +31,7 @@ BERLIN = ZoneInfo("Europe/Berlin")
 SKIPPED = 1
 CANCELED = 3
 # A journey needs this many tenths of its planned minutes, and at least MIN_SHARED of them, on one trip; with fewer, all of them.
+# Of the calls whose station can be told, as many tenths must lie there on that trip.
 SHARE_TENTHS = 6
 MIN_SHARED = 3
 # Rail in GTFS and the extended route types: SIRI ET Bahndaten report regional and suburban trains only, so their journeys are
@@ -335,9 +337,10 @@ def planned_minutes(times):
 
 
 def match(journey, lines, planned, minutes=None, rail=True):
-    """The DELFI trips the journey is (one, or several listed twice in DELFI), or why there are none: "line", "times" or
-    "ambiguous". minutes caches each trip's planned minutes across the journeys of one delivery. With rail, only rail trips are
-    looked at."""
+    """The DELFI trips the journey is (one, or several listed twice in DELFI), or why there are none: "line", "times",
+    "stations" or "ambiguous". minutes caches each trip's planned minutes across the journeys of one delivery. With rail, only
+    rail trips are looked at. With "stations" the trips are those the minutes alone would give: not the journey's, but they still
+    teach (see trip_updates)."""
     minutes = {} if minutes is None else minutes
     aimed = {minute for call in journey.calls for minute in (call.arrival, call.departure) if minute is not None}
     known = {lines.station_of(call.stop) for call in journey.calls} - {None}
@@ -351,32 +354,45 @@ def match(journey, lines, planned, minutes=None, rail=True):
     fitting = [trip for trip, count in shared.items() if count >= needed]
     if not fitting:
         return None, "times"
-    score = {trip: (shared[trip], len(known & set(lines.stations(trip)))) for trip in fitting}
-    top = max(score.values())
-    best = sorted(trip for trip in fitting if score[trip] == top)
-    if len(best) > 1:
-        placed_right = {trip: at_their_stations(journey, lines, planned(trip), trip) for trip in best}
-        best = [trip for trip in best if placed_right[trip] == max(placed_right.values())]
-    if len(best) == 1:
-        return best, None
+    calls = {trip: at_their_stations(journey, lines, planned(trip), trip) for trip in fitting}
 
-    def alike(trip):
-        return (planned(trip), lines.stations(trip))
+    def closest(trips):
+        """The one trip, or one listed several times, with the most minutes, stations and calls at their stations; else none."""
+        score = {trip: (shared[trip], len(known & set(lines.stations(trip))), calls[trip][0]) for trip in trips}
+        top = max(score.values())
+        best = sorted(trip for trip in trips if score[trip] == top)
+        alike = {(tuple(planned(trip)), lines.stations(trip)) for trip in best} if len(best) > 1 else ()
+        return best if len(alike) <= 1 else None
 
-    if all(alike(trip) == alike(best[0]) for trip in best[1:]):
-        return best, None
-    return None, "ambiguous"
+    agreeing = [trip for trip in fitting if agrees(*calls[trip])]
+    if not agreeing:
+        return closest(fitting), "stations"
+    best = closest(agreeing)
+    return best, None if best else "ambiguous"
+
+
+def agrees(there, elsewhere):
+    """Whether enough of the calls that can be told lie at their stations; without any, the minutes alone decide."""
+    return there * 10 >= (there + elsewhere) * SHARE_TENTHS
 
 
 def at_their_stations(journey, lines, times, trip):
-    """How many calls fall, by their minutes, on a stop of the trip at the very station they name: a line's trips in both
-    directions call at the same stations, often at the same minutes, but not in the same order."""
-    stations = lines.stations(trip)
-    return sum(
-        1
-        for call, at in zip(journey.calls, placed(journey, times))
-        if at is not None and at < len(stations) and stations[at] is not None and stations[at] == lines.station_of(call.stop)
-    )
+    """How many calls fall, by their minutes, on a stop of the trip at the very station they name, and how many do not: a line's
+    trips in both directions, or one after the other, call at the same stations, often at the same minutes, but not at the same
+    station at the same minute. A call tells nothing when its station is unknown, when no trip of the line calls there, or when
+    the trip's stop has an id of its own instead of an IFOPT one: DELFI names many stops in Hamburg, the Eifel and the Altmark
+    "000019002808" where SIRI has their IFOPT id."""
+    stations, there, elsewhere = lines.stations(trip), 0, 0
+    for call, at in zip(journey.calls, placed(journey, times)):
+        named = lines.station_of(call.stop)
+        stop = stations[at] if at is not None and at < len(stations) else None
+        if named is None:
+            continue
+        if named == stop:
+            there += 1
+        elif (named, journey.line) in lines.patterns and (stop is None or stop.startswith("de:")):
+            elsewhere += 1
+    return there, elsewhere
 
 
 def placed(journey, times):
@@ -458,16 +474,19 @@ def told(journey):
 def trip_updates(data, lines, planned, rail=True):
     """{trip: FeedEntity} for the delivery's journeys, counts of how they fared, and {trip: {service day: platforms}} (see
     platforms). Journeys that tie are tried again once the others have taught their EVA numbers. With rail, journeys are matched
-    to rail trips only (the Bahndaten)."""
-    counts = collections.Counter(journeys=0, matched=0, line=0, times=0, ambiguous=0)
+    to rail trips only (the Bahndaten). A journey turned away for its stations still teaches where its EVA numbers lie, as if it
+    had matched: otherwise numbers once learned from a wrong trip would turn the right ones away for good."""
+    counts = collections.Counter(journeys=0, matched=0, line=0, times=0, stations=0, ambiguous=0)
     found, minutes, tied = {}, {}, []
     named = collections.defaultdict(dict)
+
+    def teach(journey, trips):
+        if trips and len(trips) == 1:
+            lines.learn(journey, trips[0], planned(trips[0]))
 
     def matched(journey, trips):
         counts["matched"] += 1
         counts["matchedDomestic"] += journey.domestic
-        if len(trips) == 1:
-            lines.learn(journey, trips[0], planned(trips[0]))
         for trip in trips:
             times = planned(trip)
             entity = trip_update(trip, journey, times)
@@ -477,6 +496,17 @@ def trip_updates(data, lines, planned, rail=True):
             if at_stations:
                 named[trip][journey.day.strftime("%Y%m%d")] = at_stations
 
+    def look_up(journey, last=False):
+        trips, missing = match(journey, lines, planned, minutes, rail)
+        if missing == "ambiguous" and not last:
+            tied.append(journey)
+            return
+        teach(journey, trips)
+        if missing:
+            counts[missing] += 1
+        else:
+            matched(journey, trips)
+
     for journey in journeys(data):
         counts["journeys"] += 1
         counts["domestic"] += journey.domestic
@@ -485,19 +515,9 @@ def trip_updates(data, lines, planned, rail=True):
         if not rail and not told(journey):
             counts["planOnly"] += 1
             continue
-        trips, missing = match(journey, lines, planned, minutes, rail)
-        if missing == "ambiguous":
-            tied.append(journey)
-        elif missing:
-            counts[missing] += 1
-        else:
-            matched(journey, trips)
+        look_up(journey)
     for journey in tied:
-        trips, missing = match(journey, lines, planned, minutes, rail)
-        if missing:
-            counts[missing] += 1
-        else:
-            matched(journey, trips)
+        look_up(journey, last=True)
     return (
         found,
         {
@@ -505,6 +525,7 @@ def trip_updates(data, lines, planned, rail=True):
             "matched": counts["matched"],
             "unknownLine": counts["line"],
             "timesDoNotFit": counts["times"],
+            "stationsDoNotFit": counts["stations"],
             "ambiguous": counts["ambiguous"],
             "domesticJourneys": counts["domestic"],
             "matchedDomestic": counts["matchedDomestic"],

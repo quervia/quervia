@@ -132,7 +132,7 @@ class BicycleWaysTest(GatewayTestCase):
         del answer["paths"][0]["descend"]
         self.assertNotIn("upMeters", self.route("bonn_city", answer))
 
-    def test_car_routes_ask_only_for_road_classes(self):
+    def test_car_routes_ask_only_for_what_places_jams_and_closures(self):
         self.manifest = {
             **self.manifest,
             "car": {"bounds": [5.8, 47.2, 15.1, 55.1]},
@@ -140,7 +140,7 @@ class BicycleWaysTest(GatewayTestCase):
         }
         self.bicycle_answer = recorded("bonn_city")["body"]
         self.post({"start": {"lat": 50.7317, "lon": 7.0969}, "destination": {"lat": 50.7198, "lon": 7.122}, "mode": "car"})
-        self.assertEqual(["road_class"], self.bicycle_requests[-1]["details"])
+        self.assertEqual(["road_class", "road_class_link", "edge_id"], self.bicycle_requests[-1]["details"])
 
 
 class WayKindTest(unittest.TestCase):

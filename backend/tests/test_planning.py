@@ -382,7 +382,7 @@ class GermanyCarTest(GatewayTestCase):
         # From Freiburg-Nord to 1274 m before Teningen along the route.
         self.assertAlmostEqual(1290, found["from"], delta=30)
         self.assertAlmostEqual(1290 + 6280 - 1274, found["to"], delta=60)
-        self.assertEqual(["road_class"], self.bicycle_requests[-1]["details"])
+        self.assertEqual(["road_class", "road_class_link", "edge_id"], self.bicycle_requests[-1]["details"])
         # The same line as a road beside the motorway, as GraphHopper names it.
         self.bicycle_answer["paths"][0]["details"] = {"road_class": [[0, 4, "primary"]]}
         answer = self.post(self.body)[1]
@@ -402,7 +402,11 @@ class GermanyCarTest(GatewayTestCase):
                     "time": 360000,
                     "points": {"coordinates": northbound},
                     "instructions": [],
-                    "details": {"road_class": [[0, 4, "motorway"]]},
+                    "details": {
+                        "road_class": [[0, 4, "motorway"]],
+                        "road_class_link": [[0, 4, False]],
+                        "edge_id": [[0, 1, 1], [1, 2, 2], [2, 3, 3], [3, 4, 4]],
+                    },
                 }
             ]
         }
@@ -435,12 +439,13 @@ class GermanyCarTest(GatewayTestCase):
         self.assertEqual({"closures": [], "notices": [], "avoided": [{"road": "A5", "text": closure["text"]}]}, route["incidents"])
         [asked] = self.avoid_requests
         self.assertTrue(asked["ch.disable"])
-        # The two stretches of the route inside the closure are blocked, for motorways only.
+        # The two roads of the route inside the closure are blocked, for the motorway only and not its slip roads.
         self.assertEqual(2, len(asked["custom_model"]["areas"]["features"]))
         self.assertEqual(
-            ["(in_closed0 || in_closed1) && road_class == MOTORWAY"], [rule["if"] for rule in asked["custom_model"]["priority"]]
+            ["(in_closed0 || in_closed1) && road_class == MOTORWAY && !road_class_link"],
+            [rule["if"] for rule in asked["custom_model"]["priority"]],
         )
-        self.assertNotIn("motorway", route)
+        self.assertEqual(set(), {"motorway", "classes", "links", "edges"} & route.keys())
 
         for failing in ((500, {"message": "x"}), (200, self.bicycle_answer)):
             with self.subTest(failing=failing):
@@ -451,6 +456,7 @@ class GermanyCarTest(GatewayTestCase):
                     ([closure["text"]], []), ([c["text"] for c in route["incidents"]["closures"]], route["incidents"]["avoided"])
                 )
                 self.assertEqual(["A5 Baustelle"], [notice["text"] for notice in route["incidents"]["notices"]])
+                self.assertEqual({"id", "from", "to", "road", "kind", "text"}, route["incidents"]["closures"][0].keys())
 
         # Without a fresh file nothing is known about closures: no second request, no "incidents".
         Path(self.incidents_file).write_text(json.dumps({"fetched": time.time() - 400, "closures": [closure], "notices": []}))

@@ -35,9 +35,9 @@ compose() { docker compose -p "$PROJECT" -f "$ROOT/backend/compose.proxy.yaml" -
 cleanup() {
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   docker network rm "$E2E_NETWORK" >/dev/null 2>&1 || true
-  rm -rf "$E2E_DOWNLOADS" "$E2E_CURL"
+  rm -rf "$E2E_DOWNLOADS" "$E2E_TMP"
 }
-E2E_CURL=$(mktemp)
+E2E_TMP=$(mktemp -d)
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 
@@ -66,19 +66,46 @@ echo "web-e2e: Projekt $PROJECT, https://web.localhost:$OPEN_MAPS_HTTPS_PORT"
 for host in "$OPEN_MAPS_HOST" "$OPEN_MAPS_WEB_HOST"; do
   answered=""
   for _ in $(seq 1 30); do
-    if curl -ksS -m 10 -o /dev/null --resolve "$host:$OPEN_MAPS_HTTPS_PORT:127.0.0.1" "https://$host:$OPEN_MAPS_HTTPS_PORT/" 2>"$E2E_CURL"; then
+    if curl -ksS -m 10 -o /dev/null --resolve "$host:$OPEN_MAPS_HTTPS_PORT:127.0.0.1" "https://$host:$OPEN_MAPS_HTTPS_PORT/" 2>"$E2E_TMP/curl"; then
       answered=1
       break
     fi
     sleep 1
   done
   if [ -z "$answered" ]; then
-    echo "https://$host:$OPEN_MAPS_HTTPS_PORT antwortet nicht: $(cat "$E2E_CURL")"
+    echo "https://$host:$OPEN_MAPS_HTTPS_PORT antwortet nicht: $(cat "$E2E_TMP/curl")"
     compose ps -a || true
     compose logs --tail 50 || true
     exit 1
   fi
 done
 
+# Chromium drops its requests (ERR_NETWORK_CHANGED) whenever an address of the machine comes or goes, as with every Docker
+# network of another run, and has no switch against it. So the browser tests run in a network namespace of their own.
+# The page reads navigator.onLine, which needs an interface besides lo that is up; IPv6 is off because its addresses
+# appear only seconds later, which would be such a change again.
+OWN_NETWORK='echo 1 > /proc/sys/net/ipv6/conf/all/disable_ipv6 && ip link set lo up &&
+  ip link add e2e0 type veth peer name e2e1 && ip addr add 192.0.2.1/24 dev e2e0 && ip link set e2e1 up && ip link set e2e0 up &&
+  exec "$@"'
+as_user=(unshare --user --map-root-user --net sh -c "$OWN_NETWORK" sh)
+# Ubuntu (GitHub's runners) lets only root set up a network in there; the tests still run as the caller.
+as_root=(sudo -n --preserve-env unshare --net sh -c "$OWN_NETWORK" sh
+  setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups env "PATH=$PATH" "HOME=$HOME")
+
 cd web
-E2E_HTTPS_PORT=$OPEN_MAPS_HTTPS_PORT npx playwright test "$@"
+export E2E_HTTPS_PORT=$OPEN_MAPS_HTTPS_PORT
+if "${as_user[@]}" true 2>"$E2E_TMP/as_user"; then
+  isolated=("${as_user[@]}")
+elif "${as_root[@]}" true 2>"$E2E_TMP/as_root"; then
+  isolated=("${as_root[@]}")
+else
+  echo "web-e2e: no network of its own for the browser; a change of the machine's network can fail the tests"
+  cat "$E2E_TMP/as_user" "$E2E_TMP/as_root"
+  [ -z "${VERIFY_REQUIRE_WEB:-}" ] || exit 1
+  npx playwright test "$@"
+  exit
+fi
+echo "web-e2e: the browser has its own network (${isolated[0]})"
+# The proxy's port is out of reach in there, a socket file is not.
+node tests/forward.mjs "$E2E_TMP/proxy" "$E2E_HTTPS_PORT" \
+  "${isolated[@]}" node tests/forward.mjs "$E2E_HTTPS_PORT" "$E2E_TMP/proxy" npx playwright test "$@"

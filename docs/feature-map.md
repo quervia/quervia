@@ -40,7 +40,7 @@ Confirmed by the maintainer on 25.11.2026: the five critical flows.
 
 ## Website
 
-`verify.sh` checks the website on `quervia.de` with `web-build` (types, build), `web-unit` (modules from `web/src` in Node without a browser, `web/tests/*.test.ts`, `npm --prefix web run test`) and `web-e2e` (Playwright against the real proxy configuration in Docker, `web/tests/e2e.sh`).
+`verify.sh` checks the website on `quervia.de` with `web-build` (types, build), `web-unit` (modules from `web/src` in Node without a browser, `web/tests/*.test.ts`, `npm --prefix web run test`) and `web-e2e` (Playwright against the real proxy configuration in Docker, `web/tests/e2e.sh`; on Linux in a network namespace of its own, so Docker networks of other runs do not disturb Chromium).
 
 | Path | Expected result | Check |
 | --- | --- | --- |

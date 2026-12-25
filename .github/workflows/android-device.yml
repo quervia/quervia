@@ -15,6 +15,7 @@ on:
       - '*.gradle.kts'
       - 'gradle.properties'
       - '.claude/verify.sh'
+      - '.claude/shared.sh'
       - '.claude/device-variant.sh'
       - '.claude/clean-install.sh'
       - '.claude/hang-guard.sh'

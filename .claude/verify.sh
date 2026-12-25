@@ -22,6 +22,8 @@ cd "$(dirname "$0")/.." || exit 2
 ROOT=$(pwd)
 OUT="$ROOT/.claude/verify-out"
 mkdir -p "$OUT"
+# shellcheck source=.claude/shared.sh
+. .claude/shared.sh || exit 2
 
 # Hosted service; override with QUERVIA_ENDPOINT (e.g. https://api.quervia.de once it exists).
 ENDPOINT="${QUERVIA_ENDPOINT:-https://api.quervia.de}"
@@ -94,47 +96,22 @@ fi
 # --- One run per checkout --------------------------------------------------------------------
 # Two runs in the same checkout build into the same app/build and write the same verify-out logs: Gradle then fails
 # with "Could not write XML test results" and the logs mix (#307: the stop hook started a second run next to a
-# run started by hand). So every run (also --fast) holds .claude/verify-out/verify.lock; "owner" in it names the
-# process. A lock whose process is gone is taken over, by one waiting run only.
+# run started by hand). So every run (also --fast) holds .claude/verify-out/verify.lock (take_lock in shared.sh); "owner" in it
+# names the process.
 #   VERIFY_IF_BUSY=wait (default)  wait for the other run, at most VERIFY_LOCK_WAIT seconds (default 1800)
 #   VERIFY_IF_BUSY=skip            do not wait (stop hook)
 # Either way a busy checkout ends with exit code 75 and the holder named; nothing is checked then.
 RUN_LOCK="$OUT/verify.lock"
-run_lock_release() { if [ "$(cat "$RUN_LOCK/owner" 2>/dev/null | cut -d' ' -f1)" = "$$" ]; then rm -f "$RUN_LOCK/owner"; rmdir "$RUN_LOCK" 2>/dev/null; fi; return 0; }
-own_run_lock() { mkdir "$RUN_LOCK" 2>/dev/null && echo "$$ $(date '+%H:%M:%S') verify.sh $ORIG_ARGS" > "$RUN_LOCK/owner"; }
-run_lock_abandoned() {
-  local holder pid
-  holder=$(cat "$RUN_LOCK/owner" 2>/dev/null)
-  pid=${holder%% *}
-  if expr "$pid" : '[0-9][0-9]*$' >/dev/null; then
-    ! kill -0 "$pid" 2>/dev/null
-  else
-    [ -n "$(find "$RUN_LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]   # younger: just created, owner not written yet
-  fi
-}
-try_run_lock() {
-  own_run_lock && return
-  run_lock_abandoned || return 1
-  # Runs take over one after the other, and each looks again when its turn comes: a second one would otherwise remove the
-  # lock that the first has just taken. The system drops the flock with the subshell, however that ends (Python's, as macOS
-  # has no flock command).
-  (
-    python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)' && run_lock_abandoned || exit 1
-    echo "verify.sh: the holder of the lock ($(cat "$RUN_LOCK/owner" 2>/dev/null)) no longer runs, taking the lock over" >&2
-    rm -f "$RUN_LOCK/owner"; rmdir "$RUN_LOCK" 2>/dev/null
-    own_run_lock
-  ) 9> "$RUN_LOCK.takeover"
-}
 lock_waited=0
-until try_run_lock; do
+until take_lock "$RUN_LOCK" "verify.sh $ORIG_ARGS"; do
   if [ "${VERIFY_IF_BUSY:-wait}" = skip ] || [ "$lock_waited" -ge "${VERIFY_LOCK_WAIT:-1800}" ]; then
-    echo "verify.sh: verify.sh already runs in this checkout ($(cat "$RUN_LOCK/owner" 2>/dev/null)); nothing checked" >&2
+    echo "verify.sh: verify.sh already runs in this checkout ($(holder "$RUN_LOCK")); nothing checked" >&2
     exit 75
   fi
-  [ $((lock_waited % 60)) = 0 ] && echo "verify.sh: verify.sh already runs in this checkout ($(cat "$RUN_LOCK/owner" 2>/dev/null)), waiting …" >&2
+  [ $((lock_waited % 60)) = 0 ] && echo "verify.sh: verify.sh already runs in this checkout ($(holder "$RUN_LOCK")), waiting …" >&2
   sleep 5; lock_waited=$((lock_waited + 5))
 done
-trap run_lock_release EXIT
+trap 'release_lock "$RUN_LOCK"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -148,7 +125,7 @@ run() {
   local log="$OUT/$name.log" start end
   echo "==> $name: $*"
   start=$(date +%s)
-  if "$@" >"$log" 2>&1; then
+  if "$@" >"$log" 2>&1 9>&-; then
     end=$(date +%s); record PASS "$name" "$((end - start)) s"
   else
     end=$(date +%s); record FAIL "$name" "$((end - start)) s, log: .claude/verify-out/$name.log"
@@ -545,19 +522,10 @@ class_filter() {
   echo "$list"
 }
 
-# Only emulators: physical phones hold real favourites, and the tests clear the app's store.
-pick_emulator() {
-  "$ADB" devices 2>/dev/null | awk '$2 == "device" && $1 ~ /^emulator-/ { print $1; exit }'
-}
-
 connected() {  # connected NAME EXTRA_GRADLE_ARGS...
   local name="$1"; shift
   local filter timeout v
   if [ -z "$SDK" ]; then record FAIL "$name" "requested, but no Android SDK"; return; fi
-  if [ -z "$(pick_emulator)" ]; then
-    record FAIL "$name" "requested, but no emulator is running (adb devices); a phone is never used"
-    return
-  fi
   filter=$(class_filter)
   [ -n "${VERIFY_TRANSIT_DATE:-}" ] && set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.transitDate=$VERIFY_TRANSIT_DATE"
   # A test that fails slowly ends by its name after this limit (VERIFY_TEST_TIMEOUT, seconds; tests take seconds, the
@@ -568,7 +536,8 @@ connected() {  # connected NAME EXTRA_GRADLE_ARGS...
   export VERIFY_TEST_HANG="${VERIFY_TEST_HANG:-$((timeout + 30))}"
   GRADLE_ARGS=("$@")
   # Several agents share a pool of emulators. The lock takes a free one and sets ANDROID_SERIAL for Gradle, so
-  # runs, installs and adb input of different threads stay apart; it refuses a pinned ANDROID_SERIAL that is no emulator.
+  # runs, installs and adb input of different threads stay apart. It never takes a phone: those hold real favourites, and
+  # the tests clear the app's store.
   # A variant turns the emulator and sets the font scale inside that lock and puts both back after (device-variant.sh).
   if [ -z "$VARIANTS" ]; then
     device_run "$name" "" "$filter"
@@ -597,9 +566,11 @@ device_run() {
   rm -rf "$results" "$diagnostics" "$ADDITIONAL_OUTPUT"
   echo "==> $name: ${cmd[*]}"
   start=$(date +%s)
-  VERIFY_HUNG_FILE="$hung" VERIFY_DIAGNOSTICS="$diagnostics" "${cmd[@]}" ${filter:+"-Pandroid.testInstrumentationRunnerArguments.class=$filter"} >"$log" 2>&1
+  VERIFY_HUNG_FILE="$hung" VERIFY_DIAGNOSTICS="$diagnostics" "${cmd[@]}" ${filter:+"-Pandroid.testInstrumentationRunnerArguments.class=$filter"} >"$log" 2>&1 9>&-
   rc=$?
   end=$(date +%s)
+  # emulator-lock.sh: no usable emulator, or all of them held for too long.
+  case $rc in 69|75) tail -n 5 "$log" | sed 's/^/    /'; record FAIL "$name" "no emulator, nothing tested: $(tail -n 1 "$log")"; return ;; esac
   summarize_instrumented "$name"
   keep_reports "$name"
   if ! failed=$(failed_tests "$results") || ! passed=$(passed_tests "$results"); then
@@ -620,7 +591,7 @@ device_run() {
   keep_diagnostics "$diagnostics" "$results" "$failed"
   hanging=$(sort -u "$hung" 2>/dev/null)
   if [ "$rc" != 1 ] || [ -z "$hanging" ] || [ "$failed" != "$hanging" ]; then
-    record FAIL "$name" "$((end - start)) s, log: .claude/verify-out/$name.log"
+    record FAIL "$name" "$((end - start)) s$(focused_dialog "$diagnostics"), log: .claude/verify-out/$name.log"
     return
   fi
   again=$(paste -sd, - <<< "$failed")
@@ -628,14 +599,14 @@ device_run() {
   rm -f "$hung"
   rm -rf "$results" "$ADDITIONAL_OUTPUT"
   if VERIFY_HUNG_FILE="$hung" VERIFY_DIAGNOSTICS="$diagnostics/again" "${cmd[@]}" "-Pandroid.testInstrumentationRunnerArguments.class=$again" \
-      >"$OUT/$name-rerun.log" 2>&1 && [ ! -s "$hung" ] \
+      >"$OUT/$name-rerun.log" 2>&1 9>&- && [ ! -s "$hung" ] \
       && failed_again=$(failed_tests "$results") && [ -z "$failed_again" ] \
       && passed=$(passed_tests "$results") && [ "$passed" = "$failed" ]; then
     rm -f "$hung"
     record WARN "$name" "$((end - start)) s; hung for good (pattern emulator graphics driver, #162), ended by the guard, green when run again alone: $again"
   else
     keep_diagnostics "$diagnostics/again" "$results" "$(failed_tests "$results")"
-    record FAIL "$name" "$((end - start)) s; hung and was red alone, too$([ -s "$hung" ] && echo ' (hung again)'): $again, log: .claude/verify-out/$name-rerun.log"
+    record FAIL "$name" "$((end - start)) s; hung and was red alone, too$([ -s "$hung" ] && echo ' (hung again)'): $again$(focused_dialog "$diagnostics"), log: .claude/verify-out/$name-rerun.log"
     tail -n 40 "$OUT/$name-rerun.log" | sed 's/^/    /'
   fi
 }
@@ -654,6 +625,15 @@ keep_diagnostics() {
     [ -d "$ADDITIONAL_OUTPUT" ] && find "$ADDITIONAL_OUTPUT" -name "$name.*" -exec cp {} "$dir/" \;
   done <<< "$3"
   [ $number -le 5 ] || echo "diagnostics only of the first 5 of $number tests" | tee "$dir/README.txt"
+}
+
+# focused_dialog DIR: the system dialogs ("... isn't responding") that had the focus when a test failed, for the result line.
+# They take the input from the app, so the fault may lie in the emulator; the run stays red all the same.
+focused_dialog() {
+  local dialogs
+  dialogs=$(find "$1" -name '*.window-at-*.txt' -exec cat {} + 2>/dev/null |
+    sed -nE 's/.*mCurrentFocus=.*(Application (Not Responding|Error): [^ }]+).*/\1/p' | sort -u | paste -sd, -)
+  [ -z "$dialogs" ] || echo "; a system dialog had the focus: $dialogs"
 }
 
 # Gradle reports a guard stop as a crash. Only accept that exact failure on the test the guard ended.

@@ -44,7 +44,7 @@ class Checkout:
         self.marks = temporary.folder(test)
         git(self.folder, "init", "-q")
         (self.folder / ".gitignore").write_text(".claude/verify-out/\n__pycache__/\n")
-        for name in (".claude/verify.sh", "requirements-dev.txt"):
+        for name in (".claude/verify.sh", ".claude/shared.sh", "requirements-dev.txt"):
             (self.folder / name).parent.mkdir(exist_ok=True)
             shutil.copy(ROOT / name, self.folder / name)
         self.write("backend/tests/test_nothing.py", "import unittest\n")
@@ -181,7 +181,7 @@ class ShellStyleTest(unittest.TestCase):
         self.assertEqual(checkout.verify("--stage", "rest")[1]["shell-style"].split()[0], "PASS")
         with (checkout.folder / ".gitignore").open("a") as ignore:
             ignore.write("*.sh\n")
-        git(checkout.folder, "rm", "-q", "--cached", ".claude/verify.sh")
+        git(checkout.folder, "rm", "-q", "--cached", ".claude/*.sh")
         self.assertEqual(checkout.verify("--stage", "rest")[1]["shell-style"].split()[0], "FAIL")
 
     def test_a_script_is_checked_whatever_its_name_or_its_name_is_refused(self) -> None:
@@ -310,6 +310,14 @@ class RunLockTest(unittest.TestCase):
         self.assertEqual(len(list(checkout.marks.glob("run-*"))), 1)
         # The run without test results is red; the other one never started.
         self.assertEqual(sorted(codes), [1, 75])
+        self.assertFalse(lock.exists())
+
+    def test_a_lock_left_behind_is_taken_over_although_its_process_number_is_in_use_again(self) -> None:
+        checkout = Checkout(self)
+        lock = checkout.out / "verify.lock"
+        lock.mkdir()
+        (lock / "owner").write_text(f"{os.getpid()} 12:00:00 flock verify.sh\n")
+        self.assertNotEqual(checkout.verify("--fast", VERIFY_IF_BUSY="skip")[0], 75)
         self.assertFalse(lock.exists())
 
 

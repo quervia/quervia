@@ -22,6 +22,7 @@ import de.quervia.app.map.RIDER_ROOM
 import de.quervia.app.map.STOP_LAYERS
 import de.quervia.app.map.darkMapStyle
 import de.quervia.app.map.dotRoom
+import de.quervia.app.map.followTo
 import de.quervia.app.map.poiSymbol
 import de.quervia.app.map.riderArrow
 import de.quervia.app.transit.cssHex
@@ -124,6 +125,8 @@ internal class CarMap(
             onRelease(shown::dismiss)
             val mapView = MapView(shown.context)
             onRelease(mapView::onDestroy)
+            // Belongs to this map view, and every surface gets a new one.
+            mapView.setMaximumFps(MOST_FRAMES)
             mapView.onCreate(null)
             shown.setContentView(mapView)
             shown.show()
@@ -340,17 +343,25 @@ internal class CarMap(
         ready.getSourceAs<GeoJsonSource>("car")?.setGeoJson(carMark(navigation))
     }
 
-    /** Puts the car in the lower part of the area the templates leave free, so more of the road ahead shows. */
     private fun follow(animate: Boolean) {
         val loaded = map ?: return
-        val mapView = view ?: return
-        if (!following || previewed != null) return
-        val current = navigation ?: return
-        val target = current.rider ?: current.route.points.firstOrNull() ?: return
+        val camera = followingCamera() ?: return
+        if (animate) {
+            loaded.followTo(camera, FOLLOW_MOVE_MS)
+        } else {
+            loaded.moveCamera(CameraUpdateFactory.newCameraPosition(camera))
+        }
+    }
+
+    /** Puts the car in the lower part of the area the templates leave free, so more of the road ahead shows; null when not following. */
+    private fun followingCamera(): CameraPosition? {
+        val mapView = view?.takeIf { following && previewed == null }
+        val target = navigation?.let { it.rider ?: it.route.points.firstOrNull() }
+        if (mapView == null || target == null) return null
         val free = visible ?: Rect(0, 0, mapView.width, mapView.height)
         val height = free.height().toDouble()
-        val position = CameraPosition.Builder().target(LatLng(target.latitude, target.longitude))
-            .zoom(followZoom).tilt(FOLLOW_TILT_DEGREES).bearing(current.progress?.bearing ?: 0.0)
+        return CameraPosition.Builder().target(LatLng(target.latitude, target.longitude))
+            .zoom(followZoom).tilt(FOLLOW_TILT_DEGREES).bearing(navigation?.progress?.bearing ?: 0.0)
             .padding(
                 free.left.toDouble(),
                 free.top + height * FOLLOW_TOP_SHARE,
@@ -358,11 +369,6 @@ internal class CarMap(
                 (mapView.height - free.bottom).toDouble()
             )
             .build()
-        if (animate) {
-            loaded.animateCamera(CameraUpdateFactory.newCameraPosition(position), FOLLOW_MOVE_MS)
-        } else {
-            loaded.moveCamera(CameraUpdateFactory.newCameraPosition(position))
-        }
     }
 
     fun release() = resources.release()
@@ -378,6 +384,9 @@ internal class CarMap(
         const val OVERVIEW_MOVE_MS = 600
         const val OVERVIEW_MARGIN_PX = 48
         const val FOLLOW_MOVE_MS = 900
+
+        /** A following map moves almost all the time; more frames only heat the phone. */
+        const val MOST_FRAMES = 30
         const val FOLLOW_TILT_DEGREES = 45.0
 
         /** The car sits below the middle of the free map, so more of the road ahead shows. */

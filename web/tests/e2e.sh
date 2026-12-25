@@ -88,12 +88,14 @@ OWN_NETWORK='echo 1 > /proc/sys/net/ipv6/conf/all/disable_ipv6 && ip link set lo
   ip link add e2e0 type veth peer name e2e1 && ip addr add 192.0.2.1/24 dev e2e0 && ip link set e2e1 up && ip link set e2e0 up &&
   exec "$@"'
 as_user=(unshare --user --map-root-user --net sh -c "$OWN_NETWORK" sh)
-# Ubuntu (GitHub's runners) lets only root set up a network in there; the tests still run as the caller.
-as_root=(sudo -n --preserve-env unshare --net sh -c "$OWN_NETWORK" sh
-  setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups env "PATH=$PATH" "HOME=$HOME")
+# Ubuntu (GitHub's runners) lets only root set up a network in there; the tests still run as the caller. Not every sudo
+# can pass the environment on, so a file does.
+as_root=(sudo -n unshare --net sh -c "$OWN_NETWORK" sh setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups
+  bash -c '. "$0" && exec "$@"' "$E2E_TMP/environment")
 
 cd web
 export E2E_HTTPS_PORT=$OPEN_MAPS_HTTPS_PORT
+export -p > "$E2E_TMP/environment"
 if "${as_user[@]}" true 2>"$E2E_TMP/as_user"; then
   isolated=("${as_user[@]}")
 elif "${as_root[@]}" true 2>"$E2E_TMP/as_root"; then

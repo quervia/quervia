@@ -57,7 +57,7 @@ internal class TransitAnnouncer(private var opening: String? = null, private val
         is TransitStage.Walk -> if (away != null) "away$leg" else "walk$leg"
         is TransitStage.Wait -> "wait$leg"
         is TransitStage.Ride -> when {
-            exitSoon -> "soon$leg"
+            exitSoon -> if (again) "again$leg" else "soon$leg"
             getOffNext -> "off$leg"
             else -> "ride$leg"
         }
@@ -81,9 +81,9 @@ internal class TransitAnnouncer(private var opening: String? = null, private val
     /** Notes that [text] is said at [stage]; true where it is no news there. */
     private fun isOld(stage: TransitStage, key: String, text: String): Boolean {
         val before = saidAt.put(key, text)
-        val ahead = stage is TransitStage.Ride && !stage.exitSoon
         // Told to get off at a stop the ride reaches later than thought, the rider is only told again when it does.
-        return (stage is TransitStage.Wait || ahead) && before == text || ahead && "soon${(stage as TransitStage.Ride).leg}" in saidAt
+        val behind = stage is TransitStage.Ride && !stage.exitSoon && "soon${stage.leg}" in saidAt
+        return (stage is TransitStage.Wait || stage is TransitStage.Ride) && before == text || behind
     }
 
     private fun opened(announcement: Announcement): Announcement {

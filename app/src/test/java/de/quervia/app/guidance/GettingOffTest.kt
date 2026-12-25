@@ -32,6 +32,14 @@ class GettingOffTest {
     )
     private val trip = connection.copy(legs = connection.legs.map { if (it == tram12) tram else it })
 
+    /** An hour on a train instead. */
+    private val longWay = tram.copy(
+        line = "RE5",
+        departure = at(17, 10),
+        arrival = at(18, 10),
+        stops = listOf(PassedStop("Brühl", on(.4), at(17, 40)), PassedStop("Köln Süd", on(.8), at(18, 5)))
+    ).let { TransitConnection(at(16, 58), at(18, 10), listOf(connection.legs[0], it)) }
+
     private fun tram12(status: TripStatus): (TripRef) -> TripStatus = { if (it.trip == tram.trip) status else late(0) }
 
     private val once: (Instant) -> Boolean = { it.isBefore(at(16, 58, 30)) }
@@ -82,14 +90,7 @@ class GettingOffTest {
     }
 
     @Test fun onALongRideTheRiderIsReadyByTheTimetableOnceTheDelayIsOld() {
-        val long = tram.copy(
-            line = "RE5",
-            departure = at(17, 10),
-            arrival = at(18, 10),
-            stops = listOf(PassedStop("Brühl", on(.4), at(17, 40)), PassedStop("Köln Süd", on(.8), at(18, 5)))
-        )
-        val way = TransitConnection(at(16, 58), at(18, 10), listOf(connection.legs[0], long))
-        val ride = guide(at(18, 20), followed = way, live = once, status = tram12(late(900)))
+        val ride = guide(at(18, 20), followed = longWay, live = once, status = tram12(late(900)))
         assertEquals(listOf(at(18, 7)), ride.ready())
         assertEquals(listOf(at(18, 9, 30)), ride.now())
         // What stands on the screen beside it is the timetable's arrival.
@@ -102,6 +103,40 @@ class GettingOffTest {
         assertEquals("early for want of data, then when it arrives", listOf(at(17, 21, 30), at(17, 36, 30)), ride.now())
         val others = ride.said.filterNot { "Jetzt" in it }
         assertEquals(others.distinct(), others)
+    }
+
+    @Test fun aPositionOlderThanTheLastDelayToldDoesNotHoldTheCallBack() {
+        // Seen leaving late at 17:20; a minute later the service says so too, then neither tells anything any more.
+        val seen = mapOf(at(17, 9) to a, at(17, 20) to on(.02))
+        val ride = guide(at(18, 25), seen, longWay, { it.isBefore(at(17, 21, 30)) }, status = tram12(late(600)))
+        assertEquals("${ride.heard}", listOf(at(18, 9, 30)), ride.now())
+        assertEquals(listOf(at(18, 7)), ride.ready())
+    }
+
+    @Test fun liveDataThatComeAndGoNearTheExitCallTheRiderOnceMoreAndLeaveTheHeadAlone() {
+        val answers = setOf(at(16, 58), at(17, 15), at(17, 22), at(17, 28), at(17, 34))
+        val ride = guide(at(17, 45), followed = trip, live = { it in answers }, status = tram12(late(900)))
+        assertEquals("${ride.heard}", listOf(at(17, 21, 30), at(17, 36, 30)), ride.now())
+        assertEquals(1, ride.ready().size)
+        val heads = ride.minutes.map { it.stage }.filter { it.startsWith("ride 1") }
+        assertTrue("$heads", heads.dropWhile { "now" !in it }.all { "now" in it })
+        val left = ride.times.mapNotNull { (it.stage as? TransitStage.Ride)?.takeIf { stage -> stage.leg == 1 }?.stopsLeft }
+        assertEquals("the stops only count down", left.sortedDescending(), left)
+    }
+
+    @Test fun aPositionThatShowsTheRideStillOnItsWayTakesTheCallBackOnce() {
+        val seen = mapOf(at(17, 24) to on(.6), at(17, 32) to on(1.0))
+        val ride = guide(at(17, 40), seen, trip, once, status = tram12(late(900)))
+        assertEquals("ride 1, 1, off now", ride.minutes.single { it.at == at(17, 23) }.stage)
+        assertFalse(ride.minutes.single { it.at == at(17, 24) }.stage.endsWith("now"))
+        assertEquals("${ride.heard}", at(17, 21, 30), ride.now().first())
+        assertEquals("${ride.heard}", 2, ride.now().size)
+    }
+
+    @Test fun aRideTakenToLeaveOnlyJustBeforeItsPlannedArrivalIsCalledInOrder() {
+        val ride = guide(at(17, 45), followed = trip, live = once, status = tram12(late(1_080)))
+        assertEquals("${ride.heard}", listOf(at(17, 21)), ride.ready())
+        assertEquals("${ride.heard}", listOf(at(17, 21, 30)), ride.now())
     }
 
     @Test fun aRideWaitedForPastItsPlannedArrivalIsNotLeftAtOnce() {

@@ -55,7 +55,7 @@ internal sealed interface TransitStage {
     /**
      * On board; [stopsLeft] counts the stops still to come including the one to get off at. [getOffNext]: that stop is next and
      * the arrival there is near, „Gleich aussteigen“. [exitSoon]: the stop to get off at is next and close, within 200 m on the
-     * line or, without a usable position, 30 s before the arrival: time to get off.
+     * line or, without a usable position, 30 s before the arrival: time to get off. [again]: that was told too early once before.
      */
     data class Ride(
         val leg: Int,
@@ -63,7 +63,8 @@ internal sealed interface TransitStage {
         val stopsLeft: Int,
         val arrival: Instant,
         val exitSoon: Boolean = false,
-        val getOffNext: Boolean = stopsLeft <= 1
+        val getOffNext: Boolean = stopsLeft <= 1,
+        val again: Boolean = false
     ) : TransitStage {
         /** The stop to get off at is the next one, however far off; [getOffNext] says when to get ready. */
         val exitNext get() = stopsLeft <= 1
@@ -170,14 +171,15 @@ internal data class TransitProgress(
  * delay observed on the line or, before any, the one from the live data, so stops are counted even underground. What the service told
  * of the rides moves departures, arrivals and passed stops: what is shown goes back to the timetable with the age of that, what is
  * decided stays by the last delay told, so nothing jumps while the live data are gone. Two things outweigh a delay no longer confirmed: a
- * position seen since on the way, and the timetable for when to get off, as an early call is a nuisance and a late one a missed stop.
+ * position seen since on the way, and the timetable for when to get off ([GettingOff]).
  */
 internal class TransitGuide private constructor(
     val connection: TransitConnection,
     val rides: LiveRides,
     seen: RideTrack?,
     private val unjoined: TransitLeg? = null,
-    private val pace: WalkPace? = null
+    private val pace: WalkPace? = null,
+    told: GettingOff? = null
 ) {
     /** [pace]: the walk the rider is on in the connection followed so far, kept where this one walks to the same stop. */
     constructor(connection: TransitConnection, rides: LiveRides, pace: WalkPace? = null) : this(connection, rides, null, pace = pace)
@@ -213,8 +215,8 @@ internal class TransitGuide private constructor(
     /** A precise fix still off the way came [OFF_WAY_SECONDS] after the first one: the rider has left it, not a stray fix. */
     private var offWay = false
 
-    /** The ride that has said „Gleich aussteigen“: it stays so, though a later delay moves the arrival back. */
-    private var gettingOff: Int? = null
+    /** What the rider of each ride was told about getting off. */
+    private val exits = legs.indices.map { i -> told?.takeIf { i == 0 } ?: GettingOff() }
 
     /** Rides whose stop or line a precise fix has reached since the walk to them ended. */
     private val seenAt = mutableSetOf<Int>()
@@ -224,14 +226,7 @@ internal class TransitGuide private constructor(
 
     /** The rides to ask about: the current one and those ahead first; none once the last one is over. */
     val urgentFirst: List<TransitLeg>
-        get() = if (nextRide(
-                index
-            ) == null
-        ) {
-            emptyList()
-        } else {
-            legs.indices.sortedBy { it < index }.map { legs[it] }.filterNot { it.onStreet }
-        }
+        get() = legs.indices.sortedBy { it < index }.map { legs[it] }.filterNot { it.onStreet || nextRide(index) == null }
 
     fun update(fix: LocationOutcome.Fix?, now: Instant): TransitProgress {
         val precise = fix?.takeIf { (it.accuracyMeters ?: 0f) <= PRECISE_ENOUGH }
@@ -302,10 +297,12 @@ internal class TransitGuide private constructor(
     }
 
     private fun ride(leg: TransitLeg, shown: List<LegTimes>, now: Instant): TransitStage.Ride {
-        val left = stopsLeft(index, now)
-        val soon = left <= 1 && exitSoon(index, now)
-        if (left <= 1 && (soon || exitNear(index, now))) gettingOff = index
-        return TransitStage.Ride(index, leg, left, shown[index].arrival, exitSoon = soon, getOffNext = gettingOff == index)
+        val exit = exits[index]
+        val meters = tracks[index]?.takeIf { it.onLine(now) }?.metersToExit
+        exit.update(now, meters, arrivalOf(index)) { lastStopPassed(index, it, now) }
+        // By the clock alone a stop told to be the next one stays it.
+        val left = if (exit.ready && meters == null) 1 else stopsLeft(index, now)
+        return TransitStage.Ride(index, leg, left, shown[index].arrival, exit.now, exit.ready, exit.again)
     }
 
     /** Every leg's times as they are shown: by what is known of its ride now, never by a delay told too long ago. */
@@ -368,7 +365,8 @@ internal class TransitGuide private constructor(
         val merged = fresh.legs.firstOrNull()?.takeIf { !it.onStreet && it.trip != null && it.trip == leg.trip }?.let(leg::through)
         val rest = if (merged != null) listOf(merged) + fresh.legs.drop(1) else listOf(leg) + fresh.legs
         rides.carry(current, rest.first())
-        return TransitGuide(TransitConnection(leg.departure, fresh.arrival, rest, fresh.live), rides, tracks[ride], merged?.let { leg })
+        val way = TransitConnection(leg.departure, fresh.arrival, rest, fresh.live)
+        return TransitGuide(way, rides, tracks[ride], merged?.let { leg }, told = exits[ride].takeIf { rest.first().to == current.to })
     }
 
     /** Moves the rider along the way of the street leg [leg] and notes when precise fixes leave it or come back to it. */
@@ -442,14 +440,17 @@ internal class TransitGuide private constructor(
     private fun seenSince(i: Int) = tracks[i]?.seenAfter === rides.expected(legs[i])
 
     /**
-     * When the ride of leg [i] arrives as far as getting off goes: as expected while the delay is confirmed. After that by the timetable,
-     * later only as the position showed, and earlier where an early arrival was told. Not before the ride is taken to have left.
+     * When the ride of leg [i] arrives as far as getting off goes: as expected while the delay is confirmed. After that it is sure only by
+     * the timetable, later where a position newer than that delay showed so, and earlier where an early arrival was told. Not before the
+     * ride is taken to have left.
      */
-    private fun exitAt(i: Int): Instant {
+    private fun arrivalOf(i: Int): GettingOff.Arrival {
+        val expected = expectedArrival(i)
         val planned = plan[i].arrival
-        if (confirmed(i) || !planned.isAfter(expectedDeparture(i))) return expectedArrival(i)
-        val seen = tracks[i]?.delay ?: 0
-        return planned.plusSeconds(if (seen > 0 && seenSince(i)) seen else minOf(seen, rides.expected(legs[i]).laterArrival))
+        val seen = tracks[i]?.delay?.takeIf { it > 0 && seenSince(i) }
+        val sure = planned.plusSeconds(seen ?: minOf(0, rides.expected(legs[i]).laterArrival))
+        val confirmed = confirmed(i)
+        return GettingOff.Arrival(expected, if (confirmed || !planned.isAfter(expectedDeparture(i))) expected else sure, confirmed)
     }
 
     private fun stopsLeft(i: Int, now: Instant): Int {
@@ -460,31 +461,28 @@ internal class TransitGuide private constructor(
         return plan[i].stops.indices.count { k -> track?.passed(k) != true && now.isBefore(passes(i, k).plusSeconds(LEAVE_SECONDS)) } + 1
     }
 
+    /** With the ride of leg [i] arriving at [arrival], its last stop before the exit lies behind; where a position shows it, by that. */
+    private fun lastStopPassed(i: Int, arrival: Instant, now: Instant): Boolean {
+        val track = tracks[i]
+        val stop = plan[i].stops.lastOrNull()
+        if (stop == null || track?.passed(plan[i].stops.lastIndex) == true) return true
+        val behind = stop.arrival.plus(Duration.between(plan[i].arrival, arrival)).plusSeconds(LEAVE_SECONDS)
+        return track?.onLine(now) != true && !now.isBefore(behind)
+    }
+
     /**
-     * When the ride of leg [i] is at its stop [k]: as late as it arrives. One taken to have left later than that makes up for it by the
-     * last stop before the exit, so that stop lies behind in time to get ready.
+     * When the ride of leg [i] is at its stop [k]: as late as it is expected to arrive. One taken to have left later than that makes up for
+     * it by the last stop before the exit, so that stop lies behind in time to get ready.
      */
     private fun passes(i: Int, k: Int): Instant {
         val leg = plan[i]
-        val later = Duration.between(leg.arrival, exitAt(i)).seconds
+        val later = arrivalShift(i)
         val left = if (outweighed(i)) later else rides.expected(legs[i]).laterDeparture
         val rest = Duration.between(leg.stops[k].arrival, leg.stops.last().arrival).seconds
         val way = Duration.between(leg.departure, leg.stops.last().arrival).seconds
-        val lost = if (left > later && way > 0) (left - later) * rest / way else 0
+        // Not more than the whole way there, or the first stops would come after the last.
+        val lost = if (left > later && way > 0) minOf(left - later, way) * rest / way else 0
         return leg.stops[k].arrival.plusSeconds(later + lost)
-    }
-
-    /** Time to get ready: the arrival is near, or the position on the line shows the vehicle close, early as it may be. */
-    private fun exitNear(i: Int, now: Instant): Boolean {
-        val track = tracks[i]
-        if (track != null && track.onLine(now) && track.metersToExit <= GET_OFF_METERS) return true
-        return !now.isBefore(exitAt(i).minusSeconds(GET_OFF_SECONDS))
-    }
-
-    private fun exitSoon(i: Int, now: Instant): Boolean {
-        val track = tracks[i]
-        if (track != null && track.onLine(now)) return track.metersToExit <= SOON_METERS
-        return !now.isBefore(exitAt(i).minusSeconds(SOON_SECONDS))
     }
 
     private fun problem(now: Instant): TransitProblem? = cancelledAhead() ?: left(now) ?: lostTransfer(now) ?: walkVerdict(now)
@@ -623,19 +621,6 @@ internal class TransitGuide private constructor(
 
         /** At the exit stop this long before the arrival, the ride counts as done. */
         const val AT_EXIT_SECONDS = 60L
-
-        /** „Jetzt aussteigen“ this close to the stop on the line, or by the clock this long before the arrival without a position. */
-        const val SOON_METERS = 200.0
-        const val SOON_SECONDS = 30L
-
-        /**
-         * „Gleich aussteigen“ this long before the live arrival at the stop to get off at, once it is the next stop; a ride with
-         * no stop between can take far longer, and until then it is „Nächster Halt“.
-         */
-        const val GET_OFF_SECONDS = 3 * 60L
-
-        /** Or this close on the line, which a tram covers in about three minutes, should it run ahead of the clock. */
-        const val GET_OFF_METERS = 1_000.0
 
         /** Seen this far along a ride's line, the rider is on board. */
         const val BOARDED_METERS = 300.0

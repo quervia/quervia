@@ -668,9 +668,9 @@ class TransitGuideTest {
         val toExit = ridden.stages.mapNotNull { (time, progress) ->
             (progress.stage as? TransitStage.Ride)?.takeIf { it.leg == 0 }?.let { metersBetween(train(time, 0), rbLine.last()) to it }
         }
-        assertTrue(toExit.filter { (meters, _) -> meters > TransitGuide.SOON_METERS }.none { it.second.exitSoon })
+        assertTrue(toExit.filter { (meters, _) -> meters > GettingOff.SOON_METERS }.none { it.second.exitSoon })
         assertTrue(toExit.filter { (meters, _) -> meters in 400.0..500.0 }.isNotEmpty())
-        val close = toExit.filter { (meters, _) -> meters <= TransitGuide.SOON_METERS }
+        val close = toExit.filter { (meters, _) -> meters <= GettingOff.SOON_METERS }
         assertTrue("$close", close.isNotEmpty() && close.all { it.second.exitSoon } && close.any { it.first in 160.0..190.0 })
     }
 

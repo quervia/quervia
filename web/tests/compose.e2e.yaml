@@ -1,8 +1,12 @@
 # Overlay for backend/compose.proxy.yaml in the website checks (web/tests/e2e.sh): the real proxy service with
 # its Caddyfile and mounts, but on its own network with a stub gateway, so a running stack is never touched.
 services:
+  proxy:
+    # In production it keeps no log; here e2e.sh shows it when the proxy does not answer.
+    logging:
+      driver: json-file
   edge-stub:
-    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    image: ${E2E_IMAGE:?E2E_IMAGE is set by web/tests/e2e.sh}
     command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
     volumes:
       # Relative paths resolve against backend/, the directory of the first compose file.

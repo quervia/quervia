@@ -6,6 +6,7 @@ import de.quervia.app.guidance.EbertplatzTransfer.at
 import de.quervia.app.guidance.EbertplatzTransfer.b
 import de.quervia.app.guidance.EbertplatzTransfer.connection
 import de.quervia.app.guidance.EbertplatzTransfer.tram12
+import de.quervia.app.transit.LiveRides
 import de.quervia.app.transit.PassedStop
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TripRef
@@ -148,9 +149,84 @@ class GettingOffTest {
         assertEquals("${ride.heard}", 2, ride.now().size)
     }
 
+    @Test fun anOldDelayLongerThanTheWholeRideDoesNotKeepTheRiderWaitingPastTheTimetablesCall() {
+        // Told 20 minutes late once, on a ride of 19; it caught up, and in the tunnel there is no position.
+        for (seen in listOf(emptyMap(), mapOf(at(17, 1) to a))) {
+            val ride = guide(at(17, 24), seen, trip, once, status = tram12(late(1_200)))
+            assertEquals("${ride.heard}", listOf(at(17, 20, 30)), ride.ready())
+            assertEquals("${ride.heard}", listOf(at(17, 21, 30)), ride.now())
+            // Until then nothing shows that the tram has left.
+            assertEquals(if (seen.isEmpty()) "walk 0" else "wait 1", ride.minutes.single { it.at == at(17, 19) }.stage)
+            assertEquals("ride 1, 1, off now", ride.minutes.single { it.at == at(17, 22) }.stage)
+        }
+    }
+
+    @Test fun aDelayLongerThanTheRideMovesTheCallWhileItIsConfirmed() {
+        for (seen in listOf(emptyMap(), mapOf(at(17, 1) to a))) {
+            val ride = guide(at(17, 50), seen, trip, status = tram12(late(1_200)))
+            assertEquals("${ride.heard}", listOf(at(17, 40, 30)), ride.ready())
+            assertEquals("${ride.heard}", listOf(at(17, 41, 30)), ride.now())
+            assertTrue(ride.minutes.filter { it.at < at(17, 22) }.none { it.stage.startsWith("ride") })
+        }
+    }
+
+    @Test fun aDelayConfirmedPastThePlannedArrivalIsNotFollowedByTheTimetablesCallOnceItIsOld() {
+        // Last told at 17:20, so it counts until 17:25: the tram was still to come when the timetable had it arrive.
+        val ride = guide(at(17, 50), mapOf(at(17, 1) to a), trip, { it <= at(17, 20) }, status = tram12(late(1_500)))
+        assertEquals("wait 1", ride.minutes.single { it.at == at(17, 27) }.stage)
+        assertEquals("${ride.heard}", listOf(at(17, 46, 30)), ride.now())
+    }
+
+    @Test fun aRiderSeenOnTheWayToTheStopOrAtItIsNotTakenToBeOnBoard() {
+        // Two kilometres to the stop, of which the rider has not walked much.
+        val far = MapPoint(a.latitude - .018, a.longitude)
+        val walk = connection.legs[0].copy(points = listOf(far, a), meters = 2_000.0)
+        val farther = trip.copy(legs = listOf(walk) + trip.legs.drop(1))
+        val entrance = MapPoint(a.latitude, a.longitude - .0028)
+        // On the way, on the platform, and once there at an entrance 200 m beside the line.
+        for ((first, then) in listOf(MapPoint(a.latitude - .015, a.longitude).let { it to it }, a to a, a to entrance)) {
+            val seen = (0..23).associate { at(17, 0).plusSeconds(it * 60L) to if (it == 0) first else then }
+            val ride = guide(at(17, 24), seen, farther, once, status = tram12(late(1_500)))
+            assertEquals("${ride.heard}", emptyList<Instant>(), ride.ready() + ride.now())
+            assertTrue("${ride.minutes}", ride.minutes.none { it.stage.startsWith("ride") })
+        }
+    }
+
+    @Test fun aRiderCalledWhileStillAtTheStopIsSentBackToWaitingAndCalledAgainAtTheArrival() {
+        // The one answer after the call is old again before the tram leaves at 17:28.
+        val answers = setOf(at(16, 58), at(17, 22))
+        val ride = guide(at(17, 50), mapOf(at(17, 1) to a), trip, { it in answers }, status = tram12(late(1_500)))
+        assertEquals("wait 1", ride.minutes.single { it.at == at(17, 23) }.stage)
+        assertEquals("ride 1, 4", ride.minutes.single { it.at == at(17, 29) }.stage)
+        assertEquals("${ride.heard}", listOf(at(17, 21, 30), at(17, 46, 30)), ride.now())
+    }
+
+    @Test fun aTransferReachedAfterTheNextRidesPlannedDepartureIsNotSkippedByItsTimetable() {
+        // Both 40 minutes late: at the transfer from 18:02 on, the 18 has long arrived by its timetable.
+        val ride = guide(at(18, 12), followed = trip, live = { it.isBefore(at(17, 10)) }) { late(2_400) }
+        assertEquals("walk 2", ride.minutes.single { it.at == at(18, 5) }.stage)
+        assertEquals(emptyList<Instant>(), ride.whenSaid("Jetzt aussteigen: Slabystr."))
+    }
+
+    @Test fun aSearchOnBoardByTheTimetableStartsWhereTheRideArrives() {
+        var elapsed = 0L
+        val rides = LiveRides({ at(16, 58).toEpochMilli() + elapsed }) { elapsed }
+        val late = tram.copy(
+            departure = tram.departure.plusSeconds(1_200),
+            arrival = tram.arrival.plusSeconds(1_200),
+            departureDelay = 1_200,
+            arrivalDelay = 1_200
+        )
+        rides.hear(listOf(trip.copy(legs = trip.legs.map { if (it == tram) late else it })))
+        val guide = TransitGuide(trip, rides)
+        elapsed = 23 * 60_000L
+        guide.update(null, at(17, 21))
+        assertEquals(tram.to, guide.replanFrom(at(17, 21), a).stop)
+    }
+
     @Test fun aRideTakenToLeaveOnlyJustBeforeItsPlannedArrivalIsCalledInOrder() {
         val ride = guide(at(17, 45), followed = trip, live = once, status = tram12(late(1_080)))
-        assertEquals("${ride.heard}", listOf(at(17, 21)), ride.ready())
+        assertEquals("${ride.heard}", listOf(at(17, 20, 30)), ride.ready())
         assertEquals("${ride.heard}", listOf(at(17, 21, 30)), ride.now())
     }
 

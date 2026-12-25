@@ -200,6 +200,9 @@ internal class TransitGuide private constructor(
     }
     private var index = 0
     private var position: MapPoint? = null
+
+    /** When a precise fix gave [position]. */
+    private var positionAt: Instant? = null
     private var walkProgress: NavigationProgress? = null
 
     /** When a precise fix last placed the rider on the current walk; its progress is only as current as that. */
@@ -230,11 +233,17 @@ internal class TransitGuide private constructor(
 
     fun update(fix: LocationOutcome.Fix?, now: Instant): TransitProgress {
         val precise = fix?.takeIf { (it.accuracyMeters ?: 0f) <= PRECISE_ENOUGH }
-        if (precise != null) position = precise.point
+        if (precise != null) {
+            position = precise.point
+            positionAt = now
+        }
         advance(fix, now)
         if (precise != null && atRide(index, precise.point)) seenAt += index
         val shown = times()
         val stage = stage(shown, now)
+        if (stage is TransitStage.Walk || stage is TransitStage.Wait) {
+            nextRide(index)?.let { (i, _) -> exits[i].notOnBoard(late = !now.isBefore(plan[i].arrival)) }
+        }
         problem = if (stage == TransitStage.Arrived) null else problem(now)
         return TransitProgress(
             stage,
@@ -255,6 +264,7 @@ internal class TransitGuide private constructor(
             if (legs[index].onStreet) follow(legs[index], fix, now)
             if (!done(index, fix, now)) break
             endedAt[index] = minOf(now, expectedArrival(index))
+            if (!legs[index].onStreet) changeAfter(index)
             index++
             walkProgress = null
             walkSeen = null
@@ -262,6 +272,12 @@ internal class TransitGuide private constructor(
             offSince = null
             offWay = false
         }
+    }
+
+    /** The ride of leg [i] is over. Reached only after its planned departure, the next one cannot run by its timetable for this rider. */
+    private fun changeAfter(i: Int) {
+        val (next, _) = nextRide(i + 1) ?: return
+        if (endedAt.getValue(i).isAfter(plan[next].departure)) exits[next].notOnBoard(late = true)
     }
 
     /** Whether [here] is at the stop or on the line of the ride of leg [i]; never on foot. */
@@ -275,8 +291,7 @@ internal class TransitGuide private constructor(
         return when {
             leg == null -> TransitStage.Arrived
             leg.onStreet -> walk(leg, shown)
-            // Seen on its way, a ride stays one, though a later answer has it leave after now.
-            now.isBefore(expectedDeparture(index)) && !boarded(index) -> TransitStage.Wait(index, leg, shown[index].departure)
+            !onBoard(index, now) -> TransitStage.Wait(index, leg, shown[index].departure)
             else -> ride(leg, shown, now)
         }
     }
@@ -340,7 +355,7 @@ internal class TransitGuide private constructor(
     fun replanFrom(now: Instant, here: MapPoint?): ReplanStart {
         val i = index.coerceAtMost(legs.lastIndex)
         val leg = legs[i]
-        if (!leg.onStreet && !now.isBefore(expectedDeparture(i)) && problem?.leg != i) {
+        if (!leg.onStreet && onBoard(i, now) && problem?.leg != i) {
             return ReplanStart(leg.points.last(), leg.to, maxOf(now, expectedArrival(i)), ride = i)
         }
         // Without any position the rider is taken to be where the current leg starts: at the stop of a ride, or where the walk began.
@@ -398,8 +413,9 @@ internal class TransitGuide private constructor(
                 offWay &&
                 ride.first == i + 1 &&
                 distance(here, ride.second.points.first()) <= PLATFORM_METERS
-            // A walk towards a ride ends at the stop or when the ride is about to leave.
-            return near || atPlatform || !now.isBefore(expectedDeparture(ride.first).minusSeconds(BOARDING_SECONDS))
+            // A walk towards a ride ends at the stop, when the ride is about to leave or when the rider is taken to be on it.
+            val leaving = !now.isBefore(expectedDeparture(ride.first).minusSeconds(BOARDING_SECONDS))
+            return near || atPlatform || leaving || onBoard(ride.first, now)
         }
         // On the line the position alone says whether the rider is there yet: a vehicle later than known must not end the ride
         // a stop early (Köln Süd before Köln West).
@@ -413,6 +429,23 @@ internal class TransitGuide private constructor(
     }
 
     private fun nextRide(from: Int) = (from until legs.size).firstOrNull { !legs[it].onStreet }?.let { it to legs[it] }
+
+    /**
+     * The rider is taken to be on the ride of leg [i], the next one: seen on its way, though a later answer has it leave after now, or
+     * by its expected departure. A delay no longer confirmed keeps them waiting only until the call to get off is due without it, unless a
+     * position shows that they have not left.
+     */
+    private fun onBoard(i: Int, now: Instant): Boolean = boarded(i) ||
+        !now.isBefore(expectedDeparture(i)) ||
+        !now.isBefore(plan[i].departure) &&
+        !seenBefore(i, now) &&
+        exits[i].due(now, arrivalOf(i)) { lastStopPassed(i, it, now) }
+
+    /** A precise fix came in lately at the stop where the ride of leg [i] starts, or on the way there. */
+    private fun seenBefore(i: Int, now: Instant): Boolean {
+        val here = position?.takeIf { positionAt?.isBefore(now.minusSeconds(NOT_LEFT_SECONDS)) == false } ?: return false
+        return distance(here, legs[i].points.first()) <= AT_STOP_METERS || index < i && offSince == null
+    }
 
     /** When the ride of leg [i] is expected to leave, which the guidance goes by. */
     private fun expectedDeparture(i: Int): Instant = plan[i].departure.plusSeconds(rides.expected(legs[i]).laterDeparture)
@@ -441,8 +474,7 @@ internal class TransitGuide private constructor(
 
     /**
      * When the ride of leg [i] arrives as far as getting off goes: as expected while the delay is confirmed. After that it is sure only by
-     * the timetable, later where a position newer than that delay showed so, and earlier where an early arrival was told. Not before the
-     * ride is taken to have left.
+     * the timetable, later where a position newer than that delay showed so, and earlier where an early arrival was told.
      */
     private fun arrivalOf(i: Int): GettingOff.Arrival {
         val expected = expectedArrival(i)
@@ -450,7 +482,7 @@ internal class TransitGuide private constructor(
         val seen = tracks[i]?.delay?.takeIf { it > 0 && seenSince(i) }
         val sure = planned.plusSeconds(seen ?: minOf(0, rides.expected(legs[i]).laterArrival))
         val confirmed = confirmed(i)
-        return GettingOff.Arrival(expected, if (confirmed || !planned.isAfter(expectedDeparture(i))) expected else sure, confirmed)
+        return GettingOff.Arrival(expected, if (confirmed) expected else sure, confirmed)
     }
 
     private fun stopsLeft(i: Int, now: Instant): Int {
@@ -627,6 +659,9 @@ internal class TransitGuide private constructor(
         const val AT_STOP_METERS = 300.0
         const val FAR_METERS = 500.0
         const val FRESH_SECONDS = 45L
+
+        /** Seen at the stop this lately, the rider has not left it. */
+        const val NOT_LEFT_SECONDS = 60L
         const val GONE_SECONDS = 60L
         const val MISSED_AWAY_SECONDS = 120L
         const val MISSED_AT_STOP_SECONDS = 300L

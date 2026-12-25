@@ -23,12 +23,33 @@ internal class GettingOff {
     /** Since the call the service or a position has shown that the ride arrives later. */
     private var tooEarly = false
 
+    /** The ride cannot run by its timetable any more: only the arrival last told or seen is left to go by. */
+    private var offTimetable = false
+
+    /**
+     * Whether the call to get ready is due by [arrival] as far as it is sure, though the ride is still expected to leave: never while its
+     * delay is confirmed, nor once its timetable is out.
+     */
+    fun due(time: Instant, arrival: Arrival, lastStopPassed: (Instant) -> Boolean) = !arrival.confirmed &&
+        !tooEarly &&
+        !offTimetable &&
+        lastStopPassed(arrival.sure) &&
+        arrival.sure.epochSecond - time.epochSecond <= GET_OFF_SECONDS
+
+    /** The rider is not on board yet, so what was told was too early. [late]: too late for the ride to run by its timetable. */
+    fun notOnBoard(late: Boolean) {
+        if (called) tooEarly = true
+        if (late) offTimetable = true
+        now = false
+        ready = false
+    }
+
     /**
      * The state at [time]. [meters] to the stop where a position on the line shows them; they decide then. Else the clock does, by
      * [arrival]. [lastStopPassed] tells whether, with the ride arriving then, the stop before lies behind.
      */
     fun update(time: Instant, meters: Double?, arrival: Arrival, lastStopPassed: (Instant) -> Boolean) {
-        val at = if (tooEarly) arrival.expected else arrival.sure
+        val at = countedOn(arrival)
         val next = lastStopPassed(at)
         val seconds = at.epochSecond - time.epochSecond
         val there = next && if (meters != null) meters <= SOON_METERS else seconds <= SOON_SECONDS
@@ -43,6 +64,8 @@ internal class GettingOff {
         }
         called = called || there
     }
+
+    private fun countedOn(arrival: Arrival) = if (tooEarly || offTimetable) arrival.expected else arrival.sure
 
     private fun near(meters: Double?, seconds: Long) = seconds <= GET_OFF_SECONDS || meters != null && meters <= GET_OFF_METERS
 

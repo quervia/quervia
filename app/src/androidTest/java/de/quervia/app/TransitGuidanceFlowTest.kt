@@ -1371,28 +1371,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             waitForText("replanFailure", "Keine andere Verbindung gefunden.")
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("fällt aus")
-            // Across at a large font the departure row gives way to the message, the band and the foot.
-            if (!departureMayGiveWay() || compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isNotEmpty()) {
-                val departure = compose.onNodeWithTag("thenManeuver").inColumn().assertIsDisplayed()
-                departure.assertTextContains("ab Zollstockgürtel 08:04", substring = true)
-                val texts = departure.fetchSemanticsNode().config[SemanticsProperties.Text]
-                assertTrue("Noch Minuten bis zur Abfahrt: $texts", texts.none { "Min." in it.text })
-                assertTrue(
-                    "Abfahrt nicht durchgestrichen: $texts",
-                    texts.any { text ->
-                        text.spanStyles.any {
-                            it.item.textDecoration == TextDecoration.LineThrough && it.start == 0 && it.end == text.length
-                        }
-                    }
-                )
-                departure.assert(
-                    SemanticsMatcher("TalkBack hört „fällt aus“") { node ->
-                        node.config.getOrNull(
-                            SemanticsProperties.ContentDescription
-                        ).orEmpty().any { it.endsWith("Stadtbahn 12 fällt aus.") }
-                    }
-                )
-            }
+            assertTheDepartureRowSaysCancelled()
             compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertDoesNotExist()
             // The head's pill is the cancelled one, struck, not the plain outline of a lost ride.
             assertStruck12In("maneuver").assertIsDisplayed()
@@ -1426,53 +1405,88 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             assertTrue("Knöpfe umgebrochen: Ankunft $arrival, Beenden $stop", stop.top < arrival.bottom && stop.bottom > arrival.top)
             compose.onNodeWithTag("navigationRemaining").assertDoesNotExist()
             compose.onAllNodes(hasText("08:24") or hasText("08:23") or hasText("noch", substring = true)).assertCountEquals(0)
-            // On the map the tram is thin and grey with its cancelled pill, as the way after it; the walk to its stop leads nowhere
-            // now and is grey dots like it, none in ink. No layer of the route is dashed.
-            val map = compose.loadedMap(scenario)
-            val drawn = java.util.concurrent.atomic.AtomicReference<Map<String, Set<String?>>>()
-            val pills = java.util.concurrent.atomic.AtomicReference<Set<Pair<String?, String?>>>()
-            // The cancelled pill stands on its thin track where the free map has room for it; on a map too small for that, as
-            // upright at 2.0, the head and the row carry the line and the map has no pill.
-            val allowed = java.util.concurrent.atomic.AtomicReference<CancelledPill>()
-            val settled = runCatching {
-                compose.waitUntil(10_000) {
-                    val (mapBounds, head, foot) = guidanceBounds()
-                    scenario.onActivity { activity ->
-                        val view = findMapView(activity.window.decorView)!!
-                        val screen = android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
-                        drawn.set(
-                            listOf(ROUTE_LINE, WALKED_ROUTE, WALK_ROUTE).associateWith { layer ->
-                                map.queryRenderedFeatures(screen, layer).map { it.getStringProperty(LOOK) }.toSet()
-                            }
-                        )
-                        pills.set(
-                            map.queryRenderedFeatures(
-                                screen,
-                                ROUTE_PILLS,
-                                BOARDING_PILL
-                            ).map { it.getStringProperty("label") to it.getStringProperty("state") }.toSet()
-                        )
-                        allowed.set(cancelledPillsAllowed(activity, map, freeMap(activity, mapBounds, head, foot), home))
-                    }
-                    listOf(ROUTE_LINE, WALKED_ROUTE).all { drawn.get()[it]!!.isNotEmpty() } && allowed.get().allows(pills.get())
-                }
-            }
-            assertEquals("Strecken auf der Karte", setOf(RouteLook.CANCELLED.name), drawn.get()[ROUTE_LINE])
-            assertEquals("Fußweg zur ausgefallenen Fahrt", setOf(RouteLook.WALKED.name), drawn.get()[WALKED_ROUTE])
-            assertEquals("Fußweg in Tinte", emptySet<String?>(), drawn.get()[WALK_ROUTE])
-            assertTrue(
-                "Pille auf der Strecke: ${pills.get()}, nötig ${allowed.get()?.required}, möglich ${allowed.get()?.possible}, " +
-                    "${allowed.get()?.measured}",
-                settled.isSuccess
-            )
-            scenario.onActivity {
-                listOf(ROUTE_CASING, ROUTE_LINE, CAR_CORE, WALK_ROUTE, WALKED_ROUTE).forEach { id ->
-                    val dashes = (map.style!!.getLayer(id) as org.maplibre.android.style.layers.LineLayer).lineDasharray.value
-                    assertTrue("$id gestrichelt: ${dashes?.toList()}", dashes == null || dashes.isEmpty())
-                }
-            }
+            assertTheMapShowsTheRideCancelled(scenario)
         } finally {
             scenario.close()
+        }
+    }
+
+    /** Across at a large font the departure row gives way to the message, the band and the foot. */
+    private fun assertTheDepartureRowSaysCancelled() {
+        if (!departureMayGiveWay() || compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isNotEmpty()) {
+            val departure = compose.onNodeWithTag("thenManeuver").inColumn().assertIsDisplayed()
+            departure.assertTextContains("ab Zollstockgürtel 08:04", substring = true)
+            val texts = departure.fetchSemanticsNode().config[SemanticsProperties.Text]
+            assertTrue("Noch Minuten bis zur Abfahrt: $texts", texts.none { "Min." in it.text })
+            assertTrue(
+                "Abfahrt nicht durchgestrichen: $texts",
+                texts.any { text ->
+                    text.spanStyles.any {
+                        it.item.textDecoration == TextDecoration.LineThrough && it.start == 0 && it.end == text.length
+                    }
+                }
+            )
+            departure.assert(
+                SemanticsMatcher("TalkBack hört „fällt aus“") { node ->
+                    node.config.getOrNull(
+                        SemanticsProperties.ContentDescription
+                    ).orEmpty().any { it.endsWith("Stadtbahn 12 fällt aus.") }
+                }
+            )
+        }
+    }
+
+    /**
+     * On the map the tram is thin and grey with its cancelled pill, as the way after it; the walk to its stop leads nowhere
+     * now and is grey dots like it, none in ink. No layer of the route is dashed.
+     */
+    private fun assertTheMapShowsTheRideCancelled(scenario: ActivityScenario<MainActivity>) {
+        val map = compose.loadedMap(scenario)
+        val drawn = java.util.concurrent.atomic.AtomicReference<Map<String, Set<String?>>>()
+        val pills = java.util.concurrent.atomic.AtomicReference<Set<Pair<String?, String?>>>()
+        // The cancelled pill stands on its thin track where the free map has room for it; on a map too small for that, as
+        // upright at 2.0, the head and the row carry the line and the map has no pill.
+        val allowed = java.util.concurrent.atomic.AtomicReference<CancelledPill>()
+        val settled = runCatching {
+            compose.waitUntil(10_000) {
+                val (mapBounds, head, foot) = guidanceBounds()
+                scenario.onActivity { activity ->
+                    val view = findMapView(activity.window.decorView)!!
+                    val screen = android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
+                    drawn.set(
+                        listOf(ROUTE_LINE, WALKED_ROUTE, WALK_ROUTE).associateWith { layer ->
+                            map.queryRenderedFeatures(screen, layer).map { it.getStringProperty(LOOK) }.toSet()
+                        }
+                    )
+                    pills.set(
+                        map.queryRenderedFeatures(
+                            screen,
+                            ROUTE_PILLS,
+                            BOARDING_PILL
+                        ).map { it.getStringProperty("label") to it.getStringProperty("state") }.toSet()
+                    )
+                    allowed.set(cancelledPillsAllowed(activity, map, freeMap(activity, mapBounds, head, foot), home))
+                }
+                listOf(ROUTE_LINE, WALKED_ROUTE).all { drawn.get()[it]!!.isNotEmpty() } && allowed.get().allows(pills.get())
+            }
+        }
+        assertEquals("Strecken auf der Karte", setOf(RouteLook.CANCELLED.name), drawn.get()[ROUTE_LINE])
+        assertEquals("Fußweg zur ausgefallenen Fahrt", setOf(RouteLook.WALKED.name), drawn.get()[WALKED_ROUTE])
+        assertEquals("Fußweg in Tinte", emptySet<String?>(), drawn.get()[WALK_ROUTE])
+        assertTrue(
+            "Pille auf der Strecke: ${pills.get()}, nötig ${allowed.get()?.required}, möglich ${allowed.get()?.possible}, " +
+                "${allowed.get()?.measured}",
+            settled.isSuccess
+        )
+        assertNoRouteLayerDashed(scenario, map)
+    }
+
+    private fun assertNoRouteLayerDashed(scenario: ActivityScenario<MainActivity>, map: MapLibreMap) {
+        scenario.onActivity {
+            listOf(ROUTE_CASING, ROUTE_LINE, CAR_CORE, WALK_ROUTE, WALKED_ROUTE).forEach { id ->
+                val dashes = (map.style!!.getLayer(id) as org.maplibre.android.style.layers.LineLayer).lineDasharray.value
+                assertTrue("$id gestrichelt: ${dashes?.toList()}", dashes == null || dashes.isEmpty())
+            }
         }
     }
 

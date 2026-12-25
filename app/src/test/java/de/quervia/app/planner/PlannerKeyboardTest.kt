@@ -18,6 +18,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import de.quervia.app.JvmApplication
 import de.quervia.app.PHONE_UPRIGHT
+import de.quervia.app.sendSearch
 import de.quervia.app.ui.QuerviaTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -46,6 +47,7 @@ internal class PlannerKeyboardTest {
     private var composed = 0
     private var hold: CompletableDeferred<Unit>? = null
     private var left = 0L
+    private val sent = mutableListOf<String>()
 
     /** Android's side. [deaf], it drops every request, as it does while an earlier one is under way. */
     private var deaf = false
@@ -79,7 +81,7 @@ internal class PlannerKeyboardTest {
                 QuerviaTheme {
                     Column {
                         for (target in PointSelection.entries) {
-                            SearchField(target, endpoint = null, active = true, onFocus = {}, onType = {}, onSearch = {})
+                            SearchField(target, endpoint = null, active = true, onFocus = {}, onType = {}, onSearch = { sent += it })
                         }
                     }
                 }
@@ -151,6 +153,14 @@ internal class PlannerKeyboardTest {
         interruptOneAndTapTheNext()
         letItStay()
         assertLeft(there = true, requests = 1)
+    }
+
+    /** Two letters are too few for suggestions: only the search key can send them. */
+    @Test fun theKeyboardsSearchKeySendsWhatIsTyped() {
+        tap("startField")
+        compose.onNodeWithTag("startField").performTextInput("Au")
+        compose.sendSearch("startField")
+        compose.runOnIdle { assertEquals(listOf("Au"), sent) }
     }
 
     @Test fun aKeyboardThatOpensAfterTheSearchWasSentIsHidden() {

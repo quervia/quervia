@@ -265,18 +265,18 @@ class FailureFlowTest {
         try {
             mapReady()
             compose.onNodeWithTag("destinationField").performTextInput("Xyzzy")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             waitFor("searchEmpty")
             compose.onNodeWithTag("searchEmpty").assertTextContains("Keine Treffer für „Xyzzy“", substring = true)
             compose.onNodeWithTag("destinationField").assertTextContains("Xyzzy")
 
             compose.onNodeWithTag("destinationField").performTextClearance()
             compose.onNodeWithTag("destinationField").performTextInput("Bonn")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             compose.onNodeWithTag("searchLoading").assertTextContains("Suche nach „Bonn“", substring = true)
             compose.onNodeWithTag("destinationField").performTextClearance()
             compose.onNodeWithTag("destinationField").performTextInput("Köln Zoo")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             waitFor("searchResult")
             compose.waitUntil(10_000) { slowAnswered.get() }
             compose.waitForIdle()

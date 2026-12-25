@@ -388,6 +388,55 @@ class SpecialDaysTest(unittest.TestCase):
         )
         self.assertEqual([("E", "15:00"), ("N3", "25:10")], self.times("20261231", "E", "N3"))
 
+    def with_line_63(self, usual, eve):
+        """DELFI's line 63 runs ten times a day; the VRS has it at the usual times, on New Year's Eve at those of eve."""
+        delfi = {
+            "routes": [*DELFI["routes"], ("de:vrs:1:63_0", "swb", "63", "0")],
+            "trips": [*DELFI["trips"], ("de:vrs:1:63_0", "daily", (HBF, MARKT), every(600, 10))],
+        }
+        line = ("de:vrs:1:63", "swb", "63", "0")
+        trips = [(line[0], "normal", (HBF, MARKT), usual), (line[0], "eve", (HBF, MARKT), eve)]
+        return self.built(delfi, {"routes": [*VRS["routes"], line], "trips": [*VRS["trips"], *trips]})
+
+    def test_a_line_the_vrs_always_has_few_trips_of_keeps_all_of_delfis_and_the_others_change(self):
+        """As Bonn's line 63 on Christmas Eve; one of the few trips leaves two minutes earlier in the VRS and must not run too."""
+        report = self.with_line_63(usual=every(600, 5, 20), eve=[598, *every(620, 3, 20)])
+        self.assertEqual([("63", clock(at)[:5]) for at in every(600, 10)], self.times("20261231", "63"))
+        self.assertFalse([trip for *_, trip in self.running("20261231", "63") if trip.startswith("vrs-")])
+        self.assertEqual([("61", "08:03"), ("61", "08:13"), ("61", "08:23"), ("N3", "25:10")], self.times("20261231", "61", "N3"))
+        self.assertEqual(
+            [
+                f"Stadtwerke Bonn {day}: line 63: VRS has {count} trips, DELFI 10, and as few on most days; kept DELFI's"
+                for day, count in (("20261231", 4), ("20270101", 5))
+            ],
+            report["refused"],
+        )
+
+    def test_a_line_the_vrs_has_whole_on_the_special_day_runs_as_the_vrs_says(self):
+        self.with_line_63(usual=every(600, 5, 20), eve=every(605, 8))
+        self.assertEqual([("63", clock(at)[:5]) for at in every(605, 8)], self.times("20261231", "63"))
+
+    def test_a_line_with_few_trips_on_the_special_day_alone_has_a_special_timetable(self):
+        report = self.with_line_63(usual=every(600, 10), eve=every(600, 5, 20))
+        self.assertEqual([("63", clock(at)[:5]) for at in every(600, 5, 20)], self.times("20261231", "63"))
+        self.assertEqual([], report["refused"])
+
+    def test_a_line_delfi_gives_another_name_is_not_taken_for_a_gap_and_does_not_run_twice(self):
+        """DELFI calls the N3 "E": by name the VRS has no trip of it on any day."""
+        self.built(
+            {
+                "routes": [*DELFI["routes"], ("de:vrs:1:N3_3", "swb", "E", "3")],
+                "trips": [*DELFI["trips"], ("de:vrs:1:N3_3", "daily", (NEW, MARKT), [1450, 1480])],
+                "stops": {**STOPS, NEW: "Bonn Hbf"},
+            },
+            {
+                "routes": [*VRS["routes"], ("de:vrs:1:E", "swb", "E", "3")],
+                "trips": [*VRS["trips"], ("de:vrs:1:N3", "normal", (NEW, MARKT), [1450, 1480]), ("de:vrs:1:E", "eve", (HBF, MARKT), [900])],
+            },
+        )
+        self.assertEqual([("E", "15:00"), ("N3", "25:10")], self.times("20261231", "E", "N3"))
+        self.assertEqual([("E", "24:10"), ("E", "24:40")], self.times("20261230", "E", "N3"))
+
     def test_a_line_the_vrs_has_no_trip_of_that_day_keeps_the_operators_day_with_delfi(self):
         report = self.built(
             vrs={
@@ -423,6 +472,7 @@ class SpecialDaysTest(unittest.TestCase):
     def test_two_nearly_equal_trips_at_one_time_keep_the_operators_day_with_delfi(self):
         """The same departure in the same direction, but the VRS lets it end one stop later: neither feed has both."""
         longer = [(TRAM_66, "daily", (HBF, MARKT, DOM), [495]) if trip[0] == TRAM_66 else trip for trip in VRS["trips"]]
+        longer.append((TRAM_66, "daily", (HBF, MARKT), [515]))
         delfi = [*DELFI["trips"], (f"{TRAM_66}_0", "daily", (HBF, MARKT), [505])]
         with mock.patch.object(
             special_days.Side,

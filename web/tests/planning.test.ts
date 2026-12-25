@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
-import type { Connection, DataStatus, Leg } from "../src/api";
-import { distanceLabel, duration, mapPointLabel } from "../src/directions";
+import type { BicycleRoute, Connection, DataStatus, Leg } from "../src/api";
+import { distanceLabel, duration, instruction, mapPointLabel } from "../src/directions";
 import { isOwnPosition, positionEndpoint } from "../src/position";
 import { delayLabel, quickestSeconds, requestedTime, rideMinutes, stopLabel, timeChoice, timeLabel } from "../src/transit";
 import { footnote, hasLiveData, type NoticeState } from "../src/transitNotes";
+import { HEIDELBERG, WUPPERTAL } from "./walks";
 
 // The planning's small rules that main.ts and its parts apply to the page, without a browser.
 
@@ -71,8 +72,9 @@ describe("notices", () => {
     ...change,
   });
 
-  test("bicycle and car say what the estimate leaves out", () => {
+  test("the street modes say what the estimate leaves out", () => {
     expect(footnote(state({ mode: "bicycle" }))).toBe("Entfernung und Fahrzeit sind Schätzungen.");
+    expect(footnote(state({ mode: "walk" }))).toBe("Entfernung und Gehzeit sind Schätzungen.");
     expect(footnote(state({ mode: "car" }))).toContain("ohne aktuelle Verkehrslage");
   });
 
@@ -96,6 +98,42 @@ describe("own position as start", () => {
     expect(endpoint).toEqual({ lat: 50.94, lon: 6.96, label: "Mein Standort\u00A0· ±\u00A020\u00A0m" });
     expect(isOwnPosition(endpoint)).toBe(true);
     expect(isOwnPosition({ ...endpoint })).toBe(false);
+  });
+});
+
+describe("steps on foot", () => {
+  const read = ({ steps }: BicycleRoute) => steps.map((step, index) => instruction(step, steps[index - 1], true));
+
+  test("stairs are always named, also straight ahead", () => {
+    expect(read(HEIDELBERG)).toEqual([
+      "Los auf Ingrimstraße",
+      "Rechts abbiegen auf Zwingerstraße",
+      "Leicht links auf Burgweg",
+      "Weiter auf die Treppe",
+      "Geradeaus weiter",
+      "Rechts abbiegen auf die Treppe",
+      "Geradeaus weiter",
+      "Links abbiegen auf Altan",
+    ]);
+  });
+
+  test("stairs with a name of their own, stairs on a street, and the way on after them", () => {
+    const steps = read(WUPPERTAL);
+    expect(steps[0]).toBe("Losgehen");
+    expect(steps[5]).toBe("Weiter auf die Kieseltreppe");
+    expect(steps.slice(11, 13)).toEqual(["Weiter über die Treppe auf Hans-Joachim-Thias-Weg", "Weiter auf Hans-Joachim-Thias-Weg"]);
+  });
+
+  test("from one flight without a name to the next", () => {
+    const flight = { street: null, way: "stairs" } as const;
+    const first = { ...flight, turn: "RIGHT" } as const;
+    expect(instruction({ ...flight, turn: "LEFT" }, first, true)).toBe("Links abbiegen, weiter auf der Treppe");
+    expect(instruction({ ...flight, turn: "CONTINUE" }, first, true)).toBe("Weiter auf der Treppe");
+    expect(instruction({ ...flight, turn: "DEPART" }, undefined, true)).toBe("Los auf die Treppe");
+  });
+
+  test("a ride still sets off", () => {
+    expect(instruction({ turn: "DEPART", street: null })).toBe("Losfahren");
   });
 });
 

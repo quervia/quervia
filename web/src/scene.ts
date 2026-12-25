@@ -11,7 +11,7 @@ import { onStreet, rides, transferAfter } from "./transit";
 export interface Scene {
   endpoints: { kind: "start" | "destination"; at: Position }[];
   place: Position | null;
-  /** Rides in their line colours, the bicycle and car route in the accent ([color] null), walks dotted. */
+  /** Rides in their line colours, the bicycle and car route in the accent ([color] null), walks and the route on foot dotted. */
   lines: { coordinates: Position[]; walk: boolean; color: string | null }[];
   /** Getting on and off, in the colour of the ride. */
   stops: { at: Position; color: string }[];
@@ -31,8 +31,10 @@ export interface Shown {
   start: Point | null;
   destination: Point | null;
   place: Point | null;
-  /** The bicycle or car route while one of them is the shown mode. */
+  /** The street route while its mode is the shown one. */
   route: BicycleRoute | null;
+  /** [route] is a way on foot. */
+  onFoot: boolean;
   /** The connection the map shows while transit is the shown mode: the open trip, the row pointed at, or the first that runs. */
   connection: Connection | null;
   /** The own position and its accuracy in metres. */
@@ -49,7 +51,7 @@ export function sceneOf(shown: Shown): Scene {
   return {
     endpoints,
     place: shown.place ? at(shown.place) : null,
-    lines: shown.route ? [{ coordinates: shown.route.coordinates, walk: false, color: null }] : connectionLines(shown.connection),
+    lines: shown.route ? [{ coordinates: shown.route.coordinates, walk: shown.onFoot, color: null }] : connectionLines(shown.connection),
     ...rideStops(shown.connection),
     position: shown.position ? { at: at(shown.position), accuracy: shown.position.accuracy } : null,
   };

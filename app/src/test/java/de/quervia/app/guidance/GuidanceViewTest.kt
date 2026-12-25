@@ -160,6 +160,33 @@ class GuidanceViewTest {
         assertTrue(waiting.foot.replanEnabled)
     }
 
+    /** The notification and the strip say of the ride ahead what is known of it, and nothing known is never "pünktlich". */
+    @Test fun `the four states of a ride read apart in the notification and the strip`() {
+        fun times(delay: Long?, lastKnown: Instant? = null) = connection.legs.map { leg ->
+            val seconds = delay.takeIf { !leg.onStreet }
+            LegTimes(leg.departure.plusSeconds(seconds ?: 0), seconds, leg.arrival, seconds, lastKnown = lastKnown)
+        }
+        fun waiting(delay: Long?): Navigation {
+            val known = times(delay)
+            val shown = transit(TransitStage.Wait(1, tram12, known[1].departure), now = at(16, 59), times = known)
+            return shown.copy(transit = shown.transit!!.copy(boarding = known[1]))
+        }
+        fun second(delay: Long?) = view(waiting(delay), at(16, 59)).notification.second.substringBefore(" · Ankunft")
+        assertEquals("12: 5 Min. später", second(300))
+        assertEquals("12: 2 Min. früher", second(-120))
+        assertEquals("12: pünktlich", second(0))
+        assertEquals("12: ohne Live-Daten", second(null))
+        fun strip(delay: Long?) = departureStrip(tram12, times(delay)[1], at(16, 59), at(16, 59), 60).detail
+        assertTrue(strip(300), "17:08 statt 17:03" in strip(300))
+        assertFalse(strip(0), "ohne Live-Daten" in strip(0))
+        assertTrue(strip(null), "ohne Live-Daten" in strip(null))
+
+        val gone = TransitProblem("Stadtbahn 12 fällt aus.", certain = true, leg = 1, cancelled = true, lastKnown = at(16, 50))
+        val cancelled = view(waiting(null).let { it.copy(transit = it.transit!!.copy(problem = gone)) }, at(16, 59))
+        assertEquals("Stadtbahn 12 fällt aus (Stand${NBSP}16:50)." to "Ankunft ca. 17:49 · Slabystr.", cancelled.notification)
+        assertTrue((cancelled.head as GuidanceTop.Break).line.endsWith("(Stand${NBSP}16:50)"))
+    }
+
     @Test fun `off the planned way the head, the notification and the chip lead straight to the stop, not by a stale turn`() {
         val stale = step(metersToNext = 750.0, remaining = 1_680.0)
         val away = view(transit(TransitStage.Walk(0, stale, tram12, at(17, 3), away = 420.0), now = at(16, 59)), at(16, 59))

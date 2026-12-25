@@ -22,13 +22,6 @@ FAILING_GIT = """#!/usr/bin/env bash
 case " $* " in *" $BROKEN "*) echo "error: broken" >&2; exit "$CODE" ;; esac
 exec "$REAL_GIT" "$@"
 """
-# The first process to remove an abandoned lock is quick, the next one slow: it would remove the lock the first has taken since.
-STAGGERED_RM = """#!/usr/bin/env bash
-case "$*" in
-  *verify.lock/owner*) if mkdir "$MARKS/first" 2>/dev/null; then sleep 0.5; else sleep 1.5; fi ;;
-esac
-exec "$REAL_RM" "$@"
-"""
 FAKE_LOCK = """#!/usr/bin/env bash
 mktemp "$MARKS/run-XXXXXX"
 sleep 4
@@ -74,8 +67,7 @@ class Checkout:
         # No Android SDK: neither in the environment nor in a home folder.
         base = {key: value for key, value in os.environ.items() if key not in ("ANDROID_HOME", "ANDROID_SDK_ROOT")}
         base |= {"HOME": str(self.bin), "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "MARKS": str(self.marks)}
-        for tool in ("git", "rm"):
-            base[f"REAL_{tool.upper()}"] = shutil.which(tool) or tool
+        base["REAL_GIT"] = shutil.which("git") or "git"
         command = [str(self.folder / ".claude" / "verify.sh"), *arguments]
         run = subprocess.run(command, env=base | env, capture_output=True, text=True, timeout=120)
         self.output = run.stdout + run.stderr
@@ -294,15 +286,9 @@ class ForbiddenContentTest(unittest.TestCase):
 
 
 class RunLockTest(unittest.TestCase):
-    def test_only_one_of_two_runs_takes_over_an_abandoned_lock(self) -> None:
+    def test_only_one_of_two_runs_starts_whatever_an_older_copy_left_behind(self) -> None:
         checkout = Checkout(self)
-        lock = checkout.out / "verify.lock"
-        lock.mkdir()
-        gone = subprocess.Popen(["true"])
-        gone.wait()
-        (lock / "owner").write_text(f"{gone.pid} 12:00:00 verify.sh\n")
-        executable(checkout.bin / "rm", STAGGERED_RM)
-        executable(checkout.bin / "adb", "#!/bin/sh\nprintf 'List\\nemulator-5554\\tdevice\\n'\n")
+        (checkout.out / "verify.lock").mkdir()
         executable(checkout.folder / ".claude" / "emulator-lock.sh", FAKE_LOCK)
         env = {"VERIFY_IF_BUSY": "skip", "ANDROID_HOME": str(checkout.bin)}
         with ThreadPoolExecutor(2) as pool:
@@ -310,15 +296,14 @@ class RunLockTest(unittest.TestCase):
         self.assertEqual(len(list(checkout.marks.glob("run-*"))), 1)
         # The run without test results is red; the other one never started.
         self.assertEqual(sorted(codes), [1, 75])
-        self.assertFalse(lock.exists())
 
-    def test_a_lock_left_behind_is_taken_over_although_its_process_number_is_in_use_again(self) -> None:
+    def test_a_folder_that_cannot_be_written_to_ends_the_run_at_once(self) -> None:
         checkout = Checkout(self)
-        lock = checkout.out / "verify.lock"
-        lock.mkdir()
-        (lock / "owner").write_text(f"{os.getpid()} 12:00:00 flock verify.sh\n")
-        self.assertNotEqual(checkout.verify("--fast", VERIFY_IF_BUSY="skip")[0], 75)
-        self.assertFalse(lock.exists())
+        checkout.out.chmod(0o500)
+        self.addCleanup(checkout.out.chmod, 0o700)
+        code, results = checkout.verify("--fast", VERIFY_LOCK_WAIT="30")
+        self.assertEqual((code, results), (2, {}))
+        self.assertIn("cannot lock", checkout.output)
 
 
 if __name__ == "__main__":

@@ -17,8 +17,7 @@
 # held: one that has ended meanwhile, or whose system dialog cannot be cleared, is not handed out.
 # Ends with 75 when every emulator is still held after the wait, and with 69 when there is no usable one.
 #
-# The locks (shared.sh) are /tmp/quervia-emulator.lock for emulator-5554 and /tmp/quervia-emulator-NNNN.lock for the others. One
-# taken by hand (mkdir) is waited for; without the emulator in its owner line ("[emulator-NNNN]") the first blocks the whole pool.
+# To use an emulator by hand, run a shell under this script: the lock (take_lock in shared.sh) lasts as long as the script.
 # Everything sits in one block that bash reads completely before running it, so replacing this file while a holder
 # runs (git checkout, copy over it) cannot break that holder. Still replace it by writing a new file and mv.
 {
@@ -38,7 +37,7 @@ esac
 find_sdk
 
 say() { echo "emulator-lock: $*" >&2; }
-trap '[ -z "$SERIAL" ] || release_lock "$(lock_path "$SERIAL")"; release_lock "$GATEWAY_LOCK"' EXIT
+# With a trap bash waits for COMMAND before it ends, and so keeps the lock until then.
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -53,10 +52,11 @@ pool() {
 # clear_dialog SERIAL: a system dialog ("... isn't responding") keeps the focus from every app, so each test would fail. Ends the
 # app it names, as Back does not always close it. Fails when the dialog stays, or the windows cannot be read.
 clear_dialog() {
-  local focus process package dialog='Application (Not Responding|Error): ([^ }]+)'
-  for _ in 1 2 3; do
+  local try focus process package dialog='Application (Not Responding|Error): ([^ }]+)'
+  for try in 1 2 3 4; do
     focus=$(on "$1" dumpsys window | grep mCurrentFocus) || return 1
     [[ "$focus" =~ $dialog ]] || return 0
+    [ "$try" -lt 4 ] || return 1
     process=${BASH_REMATCH[2]}
     say "$1 shows the system dialog \"${BASH_REMATCH[0]}\", ending that app"
     # Processes are named after their package: "com.google.android.gms.persistent", "a.b:remote".
@@ -67,7 +67,6 @@ clear_dialog() {
     on "$1" input keyevent KEYCODE_HOME
     sleep 2
   done
-  return 1
 }
 
 # usable SERIAL: whether the emulator, whose lock is held, can be handed out.
@@ -85,14 +84,14 @@ wait_for() {
   shift
   if [ $((waited % 60)) = 0 ] || [ "$waited" -ge "$WAIT" ]; then
     say "$what, waited $waited of $WAIT s:"
-    for d in "$@"; do if [ -d "$d" ]; then echo "  $d: $(holder "$d")" >&2; else echo "  $d: free" >&2; fi; done
+    for d in "$@"; do echo "  $d: $(holder "$d")" >&2; done
   fi
   [ "$waited" -lt "$WAIT" ] || exit 75
   sleep 5; waited=$((waited + 5))
 }
 
 if [ -n "${QUERVIA_GATEWAY_LOCK:-}" ]; then
-  until take_lock "$GATEWAY_LOCK" "$PWD $*"; do wait_for "tests against the server already run" "$GATEWAY_LOCK"; done
+  until take_lock "$LOCKS/gateway.lock" "$PWD $*"; do wait_for "tests against the server already run" "$LOCKS/gateway.lock"; done
   exec 8>&9   # 9 is for the emulator's lock
 fi
 
@@ -102,29 +101,24 @@ while [ -z "$SERIAL" ]; do
   for s in $(pool); do [[ "$unusable" == *" $s "* ]] || candidates="$candidates $s"; done
   starts=""
   if [ -z "$candidates" ]; then
-    if [ -z "$START" ]; then
+    if [ -z "$START" ] || [[ "$unusable" == *" ${PIN:-emulator-5554} "* ]]; then
       say "no usable emulator${PIN:+ (ANDROID_SERIAL=$PIN)}; adb lists: $(listed | paste -sd, - | grep . || echo none). Start one with .claude/emulator-pool.sh start"
       exit 69
     fi
     candidates=${PIN:-emulator-5554}; starts=1
   fi
-  if [ "${candidates# }" != emulator-5554 ] && [ -d "$LOCK" ] && ! grep -qF "[emulator-" "$LOCK/owner" 2>/dev/null; then
-    wait_for "a lock that names no emulator blocks the whole pool" "$LOCK"
-    continue
-  fi
   looked=""; busy=()
   for s in $candidates; do
-    take_lock "$(lock_path "$s")" "$PWD [$s] $*" || { busy+=("$(lock_path "$s")"); continue; }
-    SERIAL=$s
-    if [ -n "$starts" ] || usable "$s"; then break; fi
-    release_lock "$(lock_path "$s")"
-    SERIAL=""; unusable="$unusable$s "; looked=1
+    take_lock "$LOCKS/$s.lock" "$PWD $*" || { busy+=("$LOCKS/$s.lock"); continue; }
+    if [ -n "$starts" ] || usable "$s"; then SERIAL=$s; break; fi
+    exec 9>&-
+    unusable="$unusable$s "; looked=1
   done
   [ -n "$SERIAL$looked" ] || wait_for "all emulators held" "${busy[@]}"
 done
 
 export ANDROID_SERIAL="$SERIAL"
-say "device $SERIAL (lock $(lock_path "$SERIAL"))"
+say "device $SERIAL (lock $LOCKS/$SERIAL.lock)"
 "$@" 8>&- 9>&-
 exit $?
 }

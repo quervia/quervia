@@ -9,6 +9,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -39,20 +40,6 @@ case "$*" in
   "emu kill") rm -r "$d" ;;
 esac
 """
-# The first process to remove an abandoned lock is quick, the next one slow: it would remove the lock the first has taken since.
-STAGGERED_RM = """#!/usr/bin/env bash
-case "$*" in
-  *.lock/owner*) if mkdir "$DEVICES/first" 2>/dev/null; then sleep 0.5; else sleep 1.5; fi ;;
-esac
-exec "$REAL_RM" "$@"
-"""
-
-
-def gone() -> int:
-    """The number of a process that has ended."""
-    process = subprocess.Popen(["true"])
-    process.wait()
-    return process.pid
 
 
 class EmulatorLockTest(unittest.TestCase):
@@ -60,18 +47,15 @@ class EmulatorLockTest(unittest.TestCase):
         self.devices = temporary.folder(self)
         self.bin = temporary.folder(self)
         self.locks = temporary.folder(self)
-        self.lock = self.locks / "emulator.lock"
-        self.lock_5556 = self.locks / "emulator-5556.lock"
-        self.gateway = self.locks / "emulator-gateway.lock"
+        self.lock = self.locks / "emulator-5554.lock"
         executable(self.bin / "adb", ADB)
         self.env = {key: value for key, value in os.environ.items() if key != "ANDROID_SERIAL" and not key.startswith("QUERVIA_")}
         self.env |= {
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
             "DEVICES": str(self.devices),
-            "QUERVIA_LOCK": str(self.lock),
+            "QUERVIA_LOCKS": str(self.locks),
             "QUERVIA_LOCK_WAIT": "0",
             "QUERVIA_NETWORK_WAIT": "0",
-            "REAL_RM": shutil.which("rm") or "rm",
         }
 
     def emulator(self, serial: str = "emulator-5554", state: str = "device", **files: str) -> Path:
@@ -81,10 +65,6 @@ class EmulatorLockTest(unittest.TestCase):
         for name, text in files.items():
             (folder / name.replace("_", "-")).write_text(text)
         return folder
-
-    def held(self, lock: Path, owner: str) -> None:
-        lock.mkdir()
-        (lock / "owner").write_text(owner)
 
     def start(self, script: str, **env: str) -> subprocess.Popen[str]:
         """The lock running SCRIPT in a process group of its own, which is gone when the test ends."""
@@ -111,66 +91,91 @@ class EmulatorLockTest(unittest.TestCase):
             self.assertLess(time.monotonic(), end, f"{path} did not appear")
             time.sleep(0.05)
 
-    def assert_free(self) -> None:
-        self.assertEqual([path.name for path in self.locks.iterdir() if path.is_dir()], [])
+    def hold(self, script: str = "sleep 300", **env: str) -> subprocess.Popen[str]:
+        """The lock, held by a command that runs SCRIPT."""
+        holder = self.start(f'touch "$DEVICES/started"; {script}', **env)
+        self.wait_for(self.devices / "started")
+        return holder
 
     def test_a_free_emulator_is_handed_out_and_free_again_afterwards(self) -> None:
         self.emulator()
         self.emulator("emulator-5556")
-        self.held(self.lock_5556, f"{os.getpid()} 12:00:00 /somewhere [emulator-5556] tests")
+        self.hold(ANDROID_SERIAL="emulator-5556")
         self.assertEqual(self.run_locked()[:2], (0, "emulator-5554"))
         self.assertEqual(self.run_locked("exit 7")[0], 7)
-        self.assertTrue(self.lock_5556.exists())
-        self.assertFalse(self.lock.exists())
+        self.assertEqual(self.run_locked()[:2], (0, "emulator-5554"))
 
     def test_a_held_emulator_is_waited_for_and_its_holder_named(self) -> None:
         self.emulator()
-        for owner in (f"{os.getpid()} 12:00:00 /somewhere [emulator-5554] tests", "by hand"):
-            with self.subTest(owner):
-                self.held(self.lock, owner)
-                code, out, err = self.run_locked()
-                self.assertEqual((code, out), (75, ""))
-                self.assertIn(owner, err)
-                shutil.rmtree(self.lock)
+        holder = self.hold("sleep 300 # the tests")
+        code, out, err = self.run_locked()
+        self.assertEqual((code, out), (75, ""))
+        self.assertRegex(err, rf"{holder.pid} .*the tests")
 
-    def test_a_lock_without_a_device_blocks_the_whole_pool(self) -> None:
+    def test_waiters_get_the_lock_one_after_the_other(self) -> None:
         self.emulator()
-        self.emulator("emulator-5556")
-        self.lock.mkdir()
-        self.assertEqual(self.run_locked()[0], 75)
-
-    def test_only_one_of_two_waiters_takes_over_an_abandoned_lock(self) -> None:
-        self.emulator()
-        self.held(self.lock, f"{gone()} 12:00:00 /somewhere [emulator-5554] tests")
-        executable(self.bin / "rm", STAGGERED_RM)
-        script = 'mkdir "$DEVICES/alone" || exit 9; sleep 3; rmdir "$DEVICES/alone"'
-        waiters = [self.start(script, QUERVIA_LOCK_WAIT="30") for _ in range(2)]
+        script = 'mkdir "$DEVICES/alone" || exit 9; sleep 1; rmdir "$DEVICES/alone"'
+        waiters = [self.start(script, QUERVIA_LOCK_WAIT="30") for _ in range(3)]
         for waiter in waiters:
             waiter.communicate(timeout=60)
-        # One after the other; 9 is a command that met the other one.
-        self.assertEqual([waiter.returncode for waiter in waiters], [0, 0])
-        self.assert_free()
+        # 9 is a command that met another one.
+        self.assertEqual([waiter.returncode for waiter in waiters], [0, 0, 0])
 
-    def test_a_killed_holder_frees_its_locks_whoever_has_its_number_and_whatever_it_left_running(self) -> None:
+    def test_a_killed_holder_frees_its_locks_whatever_it_left_running(self) -> None:
         self.emulator()
-        # Stands for a Gradle daemon or an emulator: started under the lock, and still there.
-        holder = self.start('touch "$DEVICES/started"; sleep 300', QUERVIA_GATEWAY_LOCK="1")
-        self.wait_for(self.devices / "started")
+        # What it started stands for a Gradle daemon or an emulator, and is still there.
+        holder = self.hold(QUERVIA_GATEWAY_LOCK="1")
         self.assertEqual(self.run_locked()[0], 75)
         os.kill(holder.pid, signal.SIGKILL)
         holder.wait()
-        # The number of the killed holder now belongs to a process that has nothing to do with it.
-        owner = self.lock / "owner"
-        owner.write_text(owner.read_text().replace(str(holder.pid), str(os.getpid()), 1))
         self.assertEqual(self.run_locked(QUERVIA_GATEWAY_LOCK="1")[:2], (0, "emulator-5554"))
-        self.assert_free()
 
-    def test_only_the_owner_releases_a_lock(self) -> None:
+    def test_a_holder_killed_while_it_takes_the_lock_leaves_nothing_to_clear(self) -> None:
         self.emulator()
-        other = "1 12:00:00 /somewhere [emulator-5554] tests"
-        code, _, _ = self.run_locked(f"echo '{other}' > '{self.lock}/owner'")
-        self.assertEqual(code, 0)
-        self.assertEqual((self.lock / "owner").read_text().strip(), other)
+        for program in ("date", "python3"):
+            with self.subTest(program):
+                killing = temporary.folder(self)
+                executable(killing / program, "#!/bin/sh\nkill -KILL $PPID\n")
+                code, _, _ = self.run_locked(PATH=f"{killing}{os.pathsep}{self.env['PATH']}")
+                self.assertEqual(code, -signal.SIGKILL)
+                self.assertEqual(self.run_locked()[:2], (0, "emulator-5554"))
+
+    def test_the_end_of_a_command_is_waited_for_when_the_lock_is_told_to_end(self) -> None:
+        self.emulator()
+        holder = self.hold('until [ -e "$DEVICES/end" ]; do sleep 0.1; done')
+        holder.terminate()
+        self.assertEqual(self.run_locked()[0], 75)
+        (self.devices / "end").touch()
+        self.assertEqual(holder.wait(timeout=20), 143)
+
+    @unittest.skipUnless(Path("/proc/self/fd").exists(), "the holder of a deleted file is only known on Linux")
+    def test_a_deleted_lock_file_does_not_free_a_lock_that_is_held(self) -> None:
+        self.emulator()
+        holder = self.hold(QUERVIA_GATEWAY_LOCK="1")
+        shutil.rmtree(self.locks)
+        self.assertEqual(self.run_locked()[0], 75)
+        self.assertEqual(self.run_locked(QUERVIA_GATEWAY_LOCK="1")[0], 75)
+        os.kill(holder.pid, signal.SIGKILL)
+        holder.wait()
+        self.assertEqual(self.run_locked()[:2], (0, "emulator-5554"))
+
+    def test_a_lock_file_that_is_deleted_while_it_is_being_locked_is_not_the_lock(self) -> None:
+        self.emulator()
+        # The file goes between its opening and its locking.
+        executable(self.bin / "python3", f'#!/bin/sh\nrm "{self.lock}"\nexec "{sys.executable}" "$@"\n')
+        self.assertEqual(self.run_locked()[0], 75)
+
+    def test_without_a_folder_to_write_to_it_fails_at_once(self) -> None:
+        self.emulator()
+        self.locks.chmod(0o500)
+        self.addCleanup(self.locks.chmod, 0o700)
+        for folder in (self.locks, self.locks / "missing"):
+            with self.subTest(folder):
+                begin = time.monotonic()
+                code, out, err = self.run_locked(QUERVIA_LOCKS=str(folder), QUERVIA_LOCK_WAIT="30")
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn(f"cannot lock {folder}", err)
+                self.assertLess(time.monotonic() - begin, 20)
 
     def test_without_an_emulator_only_who_starts_one_gets_the_lock(self) -> None:
         for pin in ({}, {"ANDROID_SERIAL": "emulator-5556"}):
@@ -184,14 +189,12 @@ class EmulatorLockTest(unittest.TestCase):
         code, _, err = self.run_locked()
         self.assertEqual(code, 69)
         self.assertIn("offline", err)
-        self.assert_free()
 
     def test_an_emulator_that_ended_before_its_lock_was_taken_is_not_handed_out(self) -> None:
         self.emulator(ends_after_a_look="")
         code, out, err = self.run_locked()
         self.assertEqual((code, out), (69, ""))
         self.assertIn("emulator-5554 is unusable: it has ended", err)
-        self.assert_free()
 
     def test_a_system_dialog_is_cleared_before_the_emulator_is_handed_out(self) -> None:
         for title, package in {
@@ -216,7 +219,10 @@ class EmulatorLockTest(unittest.TestCase):
         self.assertNotIn("force-stop", (self.devices / "calls").read_text())
         self.emulator()
         self.assertEqual(self.run_locked()[:2], (0, "emulator-5554"))
-        self.assert_free()
+
+    def test_a_running_emulator_that_is_unusable_is_not_handed_out_to_be_started(self) -> None:
+        self.emulator(dialog="Application Not Responding: com.android.systemui", stubborn="")
+        self.assertEqual(self.run_locked(QUERVIA_LOCK_START="1")[0], 69)
 
     def test_a_network_that_an_ended_test_switched_off_is_on_again(self) -> None:
         device = self.emulator()
@@ -232,28 +238,27 @@ class EmulatorLockTest(unittest.TestCase):
         self.assertEqual((code, out), (69, ""))
         self.assertIn("no network", err)
         self.assertIn("api.quervia.de", err)
-        self.assert_free()
 
     def test_one_run_against_the_server_at_a_time(self) -> None:
         self.emulator()
         self.emulator("emulator-5556")
-        self.start('touch "$DEVICES/started"; sleep 300', QUERVIA_GATEWAY_LOCK="1")
-        self.wait_for(self.devices / "started")
+        self.hold(QUERVIA_GATEWAY_LOCK="1")
         self.assertEqual(self.run_locked(QUERVIA_GATEWAY_LOCK="1")[0], 75)
         self.assertEqual(self.run_locked()[0], 0)
 
     def test_the_pool_stops_free_emulators_only(self) -> None:
         self.emulator()
         self.emulator("emulator-5556")
-        self.start('touch "$DEVICES/started"; sleep 300', ANDROID_SERIAL="emulator-5556")
-        self.wait_for(self.devices / "started")
+        self.hold(ANDROID_SERIAL="emulator-5556")
+        status = subprocess.run([str(ROOT / ".claude" / "emulator-pool.sh")], env=self.env, capture_output=True, text=True, timeout=60)
+        self.assertRegex(status.stdout, re.compile(r"^emulator-5554 +device +free$", re.MULTILINE))
+        self.assertRegex(status.stdout, re.compile(r"^emulator-5556 +device +held: .*sleep 300", re.MULTILINE))
         command = [str(ROOT / ".claude" / "emulator-pool.sh"), "stop"]
         run = subprocess.run(command, env=self.env, capture_output=True, text=True, timeout=60)
         self.assertEqual(run.returncode, 1)
         self.assertRegex(run.stdout, re.compile(r"^emulator-5554 stopped$", re.MULTILINE))
         self.assertRegex(run.stdout, re.compile(r"^emulator-5556 held .*keeps running$", re.MULTILINE))
         self.assertEqual([path.name for path in self.devices.glob("emulator-*")], ["emulator-5556"])
-        self.assertFalse(self.lock.exists())
 
 
 if __name__ == "__main__":

@@ -31,17 +31,18 @@ machine() {
   fi
 }
 
+# In a subshell, so that a lock which is free is held for this look only.
+state_of() ( if take_lock "$1" "emulator-pool status"; then echo free; else echo "held: $(holder "$1")"; fi )
 status() {
-  local emulators s state d
+  local emulators s state
   emulators=$(listed)
   while read -r s state; do
     [ -n "$s" ] || continue
     [ "$state" = device ] && ! booted "$s" && state="booting"
-    d=$(lock_path "$s")
-    if [ -d "$d" ]; then printf '%-15s %-8s held: %s\n' "$s" "$state" "$(holder "$d")"; else printf '%-15s %-8s free\n' "$s" "$state"; fi
+    printf '%-15s %-8s %s\n' "$s" "$state" "$(state_of "$LOCKS/$s.lock")"
   done <<< "$emulators"
   [ -n "$emulators" ] || echo "no emulator is running (.claude/emulator-pool.sh start)"
-  [ -d "$GATEWAY_LOCK" ] && echo "Tests against the server: $(holder "$GATEWAY_LOCK")"
+  echo "Tests against the server: $(state_of "$LOCKS/gateway.lock")"
   machine
 }
 
@@ -101,15 +102,14 @@ start() {
 # stop: every emulator whose lock is free is locked, killed, waited for and released, so no lock hands it out while
 # it shuts down. A held emulator is left alone (its holder may run tests).
 stop() {
-  local s d end rc=0
+  local s end rc=0
   for s in $(running); do
-    d=$(lock_path "$s")
-    take_lock "$d" "$PWD [$s] emulator-pool stop" || { echo "$s held ($(holder "$d")), keeps running"; rc=1; continue; }
+    take_lock "$LOCKS/$s.lock" "$PWD emulator-pool stop" || { echo "$s held ($(holder "$LOCKS/$s.lock")), keeps running"; rc=1; continue; }
     adb_ -s "$s" emu kill >/dev/null 2>&1
     end=$((SECONDS + 60))
     while grep -qx "$s" <<< "$(running)" && [ "$SECONDS" -lt "$end" ]; do sleep 2; done
     if grep -qx "$s" <<< "$(running)"; then echo "$s still there after 60 s" >&2; rc=1; else echo "$s stopped"; fi
-    release_lock "$d"
+    exec 9>&-
   done
   return $rc
 }

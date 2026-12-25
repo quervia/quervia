@@ -96,12 +96,12 @@ fi
 # --- One run per checkout --------------------------------------------------------------------
 # Two runs in the same checkout build into the same app/build and write the same verify-out logs: Gradle then fails
 # with "Could not write XML test results" and the logs mix (#307: the stop hook started a second run next to a
-# run started by hand). So every run (also --fast) holds .claude/verify-out/verify.lock (take_lock in shared.sh); "owner" in it
-# names the process.
+# run started by hand). So every run (also --fast) holds .claude/verify-out/verify-run.lock (take_lock in shared.sh); the
+# file stays and names the last run.
 #   VERIFY_IF_BUSY=wait (default)  wait for the other run, at most VERIFY_LOCK_WAIT seconds (default 1800)
 #   VERIFY_IF_BUSY=skip            do not wait (stop hook)
 # Either way a busy checkout ends with exit code 75 and the holder named; nothing is checked then.
-RUN_LOCK="$OUT/verify.lock"
+RUN_LOCK="$OUT/verify-run.lock"
 lock_waited=0
 until take_lock "$RUN_LOCK" "verify.sh $ORIG_ARGS"; do
   if [ "${VERIFY_IF_BUSY:-wait}" = skip ] || [ "$lock_waited" -ge "${VERIFY_LOCK_WAIT:-1800}" ]; then
@@ -111,7 +111,6 @@ until take_lock "$RUN_LOCK" "verify.sh $ORIG_ARGS"; do
   [ $((lock_waited % 60)) = 0 ] && echo "verify.sh: verify.sh already runs in this checkout ($(holder "$RUN_LOCK")), waiting …" >&2
   sleep 5; lock_waited=$((lock_waited + 5))
 done
-trap 'release_lock "$RUN_LOCK"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -285,7 +284,7 @@ elif ! files=$(changed_files) || ! test_diff=$(git diff "$BASE" -- "${TEST_DIRS[
   record FAIL checks-unchanged "no comparison with origin/main (message above)"
 else
   warn=""
-  touched=$(grep -E '^(\.claude/verify\.sh|\.claude/verify-fast\.sh|\.claude/hooks/|\.claude/settings\.json|\.claude/reliability\.md|REVIEW\.md|\.github/workflows/|\.editorconfig$|config/detekt|ruff\.toml$|mypy\.ini$|web/biome\.jsonc$)' <<< "$files" | tr '\n' ' ' | sed 's/ $//')
+  touched=$(grep -E '^(\.claude/verify\.sh|\.claude/shared\.sh|\.claude/verify-fast\.sh|\.claude/hooks/|\.claude/settings\.json|\.claude/reliability\.md|REVIEW\.md|\.github/workflows/|\.editorconfig$|config/detekt|ruff\.toml$|mypy\.ini$|web/biome\.jsonc$)' <<< "$files" | tr '\n' ' ' | sed 's/ $//')
   [ -n "$touched" ] && warn="changes checks: $touched"
   [ -n "$deleted" ] && warn="$warn; deletes tests: $deleted"
   weakened=$(echo "$test_diff" | grep -cE '^\+.*(@Ignore|assumeTrue|@unittest\.skip|skipTest\(|test\.skip|test\.fixme|describe\.skip|\.only\()' || true)

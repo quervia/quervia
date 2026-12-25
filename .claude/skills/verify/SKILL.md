@@ -19,7 +19,7 @@ Goal: the maintainer reviews evidence instead of diffs.
 - Plan around the durations (measured December 2026): `verify.sh` about 6 min in a cloud session with the Android SDK; `--device` 25–45 min per variant; CI runs the checks as three parallel jobs (`verify (android|web|rest)`, `--stage`) and stops each after 30 min, each device job after 75 min. Set a reminder for the wait instead of polling.
 - Cloud sessions run Android unit tests, lint and build where the environment has the Android SDK; without it `android` is SKIP and has to run on a device-test machine, otherwise it is not verified. Never device tests in the cloud (no KVM).
 - WARN on `checks-unchanged`: the diff changes checks or weakens tests. Explain every message in the PR.
-- One run per checkout (`.claude/verify-out/verify.lock`); a second one waits. Exit 75 means "nothing checked": repeat once the other run is done.
+- One run per checkout (`.claude/verify-out/verify-run.lock`); a second one waits. Exit 75 means "nothing checked": repeat once the other run is done.
 - CI log of a job from an earlier attempt: `gh run view <run> --attempt <n> --job <job> --log`. Without `--attempt`, `gh` prints the log of the latest attempt even for an older job ID, so a re-run failure looks green.
 
 ## 3. Emulator on a device-test machine
@@ -51,7 +51,7 @@ On a shared device machine, from any session: no `./gradlew --stop`. It also end
 
 - Copies for a comparison or an isolated test run (`git archive`): Python's `tempfile.TemporaryDirectory`, which removes what it created when the block ends.
 - Known output files: `rm` with each path written out, without `-f` or `-r`, in a shell call of its own, so that a rejection takes no other work with it.
-- Build outputs: `./gradlew clean`. Leave `.claude/verify-out/verify.lock` alone; `verify.sh` takes over a lock whose process is gone.
+- Build outputs: `./gradlew clean`. Leave `.claude/verify-out/verify-run.lock` and `~/.local/state/quervia/locks` alone: the files stay when no lock is held, and a lock ends with its process.
 - A cleanup still rejected: leave the files and name them in the report.
 
 ## 4. Against the hosted service (read-only)

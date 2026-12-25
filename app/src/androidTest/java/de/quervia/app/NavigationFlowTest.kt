@@ -512,7 +512,9 @@ class NavigationFlowTest {
             waitForNotification("Navigation läuft")
             ongoing()!!.actions.single { it.title == "Beenden" }.actionIntent.send()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
-            compose.waitUntil(5_000) { ongoing() == null }
+            compose.waitUntil("Benachrichtigung nach „Beenden“ weg", 5_000) { ongoing() == null }
+            assertNull("Navigation nach „Beenden“ vorbei", application.navigation.state.value)
+            compose.onNodeWithTag("routeDuration").assertIsDisplayed()
         } finally {
             scenario.close()
         }

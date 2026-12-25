@@ -164,7 +164,7 @@ internal class TransitGuidanceLayoutTest(private val heldAcross: Boolean) : Tran
         )
         assertWholeInView("stopAhead", next)
         // Across only the title stands fixed: "Andere Verbindungen" is the first thing in what scrolls.
-        compose.onNode(hasTestTag("replanTransit") and hasAnyAncestor(hasTestTag("timeline"))).assertExists()
+        compose.onNode(hasTestTag("replanTransit") and hasAnyAncestor(hasTestTag("timeline"))).performScrollTo().assertIsDisplayed()
     }
 
     /**

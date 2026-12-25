@@ -26,15 +26,17 @@ internal class GettingOff {
     /** The ride cannot run by its timetable any more: only the arrival last told or seen is left to go by. */
     private var offTimetable = false
 
+    /** With a delay no longer confirmed the timetable's arrival counts, not the one last told. */
+    private val byTimetable get() = !tooEarly && !offTimetable
+
     /**
      * Whether the call to get ready is due by [arrival] as far as it is sure, though the ride is still expected to leave: never while its
-     * delay is confirmed, nor once its timetable is out.
+     * delay is confirmed, nor once the timetable no longer counts.
      */
-    fun due(time: Instant, arrival: Arrival, lastStopPassed: (Instant) -> Boolean) = !arrival.confirmed &&
-        !tooEarly &&
-        !offTimetable &&
+    fun due(time: Instant, arrival: Arrival, lastStopPassed: (Instant) -> Boolean) = byTimetable &&
+        !arrival.confirmed &&
         lastStopPassed(arrival.sure) &&
-        arrival.sure.epochSecond - time.epochSecond <= GET_OFF_SECONDS
+        near(null, arrival.sure.epochSecond - time.epochSecond)
 
     /** The rider is not on board yet, so what was told was too early. [late]: too late for the ride to run by its timetable. */
     fun notOnBoard(late: Boolean) {
@@ -49,7 +51,7 @@ internal class GettingOff {
      * [arrival]. [lastStopPassed] tells whether, with the ride arriving then, the stop before lies behind.
      */
     fun update(time: Instant, meters: Double?, arrival: Arrival, lastStopPassed: (Instant) -> Boolean) {
-        val at = countedOn(arrival)
+        val at = if (byTimetable) arrival.sure else arrival.expected
         val next = lastStopPassed(at)
         val seconds = at.epochSecond - time.epochSecond
         val there = next && if (meters != null) meters <= SOON_METERS else seconds <= SOON_SECONDS
@@ -64,8 +66,6 @@ internal class GettingOff {
         }
         called = called || there
     }
-
-    private fun countedOn(arrival: Arrival) = if (tooEarly || offTimetable) arrival.expected else arrival.sure
 
     private fun near(meters: Double?, seconds: Long) = seconds <= GET_OFF_SECONDS || meters != null && meters <= GET_OFF_METERS
 

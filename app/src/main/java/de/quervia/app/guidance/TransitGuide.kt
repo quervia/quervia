@@ -241,9 +241,8 @@ internal class TransitGuide private constructor(
         if (precise != null && atRide(index, precise.point)) seenAt += index
         val shown = times()
         val stage = stage(shown, now)
-        if (stage is TransitStage.Walk || stage is TransitStage.Wait) {
-            nextRide(index)?.let { (i, _) -> exits[i].notOnBoard(late = !now.isBefore(plan[i].arrival)) }
-        }
+        val boarding = nextRide(index)?.first?.takeIf { stage !is TransitStage.Ride }
+        if (boarding != null) exits[boarding].notOnBoard(late = !now.isBefore(plan[boarding].arrival))
         problem = if (stage == TransitStage.Arrived) null else problem(now)
         return TransitProgress(
             stage,
@@ -253,7 +252,7 @@ internal class TransitGuide private constructor(
             shown,
             now,
             tracks.getOrNull(index)?.traveled?.takeIf { it > 0.0 && stage is TransitStage.Ride },
-            boarding = nextRide(index)?.takeIf { stage !is TransitStage.Ride }?.let { shown[it.first] }
+            boarding = boarding?.let { shown[it] }
         )
     }
 
@@ -432,12 +431,15 @@ internal class TransitGuide private constructor(
 
     /**
      * The rider is taken to be on the ride of leg [i], the next one: seen on its way, though a later answer has it leave after now, or
-     * by its expected departure. A delay no longer confirmed keeps them waiting only until the call to get off is due without it, unless a
-     * position shows that they have not left.
+     * by its expected departure, or by the timetable where that has to do.
      */
-    private fun onBoard(i: Int, now: Instant): Boolean = boarded(i) ||
-        !now.isBefore(expectedDeparture(i)) ||
-        !now.isBefore(plan[i].departure) &&
+    private fun onBoard(i: Int, now: Instant): Boolean = boarded(i) || !now.isBefore(expectedDeparture(i)) || onBoardByTimetable(i, now)
+
+    /**
+     * A delay no longer confirmed keeps the rider waiting for the ride of leg [i] only until the call to get off is due without it, unless
+     * a position shows that they have not left.
+     */
+    private fun onBoardByTimetable(i: Int, now: Instant): Boolean = !now.isBefore(plan[i].departure) &&
         !seenBefore(i, now) &&
         exits[i].due(now, arrivalOf(i)) { lastStopPassed(i, it, now) }
 
@@ -660,7 +662,7 @@ internal class TransitGuide private constructor(
         const val FAR_METERS = 500.0
         const val FRESH_SECONDS = 45L
 
-        /** Seen at the stop this lately, the rider has not left it. */
+        /** Seen this lately at the stop or on the way there, the rider has not left with the ride. */
         const val NOT_LEFT_SECONDS = 60L
         const val GONE_SECONDS = 60L
         const val MISSED_AWAY_SECONDS = 120L

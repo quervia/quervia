@@ -177,13 +177,13 @@ function worstDelay(connection: Connection): { label: string | null; partly: str
   return { label: delayLabel(worst), partly: all.every(known) ? "" : PARTLY };
 }
 
-/** One line on the collapsed card: a cancellation first, else the largest live delay of its rides, or null without live data. */
-export function liveSummary(connection: Connection): string | null {
+/** One line on the collapsed card: a cancellation first, else the largest live delay of its rides, or null without live data; [day] as for the times beside it. */
+export function liveSummary(connection: Connection, day: number): string | null {
   const all = rides(connection);
   if (cancelled(connection)) {
     const gone = all.filter((leg) => leg.cancelled);
     const which = gone.length === all.length ? "" : `: ${gone.map(lineLabel).join(", ")}`;
-    return `Fällt aus${which}${lastKnownNote(gone, connection.departure)}`;
+    return `Fällt aus${which}${lastKnownNote(gone, day)}`;
   }
   const live = worstDelay(connection);
   if (!live) return null;
@@ -299,9 +299,11 @@ export function punctuality(connection: Connection): { text: string; late: boole
 
 /**
  * The first ride the live times leave too little time to reach: the ride before it arrives, plus the walk between them, after it
- * leaves. As the app's endangeredConnection; with planned times it never holds.
+ * leaves. As the app's endangeredConnection; with planned times it never holds, and
+ * where a ride is cancelled the transfer no longer matters.
  */
 export function endangeredConnection(connection: Connection): Leg | null {
+  if (cancelled(connection)) return null;
   const legs = connection.legs;
   const indices = legs.map((leg, index) => (onStreet(leg) ? -1 : index)).filter((index) => index >= 0);
   for (let i = 0; i + 1 < indices.length; i++) {

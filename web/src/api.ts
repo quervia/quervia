@@ -85,11 +85,13 @@ async function within<T>(ms: number, signal: AbortSignal | undefined, ask: (sign
   }
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
 /** The JSON object in [text], or null when it holds none. */
 function jsonObject(text: string): Record<string, unknown> | null {
   try {
     const value: unknown = JSON.parse(text);
-    return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+    return isObject(value) ? value : null;
   } catch {
     return null;
   }
@@ -647,19 +649,20 @@ export function tripRef(leg: Leg): TripRef | null {
 }
 
 /**
- * The live state of up to six rides, in the order asked; null for a ride the service could not look up just now: its live data
- * are not fresh, or the lookup took too long. That says nothing about the ride, unlike a state without delays.
+ * The live state of up to six rides, in the order asked; null for a ride whose lookup took too long, and instead of them all where
+ * the service's live data are not fresh. Neither says anything about a ride, unlike a state without delays.
  */
-export async function trips(refs: TripRef[], signal?: AbortSignal): Promise<(TripStatus | null)[]> {
+export async function trips(refs: TripRef[], signal?: AbortSignal): Promise<(TripStatus | null)[] | null> {
   const answer = await post<{ live?: unknown; trips?: unknown }>("/trips", { trips: refs }, "transit", signal);
-  const list = Array.isArray(answer.trips) && answer.trips.length === refs.length ? answer.trips : null;
-  if (!list) throw new ServiceError({ kind: "invalid_answer", service: "transit" });
+  const list = Array.isArray(answer.trips) && answer.trips.every(isObject) ? answer.trips : null;
+  if (list?.length !== refs.length) throw new ServiceError({ kind: "invalid_answer", service: "transit" });
+  if (answer.live === false) return null;
   try {
-    return list.map((value) => {
-      const json = value as Record<string, unknown>;
-      if (answer.live === false || json.timedOut === true) return null;
-      return { cancelled: json.cancelled === true, departureDelay: delay(json.departureDelay), arrivalDelay: delay(json.arrivalDelay) };
-    });
+    return list.map((json) =>
+      json.timedOut === true
+        ? null
+        : { cancelled: json.cancelled === true, departureDelay: delay(json.departureDelay), arrivalDelay: delay(json.arrivalDelay) },
+    );
   } catch {
     throw new ServiceError({ kind: "invalid_answer", service: "transit" });
   }

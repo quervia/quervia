@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Access, Connection, Endpoint, Leg, TripRef, TripStatus } from "../src/api";
 import { browserClock } from "../src/clock";
 import { type Failure, ServiceError } from "../src/failures";
-import { liveSummary, notKnown, punctuality, type Wall } from "../src/transit";
+import { endangeredConnection, liveSummary, notKnown, punctuality, type Wall } from "../src/transit";
 import {
   LIVE_MAX_AGE_MS,
   LIVE_REFRESH_MS,
+  onScreen,
   type TransitChange,
   type TransitQuery,
   TransitSearch,
@@ -90,6 +91,7 @@ function setUp(visible = true) {
   const changes: TransitChange[] = [];
   const clock = {
     now: () => NOW,
+    elapsed: () => 0,
     visible: () => visible,
     every: (ms: number, run: () => void) => {
       const timer = { ms, run, stopped: false };
@@ -411,7 +413,9 @@ describe("live state of the open trip", () => {
     setup.search.open(QUICK);
     void setup.search.tick();
     await setup.tripsAsked[0].answer([{ cancelled: true, departureDelay: null, arrivalDelay: null }]);
-    expect(setup.search.state).toMatchObject({ open: null, bikeAndRide: null, connections: [FIRST] });
+    expect(setup.search.state).toMatchObject({ open: null, bikeAndRide: null });
+    // The connection on foot takes the same train.
+    expect(liveSummary(setup.search.state.connections![0], NOW)).toBe("Fällt aus: RE 5");
     expect(setup.changes.at(-1)).toEqual({ kind: "live", retired: true });
     expect(setup.timers[0].stopped).toBe(true);
   });
@@ -449,7 +453,7 @@ describe("live states as time passes", () => {
   const GONE: TripStatus = { cancelled: true, departureDelay: null, arrivalDelay: null };
   const UNTOLD: TripStatus = { cancelled: false, departureDelay: null, arrivalDelay: null };
   const MINUTE = 60_000;
-  type Told = (TripStatus | null)[] | Failure;
+  type Told = (TripStatus | null)[] | null | Failure;
 
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
@@ -469,7 +473,7 @@ describe("live states as time passes", () => {
         trips: async (refs) => {
           asked.push({ at: (Date.now() - NOW) / MINUTE, trips: refs.map((ref) => ref.trip) });
           const told = service(refs);
-          if (!Array.isArray(told)) throw new ServiceError(told);
+          if (told !== null && !Array.isArray(told)) throw new ServiceError(told);
           return told;
         },
       },
@@ -567,17 +571,17 @@ describe("live states as time passes", () => {
     await minutes(2);
     told = down;
     await minutes(4.9);
-    expect(liveSummary(search.state.open!)).toBe("Fällt aus");
+    expect(liveSummary(search.state.open!, NOW)).toBe("Fällt aus");
     // Told last at 14:02 (13:02 UTC), and it keeps that time however long the data are away.
     await minutes(0.1);
-    expect(liveSummary(search.state.open!)).toBe("Fällt aus (Stand\u00A014:02)");
+    expect(liveSummary(search.state.open!, NOW)).toBe("Fällt aus (Stand\u00A014:02)");
     expect(changes.at(-1)).toEqual({ kind: "live", retired: false });
     await minutes(50);
-    expect(liveSummary(search.state.open!)).toBe("Fällt aus (Stand\u00A014:02)");
+    expect(liveSummary(search.state.open!, NOW)).toBe("Fällt aus (Stand\u00A014:02)");
     expect(search.state.preview).toBeNull();
     // 15:00, its planned arrival.
     await minutes(3);
-    expect(liveSummary(search.state.open!)).toBeNull();
+    expect(liveSummary(search.state.open!, NOW)).toBeNull();
     expect(notKnown(search.state.open!)).toBe(true);
   });
 
@@ -587,10 +591,10 @@ describe("live states as time passes", () => {
     const { search } = await listed([trip], () => told);
     search.open(trip);
     await minutes(10);
-    expect(liveSummary(search.state.open!)).toBe("Fällt aus (Stand\u00A014:00)");
+    expect(liveSummary(search.state.open!, NOW)).toBe("Fällt aus (Stand\u00A014:00)");
     told = [UNTOLD];
     await minutes(1);
-    expect(liveSummary(search.state.open!)).toBeNull();
+    expect(liveSummary(search.state.open!, NOW)).toBeNull();
     expect(search.state.open?.legs[1]).toMatchObject({ cancelled: false, lastKnown: undefined });
     expect(search.state.preview).toBe(search.state.open);
   });
@@ -603,7 +607,7 @@ describe("live states as time passes", () => {
     await minutes(6);
     told = [GONE];
     await minutes(1);
-    expect(liveSummary(search.state.open!)).toBe("Fällt aus");
+    expect(liveSummary(search.state.open!, NOW)).toBe("Fällt aus");
   });
 
   test("the other rides of a cancelled connection go back to the timetable, only the cancelled one is marked", async () => {
@@ -614,7 +618,7 @@ describe("live states as time passes", () => {
     const { search } = await listed([trip], () => down);
     await minutes(5);
     const [aged] = search.state.connections!;
-    expect(liveSummary(aged)).toBe("Fällt aus: RE 5 (Stand\u00A014:00)");
+    expect(liveSummary(aged, NOW)).toBe("Fällt aus: RE 5 (Stand\u00A014:00)");
     expect(aged.legs.map((it) => [it.arrival, it.arrivalDelay, it.lastKnown])).toEqual([
       [at(18), null, undefined],
       [at(52), null, NOW],
@@ -624,7 +628,7 @@ describe("live states as time passes", () => {
   test("a new search without fresh data still knows the cancellation; one with fresh data takes it back", async () => {
     const answers = [cancelledTrip()];
     const { search } = await listed(answers, () => down);
-    await minutes(3);
+    await minutes(5);
     const again = async (answer: Connection) => {
       answers[0] = answer;
       search.ask(QUERY);
@@ -633,24 +637,143 @@ describe("live states as time passes", () => {
     };
     const planned = await again(cancelledTrip(false));
     expect(planned.live).toBe(false);
-    expect(liveSummary(planned)).toBe("Fällt aus (Stand\u00A014:00)");
+    expect(liveSummary(planned, NOW)).toBe("Fällt aus (Stand\u00A014:00)");
     expect(search.state.preview).toBeNull();
     const fresh = connection([leg("WALK", 14, 18, { to: FLORA }), ride("16", FLORA, BONN, 18, 60)]);
-    expect(liveSummary(await again(fresh))).toBeNull();
+    expect(liveSummary(await again(fresh), NOW)).toBeNull();
     // Taken back it stays so, also without data.
-    expect(liveSummary(await again(cancelledTrip(false)))).toBeNull();
+    expect(liveSummary(await again(cancelledTrip(false)), NOW)).toBeNull();
+  });
+
+  test("a new search answered without fresh data still shows as live what was told within the five minutes", async () => {
+    const answers = [cancelledTrip()];
+    const { search } = await listed(answers, () => down);
+    await minutes(3);
+    answers[0] = cancelledTrip(false);
+    search.ask(QUERY);
+    await minutes(0);
+    expect(search.state.connections![0].live).toBe(true);
+    expect(liveSummary(search.state.connections![0], NOW)).toBe("Fällt aus");
+    await minutes(2);
+    expect(liveSummary(search.state.connections![0], NOW)).toBe("Fällt aus (Stand\u00A014:00)");
   });
 
   test("a fresh page that names the ride as running takes the last known cancellation off the listed one", async () => {
     const answers = [cancelledTrip()];
     const { search } = await listed(answers, () => down);
     await minutes(6);
-    expect(liveSummary(search.state.connections![0])).toContain("Stand");
+    expect(liveSummary(search.state.connections![0], NOW)).toContain("Stand");
     answers[0] = connection([leg("WALK", 14, 18, { to: FLORA }), ride("16", FLORA, BONN, 18, 60)]);
     search.more("later");
     await minutes(0);
     expect(search.state.connections).toHaveLength(1);
-    expect(liveSummary(search.state.connections![0])).toBeNull();
+    expect(liveSummary(search.state.connections![0], NOW)).toBeNull();
+  });
+
+  /** Tram 16 as in [cancelledTrip], running by fresh data. */
+  const running = () => connection([leg("WALK", 14, 18, { to: FLORA }), ride("16", FLORA, BONN, 18, 60)]);
+
+  test("a fresh page within the five minutes takes a listed cancellation back at once, and for good", async () => {
+    const answers = [cancelledTrip()];
+    const { search } = await listed(answers, () => down);
+    await minutes(2);
+    answers[0] = running();
+    search.more("later");
+    await minutes(0);
+    expect(liveSummary(search.state.connections![0], NOW)).toBeNull();
+    expect(search.state.preview).toBe(search.state.connections![0]);
+    await minutes(10);
+    expect(liveSummary(search.state.connections![0], NOW)).toBeNull();
+  });
+
+  test("what the open trip learns of a ride holds for every listed connection with it", async () => {
+    // Tram 16 again, by another way to the stop.
+    const other = connection([leg("WALK", 10, 18, { to: FLORA }), ...cancelledTrip().legs.slice(1), leg("WALK", 60, 65)]);
+    let told: Told = [ON_TIME];
+    const { search } = await listed([cancelledTrip(), other], () => told);
+    search.open(search.state.connections![0]);
+    await minutes(1);
+    expect(search.state.connections!.map((it) => liveSummary(it, NOW))).toEqual(["Live: pünktlich", "Live: pünktlich"]);
+    told = [GONE];
+    await minutes(1);
+    search.close();
+    expect(search.state.connections!.map((it) => liveSummary(it, NOW))).toEqual(["Fällt aus", "Fällt aus"]);
+    await minutes(5);
+    expect(search.state.connections!.map((it) => liveSummary(it, NOW))).toEqual(Array(2).fill("Fällt aus (Stand\u00A014:02)"));
+  });
+
+  test("a cancellation learned in the open trip withdraws Bike & Ride and the rental bicycle on the same ride", async () => {
+    const slow = connection([ride("S 23", FLORA, BONN, 28, 100)]);
+    const { search } = await listed([FIRST, slow], () => [ON_TIME, GONE], [QUICK, RENTAL]);
+    search.suggest(true);
+    await minutes(0);
+    expect(search.state).toMatchObject({ bikeAndRide: QUICK, rental: RENTAL });
+    search.open(FIRST);
+    await minutes(1);
+    search.close();
+    expect(liveSummary(search.state.connections![0], NOW)).toBe("Fällt aus: RE 5");
+    expect(search.state).toMatchObject({ bikeAndRide: null, rental: null });
+    // Not offered again once RE 5 would be over.
+    await minutes(60);
+    expect(search.state).toMatchObject({ bikeAndRide: null, rental: null });
+  });
+
+  test("a suggestion's answer that cancels a ride of the open trip shows there at once", async () => {
+    const gone = connection([QUICK.legs[0], { ...QUICK.legs[1], cancelled: true }]);
+    const { search, changes } = await listed([FIRST], () => down, [gone]);
+    search.suggest(false);
+    search.open(FIRST);
+    await minutes(0);
+    expect(liveSummary(search.state.open!, NOW)).toBe("Fällt aus: RE 5");
+    expect(changes.at(-1)).toEqual({ kind: "live", retired: false });
+  });
+
+  test("a device clock set back neither keeps old states live nor stops the asking", async () => {
+    const { search, asked } = await listed([FIRST], () => down);
+    await minutes(1);
+    vi.setSystemTime(NOW - 60 * MINUTE);
+    await minutes(4);
+    expect(notKnown(search.state.connections![0])).toBe(true);
+    search.open(search.state.connections![0]);
+    await minutes(0);
+    expect(asked).toHaveLength(1);
+    vi.setSystemTime(NOW - 120 * MINUTE);
+    search.close();
+    await minutes(1);
+    search.open(search.state.connections![0]);
+    await minutes(0);
+    expect(asked).toHaveLength(2);
+  });
+
+  test("states grow old while the computer sleeps", async () => {
+    const { search } = await listed([FIRST], () => down);
+    // Timers and the time since the page was loaded may stand still meanwhile.
+    vi.setSystemTime(NOW + 60 * MINUTE);
+    search.resume();
+    expect(notKnown(search.state.connections![0])).toBe(true);
+  });
+
+  test("a service without fresh data is asked for no further group before the next minute", async () => {
+    const trip = long(8);
+    const { search, asked } = await listed([trip], () => null);
+    search.open(trip);
+    await minutes(1);
+    expect(asked).toHaveLength(1);
+    await minutes(1);
+    expect(asked).toHaveLength(2);
+  });
+
+  test("the notes speak of what is on screen: the open trip, or the list with its suggestions", async () => {
+    const planned = connection([ride("S 23", FLORA, BONN, 28, 90)], false);
+    const { search } = await listed([planned], () => down, [QUICK]);
+    expect(onScreen(search.state)).toEqual([planned]);
+    search.suggest(false);
+    await minutes(0);
+    expect(onScreen(search.state)).toEqual([planned, QUICK]);
+    search.open(planned);
+    expect(onScreen(search.state)).toEqual([planned]);
+    search.clear();
+    expect(onScreen(search.state)).toBeNull();
   });
 
   test("each ride ages by itself: the one told goes on, the other is not known", async () => {
@@ -838,5 +961,22 @@ describe("withLiveStates", () => {
     ]);
     expect(moved.arrival).toBe(at(77));
     expect(plain.legs[1].arrival).toBe(at(75));
+  });
+});
+
+describe("a cancelled connection in words", () => {
+  test("the last known time counts its day from the one the times beside it count from", () => {
+    // Asked at 23:55 for a tram at 00:10, told then that it is cancelled.
+    const evening = Date.parse("2026-11-26T22:55:00Z");
+    const tram = ride("18", FLORA, BONN, 610, 640, { cancelled: true, lastKnown: evening });
+    expect(liveSummary(connection([tram], false), evening)).toBe("Fällt aus (Stand\u00A023:55)");
+    expect(liveSummary(connection([tram], false), tram.departure)).toBe("Fällt aus (Stand\u00A023:55 (-1))");
+  });
+
+  test("no transfer is endangered where the connection does not run anyway", () => {
+    const late = ride("18", FLORA, HBF, 18, 30, { departureDelay: 600, arrivalDelay: 600 });
+    expect(endangeredConnection(connection([late, ride("RE 5", HBF, BONN, 28, 52)]))?.line).toBe("RE 5");
+    for (const lastKnown of [undefined, NOW])
+      expect(endangeredConnection(connection([late, ride("RE 5", HBF, BONN, 28, 52, { cancelled: true, lastKnown })]))).toBeNull();
   });
 });

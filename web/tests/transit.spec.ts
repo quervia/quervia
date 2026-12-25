@@ -482,6 +482,63 @@ test.describe("live state of the open connection", () => {
     await expect(trip(page).getByRole("heading")).toContainText("14:04 – 14:57");
     await expect(summary).toContainText("pünktlich");
   });
+
+  test("live times of a suggestion alone: the line below says there are some, and the rows without say so in sight", async ({ page }) => {
+    const QUICK = {
+      departure: at(10),
+      arrival: at(50),
+      cancelled: false,
+      legs: [
+        { ...walk(10, 20, { meters: 2500, to: HBF_RAIL }), mode: "BICYCLE" },
+        ride("RAIL", "RE 9", "Siegen Hbf", HBF_RAIL, BONN, 22, 50, { departureDelay: 0, arrivalDelay: 0 }),
+      ],
+    };
+    await page.clock.install({ time: NOW });
+    await page.route("**/api/status", (route) => json(route, STATUS));
+    await answerSearchAndRoute(page);
+    await page.route("**/api/transit", (route) => json(route, answer([route.request().postDataJSON().bicycle ? QUICK : FIRST])));
+    await page.route("**/api/trips", (route) =>
+      json(route, { live: true, trips: [{ cancelled: false, departureDelay: 120, arrivalDelay: 120 }] }),
+    );
+    await openPage(page);
+    await zooToDom(page);
+    await suggestions(page).getByRole("button").click();
+    await page.clock.runFor(6 * 60_000);
+    await expect(trip(page).locator(".trip-summary")).toContainText("+2 Min.");
+    await back(page).click();
+    await expect(suggestions(page).locator(".punctuality")).toHaveText("+2 Min.");
+    await expect(cards(page).nth(0).locator(".row-note")).toHaveText("ohne Live-Daten");
+    await expect(page.locator("#live-notice")).toHaveText(/^Mit Live-Daten/);
+    // Once those are old too, the line says it for all rows.
+    await page.clock.runFor(5 * 60_000);
+    await expect(page.locator("#live-notice")).toHaveText(/^Gerade keine Live-Daten/);
+    await expect(cards(page).nth(0).locator(".row-note")).toHaveCount(0);
+  });
+
+  test("around midnight the last known time of a cancellation counts its day like the times beside it", async ({ page }) => {
+    // 23:55 in Köln; the tram leaves at 00:10.
+    const evening = NOW + 595 * 60_000;
+    await page.clock.install({ time: evening });
+    await page.route("**/api/status", (route) => json(route, STATUS));
+    await answerSearchAndRoute(page);
+    const night = {
+      departure: at(610),
+      arrival: at(640),
+      cancelled: true,
+      legs: [ride("TRAM", "18", "Bonn Hbf", FLORA, BONN, 610, 640, { cancelled: true })],
+    };
+    await page.route("**/api/transit", (route) => json(route, answer([night])));
+    await page.route("**/api/trips", (route) => json(route, { error: "routing_unavailable" }, 502));
+    await openPage(page);
+    await zooToDom(page);
+    const row = cards(page).nth(0);
+    await expect(row).toContainText("Fällt aus");
+    await page.clock.runFor(6 * 60_000);
+    await expect(row.locator("s")).toHaveText("00:10 (+1) – 00:40 (+1)");
+    await expect(row.locator(".row-note")).toHaveText(/^Fällt aus \(Stand\s23:5\d\)$/);
+    await row.getByRole("button").click();
+    await expect(trip(page).locator(".trip-summary")).toContainText(/Fällt aus \(Stand\s23:5\d\)$/);
+  });
 });
 
 test.describe("Nur Nahverkehr", () => {

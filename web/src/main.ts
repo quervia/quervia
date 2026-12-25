@@ -23,6 +23,7 @@ import { TimeForm } from "./timeForm";
 import { quickestSeconds, type TransitTime } from "./transit";
 import { TransitNotes } from "./transitNotes";
 import { TransitPlanner } from "./transitPlanner";
+import { onScreen } from "./transitSearch";
 import { answerView, columnView, MODES, type Mode, modeFields, type Planned } from "./view";
 import { worldMap } from "./worldMap";
 
@@ -283,8 +284,7 @@ function showNotes() {
     mode: plan.mode,
     regionalOnly: plan.regionalOnly,
     status: dataStatus,
-    // An open trip stands in for the list, so the line speaks of that one.
-    connections: found.open ? [found.open] : found.connections,
+    connections: onScreen(found),
     rental: found.rental !== null,
   });
 }

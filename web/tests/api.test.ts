@@ -362,13 +362,15 @@ describe("answers that do not come or do not hold together", () => {
   });
 
   test("a body that is no JSON object on 200 is an invalid answer, one that breaks off no connection", async () => {
-    for (const body of ["", '{"places": [', "<html>", "null", "7"]) {
+    for (const body of ["", '{"places": [', "<html>", "null", "7", "[]"]) {
       vi.stubGlobal(
         "fetch",
         vi.fn(async () => new Response(body)),
       );
       expect(await failureOf(search("Dom", null)), body).toEqual({ kind: "invalid_answer", service: "search" });
       expect(await failureOf(walk()), body).toEqual({ kind: "invalid_answer", service: "transit" });
+      expect(await failureOf(placeAt("Dom", KOELN)), body).toEqual({ kind: "invalid_answer", service: "search" });
+      expect(await status(), body).toBeNull();
     }
     slow(new ReadableStream({ start: (stream) => stream.error(new TypeError("network error")) }));
     expect(await failureOf(search("Dom", null))).toEqual({ kind: "unreachable", service: "search" });
@@ -379,10 +381,13 @@ describe("answers that do not come or do not hold together", () => {
       [status, 10],
       [roughLocation, 5],
     ] as const) {
-      slow();
+      const signals = slow();
       const asked = outcome(ask());
-      await vi.advanceTimersByTimeAsync(seconds * 1000);
+      await vi.advanceTimersByTimeAsync(seconds * 1000 - 1);
+      expect(asked).toEqual({});
+      await vi.advanceTimersByTimeAsync(1);
       expect(asked).toEqual({ value: null });
+      expect(signals[0].aborted).toBe(true);
     }
   });
 });
@@ -534,9 +539,16 @@ describe("live state of rides", () => {
   test("where the service's own data are not fresh or a lookup took too long, nothing is said about the ride", async () => {
     const nothing = { cancelled: false, departureDelay: null, arrivalDelay: null };
     gateway(200, { live: false, trips: [nothing] });
-    expect(await trips([ref])).toEqual([null]);
+    expect(await trips([ref])).toBeNull();
     gateway(200, { live: true, trips: [{ ...nothing, timedOut: true }, nothing] });
     expect(await trips([ref, ref])).toEqual([null, nothing]);
+  });
+
+  test("an answer with something else than a ride's state in it is none, and takes no cancellation back", async () => {
+    for (const broken of ["bad", 7, null, []]) {
+      gateway(200, { live: true, trips: [broken] });
+      expect(await failureOf(trips([ref])), JSON.stringify(broken)).toEqual({ kind: "invalid_answer", service: "transit" });
+    }
   });
 
   test("rides from stops whose DELFI ids hold spaces or # are asked for, ids the gateway refuses are not", () => {

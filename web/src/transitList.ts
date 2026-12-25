@@ -45,6 +45,7 @@ export class TransitList {
   private readonly rows = new Map<Connection, HTMLLIElement>();
   private rowTheme = false;
   private hasLiveColumn = false;
+  private hasLive = false;
   /** The row under the pointer or the keyboard. */
   private pointed: Connection | null = null;
   /** Rides of the open trip whose passed stops are shown. */
@@ -236,6 +237,7 @@ export class TransitList {
     const trip = found.open !== null && listed;
     const all = [...connections, ...this.shownSuggestions()].sort((a, b) => a.departure - b.departure || a.arrival - b.arrival);
     const liveColumn = all.some((connection) => punctuality(connection) !== null);
+    const live = all.some((connection) => connection.live);
     const visible = new Set(all);
     if (this.pointed && !visible.has(this.pointed)) this.pointed = null;
     const place = trip || this.showsEarlier(all) ? [] : this.place();
@@ -248,16 +250,18 @@ export class TransitList {
     const dark = this.host.dark();
     // The tint links the row to the map; with a single row there is nothing to tell apart.
     const marked = all.length > 1 ? this.shown() : null;
+    const anew = this.rowTheme !== dark || this.hasLiveColumn !== liveColumn || this.hasLive !== live;
     const row = (connection: Connection) => {
       const existing = this.rows.get(connection);
       if (existing) {
         existing.classList.toggle("shown", connection === marked);
-        if (this.rowTheme === dark && this.hasLiveColumn === liveColumn && !renewed.has(connection)) return existing;
+        if (!anew && !renewed.has(connection)) return existing;
       }
       const item = connectionRow(connection, {
         reference: found.query?.at ?? 0,
         shown: connection === marked,
         liveColumn,
+        live,
         dark,
         note: connection === found.rental ? rentalNote(connection) : null,
         open: () => this.openTrip(this.search.latest(connection)),
@@ -279,6 +283,7 @@ export class TransitList {
     });
     this.rowTheme = dark;
     this.hasLiveColumn = liveColumn;
+    this.hasLive = live;
     this.keep(place);
     this.showPaging();
     this.pageButtons.earlier.hidden = connections.length === 0 || trip;

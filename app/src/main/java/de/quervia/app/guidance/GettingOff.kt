@@ -4,14 +4,14 @@ import java.time.Instant
 
 /**
  * When the rider of one ride is told to get off: the one place that decides it, and that remembers what was told, so that live data
- * coming and going neither repeat a call nor take it back. A call too early is a nuisance, one too late a missed stop.
+ * coming and going do not repeat a call. A call too early is a nuisance, one too late a missed stop.
  */
 internal class GettingOff {
-    /** „Gleich aussteigen“ was told; it stays so, though the arrival moves back. */
+    /** „Gleich aussteigen“ holds: it stays so, though the arrival moves back, unless „Jetzt aussteigen“ was told too early. */
     var ready = false
         private set
 
-    /** „Jetzt aussteigen“ holds: once told it stays, unless a position shows the ride still on its way. */
+    /** „Jetzt aussteigen“ holds: once told it stays, unless a position or a fresh answer shows the ride still well on its way. */
     var now = false
         private set
 
@@ -34,9 +34,14 @@ internal class GettingOff {
         val there = next && if (meters != null) meters <= SOON_METERS else seconds <= SOON_SECONDS
         if (next && near(meters, seconds)) ready = true
         if (there && tooEarly) again = true
-        if (called && !there && farOff(meters, seconds, arrival.confirmed)) tooEarly = true
-        called = called || there
         now = there || now && meters == null
+        if (called && farOff(meters, seconds, arrival.confirmed)) {
+            // From here on the arrival last told or seen counts, however old, so the timetable does not bring the call back.
+            tooEarly = true
+            now = false
+            ready = next && near(meters, seconds)
+        }
+        called = called || there
     }
 
     private fun near(meters: Double?, seconds: Long) = seconds <= GET_OFF_SECONDS || meters != null && meters <= GET_OFF_METERS
@@ -56,8 +61,8 @@ internal class GettingOff {
         const val SOON_METERS = 200.0
         private const val SOON_SECONDS = 30L
 
-        /** A call this long before the arrival was too early to do without another; nearer to it the rider is at the door. */
-        private const val TOO_EARLY_SECONDS = 90L
+        /** A call longer than this before the arrival was too early and is taken back; nearer to it the rider is at the door. */
+        private const val TOO_EARLY_SECONDS = 120L
 
         /**
          * „Gleich aussteigen“ this long before the live arrival at the stop to get off at, once it is the next stop; a ride with

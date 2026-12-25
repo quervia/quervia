@@ -113,22 +113,37 @@ class GettingOffTest {
         assertEquals(listOf(at(18, 7)), ride.ready())
     }
 
-    @Test fun liveDataThatComeAndGoNearTheExitCallTheRiderOnceMoreAndLeaveTheHeadAlone() {
+    @Test fun freshLiveDataTakeACallMadeTooEarlyOutOfTheHeadUntilTheRideArrives() {
         val answers = setOf(at(16, 58), at(17, 15), at(17, 22), at(17, 28), at(17, 34))
         val ride = guide(at(17, 45), followed = trip, live = { it in answers }, status = tram12(late(900)))
         assertEquals("${ride.heard}", listOf(at(17, 21, 30), at(17, 36, 30)), ride.now())
         assertEquals(1, ride.ready().size)
-        val heads = ride.minutes.map { it.stage }.filter { it.startsWith("ride 1") }
-        assertTrue("$heads", heads.dropWhile { "now" !in it }.all { "now" in it })
-        val left = ride.times.mapNotNull { (it.stage as? TransitStage.Ride)?.takeIf { stage -> stage.leg == 1 }?.stopsLeft }
-        assertEquals("the stops only count down", left.sortedDescending(), left)
+        // Told at 17:22 to arrive at 17:37, the ride has its stops ahead of it again, also while that is old at 17:27 and 17:33.
+        assertEquals("ride 1, 3", ride.minutes.single { it.at == at(17, 22) }.stage)
+        val heads = ride.minutes.filter { it.at >= at(17, 22) && it.stage.startsWith("ride 1") }.map { it.stage }
+        assertEquals(listOf("ride 1, 3", "ride 1, 2", "ride 1, 1, off"), heads.distinct())
+    }
+
+    @Test fun anAnswerThatNeverComesAgainLeavesTheRiderCalledAtTheArrivalItTold() {
+        val answers = setOf(at(16, 58), at(17, 23))
+        val ride = guide(at(17, 45), followed = trip, live = { it in answers }, status = tram12(late(900)))
+        assertEquals("${ride.heard}", listOf(at(17, 21, 30), at(17, 36, 30)), ride.now())
+        assertTrue(ride.minutes.filter { it.at in at(17, 23)..at(17, 36) }.none { "now" in it.stage })
+    }
+
+    @Test fun anArrivalToldALittleLaterLeavesTheCallInTheHead() {
+        // Called by the timetable for 17:22, then told to arrive at 17:24.
+        val answers = setOf(at(16, 58), at(17, 22))
+        val ride = guide(at(17, 45), followed = trip, live = { it in answers }, status = tram12(late(120)))
+        assertEquals("${ride.heard}", listOf(at(17, 21, 30)), ride.now())
+        assertEquals(listOf("ride 1, 1, off now"), listOf(22, 23).map { m -> ride.minutes.single { it.at == at(17, m) }.stage }.distinct())
     }
 
     @Test fun aPositionThatShowsTheRideStillOnItsWayTakesTheCallBackOnce() {
         val seen = mapOf(at(17, 24) to on(.6), at(17, 32) to on(1.0))
         val ride = guide(at(17, 40), seen, trip, once, status = tram12(late(900)))
         assertEquals("ride 1, 1, off now", ride.minutes.single { it.at == at(17, 23) }.stage)
-        assertFalse(ride.minutes.single { it.at == at(17, 24) }.stage.endsWith("now"))
+        assertEquals("ride 1, 2", ride.minutes.single { it.at == at(17, 24) }.stage)
         assertEquals("${ride.heard}", at(17, 21, 30), ride.now().first())
         assertEquals("${ride.heard}", 2, ride.now().size)
     }

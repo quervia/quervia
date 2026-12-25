@@ -89,3 +89,21 @@ private fun FailureOutlinedButton(label: String, tag: String, onClick: () -> Uni
         Text(label, style = Quervia.type.title.inControl(), fontWeight = FontWeight.SemiBold, color = colors.text)
     }
 }
+
+/** Whether the way shown can be planned anew: both points are set and no failure offers its own retry. */
+internal val PlannerState.recalculable get() = complete && error?.recovery != Recovery.RETRY
+
+/** Plans anew with the same points, said in the [words] of what is shown. */
+@Composable
+internal fun RecalculateButton(words: String, state: PlannerState, model: PlannerViewModel) {
+    val colors = Quervia.colors
+    OutlinedButton(
+        onClick = model::retry,
+        enabled = !state.loading,
+        shape = RoundedCornerShape(26.dp),
+        border = BorderStroke(1.dp, colors.edgeOf(!state.loading)),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("planRoute")
+    ) {
+        Text(words, color = colors.labelOf(!state.loading))
+    }
+}

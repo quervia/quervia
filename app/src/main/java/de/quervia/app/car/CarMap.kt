@@ -400,9 +400,9 @@ internal class CarMap(
      * free while controls come and go. An area told for a display before this one counts only as far as it lies on it.
      */
     private fun frame(mapView: MapView): Rect {
-        val free = Rect(0, 0, mapView.width, mapView.height)
-        listOfNotNull(visible, stable.takeIf { previewed != null }).forEach { free.intersect(it) }
-        return free
+        val whole = Rect(0, 0, mapView.width, mapView.height)
+        return listOfNotNull(visible, stable.takeIf { previewed != null })
+            .fold(whole) { area, told -> Rect(area).takeIf { it.intersect(told) } ?: area }
     }
 
     private fun follow(animate: Boolean) {

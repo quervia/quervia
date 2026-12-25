@@ -242,6 +242,52 @@ class ReplanningWordsTest {
         }
     }
 
+    /**
+     * What is said by car when the new route turns right after [turnAfter] metres and comes 3.5 s after it was asked for: [before]
+     * says how far from there the rider was up to then and [since] from then on, each with the accuracy, a position a second.
+     */
+    private fun planned(turnAfter: Double, before: List<Double>, since: List<Pair<Double, Float>>): List<Said> {
+        lateinit var voice: Voice
+        val asked = start.moved(80.0, 0.0)
+        runTest {
+            voice = Voice { currentTime }
+            val fixes = MutableSharedFlow<LocationOutcome>()
+            val session = NavigationSession(backgroundScope, guidance = { voice }, clock = { currentTime })
+            session.start(route, "Kölner Dom", preciseSource(fixes), Pace.CAR) {
+                delay(3_500)
+                eastwards(asked, turnAfter = turnAfter)
+            }
+            runCurrent()
+            for ((meters, accuracy) in before.map { it to 5f } + since) {
+                val at = asked.moved(minOf(meters, turnAfter), -maxOf(0.0, meters - turnAfter))
+                fixes.emit(LocationOutcome.Fix(at, accuracy, false))
+                advanceTimeBy(1_000)
+            }
+            session.stop()
+        }
+        return (voice.said + voice.felt).sortedBy { it.at }
+    }
+
+    private fun assertTurnTold(said: List<Said>) {
+        assertTrue("$said", said.any { "rechts abbiegen auf Domstraße" in it.text })
+        assertEquals("$said", 1, said.count { it.haptic == Haptic.RIGHT })
+    }
+
+    @Test fun aPositionThatStraysWhileTheNewRouteIsPlannedCostsNoTurn() {
+        val since = listOf(0.0 to 5f, 5.0 to 5f, 26.0 to 16f, 15.0 to 5f) + List(8) { 20.0 + 5 * it to 5f }
+        assertTurnTold(planned(turnAfter = 30.0, before = List(6) { -30.0 + 5 * it }, since = since))
+    }
+
+    @Test fun aPositionThatStraysJustBeforeTheNewRouteComesCostsNoTurn() {
+        val since = listOf(0.0 to 5f, 5.0 to 5f, 10.0 to 5f, 31.0 to 16f) + List(8) { 20.0 + 5 * it to 5f }
+        assertTurnTold(planned(turnAfter = 30.0, before = List(6) { -30.0 + 5 * it }, since = since))
+    }
+
+    @Test fun aPositionThatStraysWhileStandingBeforeTheTurnCostsNoTurn() {
+        val since = listOf(0.0 to 5f, 0.0 to 5f, 16.0 to 16f) + List(6) { 0.0 to 5f } + List(8) { 5.0 * it to 5f }
+        assertTurnTold(planned(turnAfter = 20.0, before = List(6) { 0.0 }, since = since))
+    }
+
     @Test fun whoIsAtTheDestinationMeanwhileHearsItAfterTheWordsBefore() {
         for (pace in Pace.entries) {
             for (takes in listOf(0L, 2_200L, 4_000L)) {

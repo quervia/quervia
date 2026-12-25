@@ -196,9 +196,9 @@ internal class StreetGuide(
         navigator = Navigator(fresh, pace)
         announcer = turnAnnouncer(pace, "Neue Route.", announcer.speed, clock)
         awaySince = null
-        // The rider went on while the route was planned, or stood.
-        meanwhile.forEach { (fix, at) -> navigator.update(fix, at)?.let { announcer.measure(it, at) } }
-        val progress = navigator.progress
+        // What came while the route was planned tells the speed and what to say first, each position by itself: a stray one must not
+        // count as ridden, as the way ridden never gets shorter.
+        val progress = meanwhile.map { (fix, at) -> Navigator(fresh, pace).update(fix, at)?.also { announcer.measure(it, at) } }.last()
         state.value = state.value?.copy(route = fresh, progress = progress, routeNotice = null)
         ensureActive()
         onRoute(fresh)

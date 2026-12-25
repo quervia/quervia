@@ -5,6 +5,7 @@ import type { ColumnView, PlanMessage } from "./view";
 export interface MessageActions {
   retry(): void;
   chooseTime(): void;
+  takeTransit(): void;
 }
 
 /**
@@ -78,7 +79,9 @@ export class Column {
         ? retryWith(actions.retry)
         : message.recovery === "time"
           ? { label: "Andere Zeit wählen", run: actions.chooseTime }
-          : undefined;
+          : message.recovery === "transit"
+            ? { label: "Mit Bus und Bahn", run: actions.takeTransit }
+            : undefined;
     say(this.message, message.text, message.error, action);
     this.shownMessage = key;
   }

@@ -16,6 +16,7 @@ export interface NoticeState {
 /** The line below every answer: what the estimate leaves out, or the sources of transit. */
 export function footnote({ mode, status, rental }: NoticeState): string {
   if (mode === "bicycle") return "Entfernung und Fahrzeit sind Schätzungen.";
+  if (mode === "walk") return "Entfernung und Gehzeit sind Schätzungen.";
   if (mode === "car") return "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen.";
   return [
     status?.transitAttribution ? `${status.transitAttribution}${status.feedVersion ? `${DOT}${status.feedVersion}` : ""}.` : null,

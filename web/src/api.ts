@@ -176,8 +176,11 @@ export interface RouteStep {
   towards?: string;
   towardsRef?: string;
   junction?: string;
+  /** On foot: the step leads over stairs, with their name in [street] where they have one. */
+  way?: "stairs";
 }
 
+/** A street route: by bicycle, by car or on foot. */
 export interface BicycleRoute {
   coordinates: [number, number][];
   meters: number;
@@ -234,24 +237,35 @@ function outsideSchedule(answer: Record<string, unknown>): Failure {
 
 /** The bicycle route between two points from the own GraphHopper, through the gateway's POST /route. */
 export async function bicycleRoute(start: Point, destination: Point, signal?: AbortSignal): Promise<BicycleRoute> {
-  return streetRoute(start, destination, false, signal);
+  return streetRoute(start, destination, "bicycle", signal);
 }
 
 /** The car route, without live traffic; a gateway from before car routes refuses the mode. */
 export async function carRoute(start: Point, destination: Point, signal?: AbortSignal): Promise<BicycleRoute> {
-  return streetRoute(start, destination, true, signal);
+  return streetRoute(start, destination, "car", signal);
 }
 
-async function streetRoute(start: Point, destination: Point, car: boolean, signal?: AbortSignal): Promise<BicycleRoute> {
+/** The whole way on foot; a gateway from before walking routes answers 400 to the mode. */
+export async function walkRoute(start: Point, destination: Point, signal?: AbortSignal): Promise<BicycleRoute> {
+  return streetRoute(start, destination, "walk", signal);
+}
+
+async function streetRoute(
+  start: Point,
+  destination: Point,
+  planning: "bicycle" | "car" | "walk",
+  signal?: AbortSignal,
+): Promise<BicycleRoute> {
   const body = {
     start: { lat: start.lat, lon: start.lon },
     destination: { lat: destination.lat, lon: destination.lon },
-    ...(car ? { mode: "car" } : {}),
+    ...(planning === "bicycle" ? {} : { mode: planning }),
   };
-  const planning = car ? "car" : "bicycle";
   const answer = await post<Partial<BicycleRoute>>("/route", body, "route", signal, (status, refusal) => {
+    if (status === 400 && planning === "walk") return { kind: "not_offered", what: "walk" };
     if (status !== 422) return null;
-    if (car && refusal?.error === "no_car") return { kind: "not_offered", what: "car" };
+    if (planning === "car" && refusal?.error === "no_car") return { kind: "not_offered", what: "car" };
+    if (planning === "walk" && refusal?.error === "too_far") return { kind: "too_far" };
     return notPlannable(refusal, planning, { kind: "nothing_found", planning, regionalOnly: false });
   });
   const coordinates = Array.isArray(answer.coordinates) ? answer.coordinates.filter(isPosition) : [];
@@ -269,6 +283,7 @@ function cleanStep(step: RouteStep): RouteStep {
     at: step.at,
     meters: step.meters,
     ...(typeof step.exit === "string" && /^\d+$/.test(step.exit) ? { exit: step.exit } : {}),
+    ...(step.way === "stairs" ? { way: step.way } : {}),
     ...Object.fromEntries(
       (["ref", "towards", "towardsRef", "junction"] as const).flatMap((key) => {
         const value = step[key];
@@ -589,6 +604,8 @@ export interface DataStatus {
   transitArea: string | null;
   /** Only services with car routes name an area for them; without it the page offers no car. */
   carArea: string | null;
+  /** The service plans whole ways on foot; without it the page offers no walking. */
+  walk: boolean;
   /** The active data marks long-distance trains, so transit can be planned without them. */
   regionalOnly: boolean;
   /** The active data plans with rental bicycles; [rentalAttribution] names their source. */
@@ -614,6 +631,7 @@ export async function status(signal?: AbortSignal): Promise<DataStatus | null> {
       transitAttribution: text(release.transitAttribution),
       transitArea: areas ? text(areas.transit) : text(release.planningArea),
       carArea: areas ? text(areas.car) : null,
+      walk: release.walk === true,
       regionalOnly: release.regionalOnly === true,
       rental: typeof release.rental === "object" && release.rental !== null,
       rentalAttribution: text((release.rental as Record<string, unknown> | null | undefined)?.attribution),

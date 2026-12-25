@@ -94,7 +94,7 @@ internal class AccessibilityFlowTest : AccessibilityTestBase() {
             awaitFocus(scenario, field)
             compose.onNodeWithTag(field).performClick().performTextInput(query)
             compose.awaitKeyboard(scenario)
-            compose.onNodeWithTag(field).performImeAction()
+            compose.sendSearch(field)
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
             compose.awaitKeyboardGone(scenario)
             compose.tapHit()

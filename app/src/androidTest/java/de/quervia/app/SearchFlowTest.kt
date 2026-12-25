@@ -72,7 +72,7 @@ class SearchFlowTest {
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("destinationField").performTextInput("Bonn Hauptbahnhof")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 3 }
             compose.onNodeWithText("Bahnhof · Zentrum, Bonn").assertIsDisplayed()
             compose.onNodeWithText("Bahnsteig · Zentrum, Bonn").assertIsDisplayed()
@@ -209,7 +209,7 @@ class SearchFlowTest {
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("destinationField").performTextInput("Bäckerei")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 2 }
             compose.tapHit(compose.onNodeWithText("Bäckerei · Ehrenfeld, Köln"))
             compose.onNodeWithTag("placeView").assertDoesNotExist()
@@ -413,7 +413,7 @@ class SearchFlowTest {
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("destinationField").performTextInput("Dom")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 2 }
             // Back closes the hits; the field still says what was searched.
             Espresso.closeSoftKeyboard()
@@ -474,7 +474,7 @@ class SearchFlowTest {
             compose.onNodeWithTag("destinationField").performClick()
             compose.onNodeWithTag("searchList").assertIsDisplayed()
             compose.onNodeWithTag("destinationField").performTextInput("Dom")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 2 }
             compose.onNodeWithTag("savedList").assertDoesNotExist()
             compose.onNodeWithTag("modeSwitch").assertDoesNotExist()
@@ -615,7 +615,7 @@ class SearchFlowTest {
         try {
             val map = compose.loadedMap(scenario)
             compose.onNodeWithTag("destinationField").performTextInput("Bäckerei Kraus")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1 }
             // The hits alone do not move the map.
             compose.waitForStillCamera(scenario, map)
@@ -677,7 +677,7 @@ class SearchFlowTest {
                 map.moveCamera(CameraUpdateFactory.newLatLng(above))
             }
             compose.onNodeWithTag("destinationField").performTextInput("Bäckerei Kraus")
-            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.sendSearch("destinationField")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1 }
             compose.tapHit(compose.onNodeWithText("Bäckerei · Zentrum, Bonn"))
             compose.onNodeWithTag("destinationField").assertTextContains("Bäckerei Kraus")

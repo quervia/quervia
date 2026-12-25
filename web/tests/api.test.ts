@@ -11,8 +11,10 @@ import {
   transit,
   tripRef,
   trips,
+  walkRoute,
 } from "../src/api";
 import { type Failure, ServiceError } from "../src/failures";
+import { HEIDELBERG } from "./walks";
 
 // The gateway adapter in api.ts without a browser: what goes to the gateway, what the page makes of its answers,
 // and which kind of failure each refusal is (failures.test.ts covers the wording). fetch is the only thing replaced.
@@ -302,6 +304,32 @@ describe("street routes", () => {
     ]);
   });
 
+  test("walking asks with its mode and keeps which steps are stairs, no other kind of way", async () => {
+    const sent = gateway(200, HEIDELBERG);
+    const found = await walkRoute(KOELN, BONN);
+    expect(sent).toEqual([
+      { url: "/api/route", body: { start: { lat: 50.943, lon: 6.959 }, destination: { lat: 50.7323, lon: 7.0966 }, mode: "walk" } },
+    ]);
+    expect(found).toEqual(HEIDELBERG);
+    gateway(200, { ...route, steps: [{ turn: "LEFT", street: null, at: [7.0, 50.8], meters: 5, way: "cycleway" }] });
+    expect((await bicycleRoute(KOELN, BONN)).steps).toEqual([{ turn: "LEFT", street: null, at: [7.0, 50.8], meters: 5 }]);
+  });
+
+  test("refusals of a walk: too far, no way, outside, a service that does not know the mode", async () => {
+    const walk = () => failureOf(walkRoute(KOELN, BONN));
+    gateway(422, { error: "too_far" });
+    expect(await walk()).toEqual({ kind: "too_far" });
+    gateway(422, { error: "no_route" });
+    expect(await walk()).toEqual({ kind: "nothing_found", planning: "walk", regionalOnly: false });
+    gateway(422, { error: "outside_area", points: ["destination"], area: "Deutschland" });
+    expect(await walk()).toEqual({ kind: "outside_area", planning: "walk", points: "destination", area: "Deutschland" });
+    gateway(502, { error: "routing_unavailable" });
+    expect(await walk()).toEqual({ kind: "unavailable", service: "route" });
+    gateway(400, { error: "invalid_request" });
+    expect(await walk()).toEqual({ kind: "not_offered", what: "walk" });
+    expect(await failureOf(bicycleRoute(KOELN, BONN))).toEqual({ kind: "unavailable", service: "route" });
+  });
+
   test("refusals by mode", async () => {
     gateway(422, { error: "no_route" });
     expect(await failureOf(bicycleRoute(KOELN, BONN))).toEqual({ kind: "nothing_found", planning: "bicycle", regionalOnly: false });
@@ -422,10 +450,23 @@ describe("data status", () => {
       transitAttribution: "DELFI",
       transitArea: "Deutschland",
       carArea: null,
+      walk: false,
       regionalOnly: true,
       rental: true,
       rentalAttribution: "nextbike",
     });
+  });
+
+  test("walking only where the release says so in so many words", async () => {
+    for (const [walk, offered] of [
+      [true, true],
+      [false, false],
+      ["yes", false],
+      [undefined, false],
+    ]) {
+      gateway(200, { release: { id: "r", walk } });
+      expect((await status())?.walk).toBe(offered);
+    }
   });
 
   test("without an answer the page knows nothing", async () => {

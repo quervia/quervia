@@ -21,7 +21,7 @@ import { TimeForm } from "./timeForm";
 import { quickestSeconds, type TransitTime } from "./transit";
 import { TransitNotes } from "./transitNotes";
 import { TransitPlanner } from "./transitPlanner";
-import { answerView, columnView, type Mode, modeFields, type Planned } from "./view";
+import { answerView, columnView, MODES, type Mode, modeFields, type Planned } from "./view";
 import { worldMap } from "./worldMap";
 
 /** The hint links to the Android download page, which keeps the tester password for now; true once it is public. */
@@ -33,6 +33,11 @@ const plan = {
   /** Where the next search hit or map click goes, as in the app. */
   selection: "destination" as Target,
   mode: "bicycle" as Mode,
+  /**
+   * A link asked for walking while the status was still on its way: that one answer decides, for the link's own route. Another
+   * mode, another start or destination, a swap or closing the route ends it before.
+   */
+  walkWanted: false,
   /** Kept across mode switches and new points, as in the app. */
   time: { kind: "now" } as TransitTime,
   /** "Nur Nahverkehr": transit and the Bike & Ride suggestion without long-distance trains; kept in this browser. */
@@ -142,7 +147,11 @@ const routes = new StreetRoutes(map, {
   },
 });
 
-const modes = new ModeSwitch(selectMode);
+const modes = new ModeSwitch((mode) => {
+  // Chosen by hand, so an answer still on its way no longer decides.
+  plan.walkWanted = false;
+  selectMode(mode);
+});
 const times = new TimeForm({
   current: () => plan.time,
   chosen: (time) => {
@@ -162,6 +171,7 @@ function currentScene(): Scene {
     destination: plan.destination,
     place: placeSheet.place,
     route: plan.mode === "transit" ? null : routes.of(plan.mode).route,
+    onFoot: plan.mode === "walk",
     connection: transitPlanner.list.shown(),
     position: position.located,
   });
@@ -194,9 +204,17 @@ map.on("mousemove", (event) => {
 
 // --- The column --------------------------------------------------------------------------------------------------------------
 
+/** The own service plans whole ways on foot: its status is known and says so. */
+function walkOffered(): boolean {
+  return dataStatus?.walk === true;
+}
+
 function planned(): Planned {
   const found = transitPlanner.state;
-  const street = (mode: Street) => ({ loading: routes.of(mode).loading, seconds: routes.of(mode).route?.seconds ?? null });
+  const street = (mode: Street) => {
+    const { loading, route, failure } = routes.of(mode);
+    return { loading, seconds: route?.seconds ?? null, failure: failure?.failure ?? null };
+  };
   return {
     start: plan.start,
     destination: plan.destination,
@@ -208,11 +226,17 @@ function planned(): Planned {
     destinationIsPlace: placeLike(plan.destination),
     appPagePublic: APP_PAGE_PUBLIC,
     answers: {
-      transit: { loading: found.loading, seconds: quickestSeconds(found.connections ?? []) },
+      transit: {
+        loading: found.loading,
+        seconds: quickestSeconds(found.connections ?? []),
+        failure: found.failure?.failure ?? null,
+      },
       bicycle: street("bicycle"),
+      walk: street("walk"),
       car: street("car"),
     },
     carOffered: Boolean(dataStatus?.carArea),
+    walkOffered: walkOffered(),
   };
 }
 
@@ -244,7 +268,7 @@ function render() {
   );
   routes.showCard(answer.routeCard);
   transitPlanner.list.showCard(answer.connectionsCard);
-  if (answer.message) column.showMessage(answer.message, { retry: planNow, chooseTime: () => times.open(true) });
+  if (answer.message) column.showMessage(answer.message, { retry: planNow, chooseTime: () => times.open(true), takeTransit });
   showNotes();
   column.measure();
 }
@@ -269,6 +293,8 @@ const labels = () => ({ start: plan.start?.label, destination: plan.destination?
 function setEndpoint(target: Target, endpoint: Endpoint) {
   search.stop();
   clearResults();
+  // A start missing in the link only completes its route; a point that is replaced makes it another one.
+  if (plan[target]) plan.walkWanted = false;
   if (target === "start") positionStart.stop();
   plan[target] = endpoint;
   plan.editing = false;
@@ -305,6 +331,7 @@ function reset() {
   plan.start = null;
   plan.destination = null;
   plan.editing = false;
+  plan.walkWanted = false;
   plan.selection = "destination";
   search.fill(labels());
   column.say("");
@@ -344,6 +371,7 @@ element("swap").addEventListener("click", () => {
   const { start, destination } = plan;
   if (!start || !destination) return;
   clearResults();
+  plan.walkWanted = false;
   plan.start = destination;
   plan.destination = start;
   saved.showStar();
@@ -372,6 +400,12 @@ function selectMode(mode: Mode) {
   frame();
 }
 
+/** "Mit Bus und Bahn" instead of a walk that is too far; the button goes with its message, so the keyboard moves to the mode. */
+function takeTransit() {
+  selectMode("transit");
+  modes.focus("transit");
+}
+
 // Like a new time: the shown connections were found with the other setting, so they go and the search runs again.
 notes.regionalOnly.addEventListener("click", () => {
   plan.regionalOnly = !plan.regionalOnly;
@@ -387,13 +421,18 @@ notes.regionalOnly.addEventListener("click", () => {
 /** Asks every mode at once for the chosen start and destination (as the app's plan()); the shown one first. */
 function planAll() {
   if (!plan.start || !plan.destination) return;
-  const order: Mode[] = [plan.mode, ...(["transit", "bicycle", "car"] as const).filter((mode) => mode !== plan.mode)];
+  const order: Mode[] = [plan.mode, ...MODES.filter((mode) => mode !== plan.mode)];
   for (const mode of order) {
     if (mode === "transit") transitPlanner.ask();
-    // The car only where the own service plans car routes (it says so in its status), or when it is the chosen mode (a link).
-    else if (mode === "bicycle" || dataStatus?.carArea || plan.mode === "car") routes.ask(mode);
+    else if (asked(mode)) routes.ask(mode);
   }
   showAnswer();
+}
+
+/** The car and walking only where the own service's status says that it plans them, the car also as the chosen mode (a link). */
+function asked(mode: Street): boolean {
+  if (mode === "walk") return walkOffered();
+  return mode === "bicycle" || Boolean(dataStatus?.carArea) || plan.mode === "car";
 }
 
 /** "Erneut versuchen": only the shown mode is asked again. */
@@ -415,8 +454,9 @@ element("refresh").addEventListener("click", askTransitAgain);
 /** A planning failure, kept for its mode: a point outside the data is pre-selected for the next search or map click. */
 function planningFailed(found: ServiceError) {
   if (found.recovery === "start" || found.recovery === "destination") plan.selection = found.recovery;
-  // Maintenance ends with a data switch; the shown data stand must follow it.
-  if (found.failure.kind === "maintenance") refreshStatus();
+  // Maintenance ends with a data switch; the shown data stand must follow it. A service that no longer knows walks says so there.
+  const { failure } = found;
+  if (failure.kind === "maintenance" || (failure.kind === "not_offered" && failure.what === "walk")) refreshStatus();
 }
 
 /** The shown mode's answer: the column as the state says, then the route or the connections themselves. */
@@ -439,9 +479,23 @@ function refreshStatus() {
     if (answer) dataStatus = answer;
     // Car routes where the status names a car area that was not known when the route was asked for.
     if (dataStatus?.carArea && plan.start && plan.destination && routes.unasked("car")) routes.ask("car");
+    if (answer) offerWalk(answer.walk);
+    // Without an answer too: a later status must not change the mode of a page in use.
+    plan.walkWanted = false;
     if (plan.mode === "car") showAnswer();
     else render();
   });
+}
+
+/** The field for walking comes with a service that plans it, also after the other modes were asked, and goes with it. */
+function offerWalk(offered: boolean) {
+  if (offered) {
+    if (plan.start && plan.destination && routes.unasked("walk")) routes.ask("walk");
+    if (plan.walkWanted) selectMode("walk");
+  } else {
+    routes.drop("walk");
+    if (plan.mode === "walk") selectMode("bicycle");
+  }
 }
 
 // --- Route to and from the app -------------------------------------------------------------------------------------------------
@@ -463,12 +517,16 @@ function openSharedRoute() {
     search.say("Der Link enthält keine gültige Route. Ziel bitte suchen oder auf der Karte wählen.", true);
     return;
   }
-  if (route.mode !== plan.mode) {
-    plan.mode = route.mode;
+  // Walking has no field until the service offers it: the link opens with the bicycle.
+  const mode = route.mode === "walk" && !walkOffered() ? "bicycle" : route.mode;
+  if (mode !== plan.mode) {
+    plan.mode = mode;
     render();
   }
   if (route.start) setEndpoint("start", route.start);
   setEndpoint("destination", route.destination);
+  // offerWalk() switches over once the status asked for at the start says so.
+  plan.walkWanted = route.mode === "walk" && !walkOffered() && statusRequest !== null;
 }
 
 // --- Start -------------------------------------------------------------------------------------------------------------------

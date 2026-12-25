@@ -44,6 +44,7 @@ internal object RouteLink {
         val mode = when (parts["mode"]) {
             "transit" -> TravelMode.TRANSIT
             "car" -> TravelMode.CAR
+            "walk" -> TravelMode.WALK
             else -> TravelMode.BICYCLE
         }
         return SharedRoute(point(parts, "from"), destination, mode)

@@ -1,4 +1,5 @@
 import { distanceLabel, duration } from "./directions";
+import { NBSP } from "./text";
 import { dayLabel } from "./transit";
 
 /**
@@ -27,8 +28,10 @@ export type Failure =
   | { kind: "outside_schedule"; days: [string, string] | null }
   /** The service planned and found nothing for [planning]; with [regionalOnly] transit was asked without long-distance trains. */
   | { kind: "nothing_found"; planning: Planning; regionalOnly: boolean }
+  /** The way on foot is longer than the service plans. */
+  | { kind: "too_far" }
   /** The service does not plan this at the moment, or a gateway from before it does not know it. */
-  | { kind: "not_offered"; what: "car" | "regional_only" | "bike_and_ride" | "rental" }
+  | { kind: "not_offered"; what: "car" | "walk" | "regional_only" | "bike_and_ride" | "rental" }
   /** Every Bike & Ride connection took longer than cycling the whole way; the way by bicycle where the gateway sends it. */
   | { kind: "cycling_faster"; seconds: number | null; meters: number | null }
   /** Anything else that went wrong while the page did [task]. */
@@ -38,10 +41,10 @@ export type Failure =
 export type Service = "search" | "route" | "transit";
 
 /** What was planned: a street mode, transit, transit with the own bicycle to the first stop ("park") or with a rental bicycle. */
-export type Planning = "bicycle" | "car" | "transit" | "park" | "rental";
+export type Planning = "bicycle" | "car" | "walk" | "transit" | "park" | "rental";
 
-/** What can make the next attempt succeed, as the app's Recovery: ask again, choose another time, start or destination, or nothing. */
-export type Recovery = "retry" | "time" | "start" | "destination" | "none";
+/** What can make the next attempt succeed, as the app's Recovery: ask again, choose another time, start or destination, take bus and train instead ("transit"), or nothing. */
+export type Recovery = "retry" | "time" | "transit" | "start" | "destination" | "none";
 
 export interface Explanation {
   text: string;
@@ -54,6 +57,7 @@ const SERVICE_NAMES: Record<Service, string> = { search: "Suchdienst", route: "R
 const PLANS: Record<Planning, string> = {
   bicycle: "Fahrradrouten planen",
   car: "Autorouten planen",
+  walk: "Fußwege planen",
   transit: "ÖPNV planen",
   park: "Rad + ÖPNV planen",
   rental: "mit Leihrad planen",
@@ -102,6 +106,11 @@ export function explain(failure: Failure): Explanation {
     }
     case "nothing_found":
       return nothingFound(failure.planning, failure.regionalOnly);
+    case "too_far":
+      return {
+        text: `Zu Fuß ist das zu weit: Fußwege gibt es bis 6${NBSP}Stunden, das sind etwa 25${NBSP}km.`,
+        recovery: "transit",
+      };
     case "not_offered":
       return { text: NOT_OFFERED[failure.what], recovery: "none" };
     case "cycling_faster": {
@@ -139,6 +148,8 @@ function nothingFound(planning: Planning, regionalOnly: boolean): Explanation {
       };
     case "car":
       return { text: "Für diese Punkte wurde keine Autoroute gefunden. Start oder Ziel an einer anderen Stelle wählen.", recovery: "none" };
+    case "walk":
+      return { text: "Für diese Punkte wurde kein Fußweg gefunden. Start oder Ziel an einer anderen Stelle wählen.", recovery: "none" };
     case "transit":
       return {
         text: regionalOnly
@@ -156,6 +167,7 @@ function nothingFound(planning: Planning, regionalOnly: boolean): Explanation {
 
 const NOT_OFFERED: Record<Extract<Failure, { kind: "not_offered" }>["what"], string> = {
   car: "Der eigene Dienst plant gerade keine Autorouten. Fahrrad oder ÖPNV wählen.",
+  walk: "Der eigene Dienst plant gerade keine Fußwege. Fahrrad oder ÖPNV wählen.",
   regional_only:
     "Der eigene Dienst kann gerade nicht nur mit Nahverkehr planen. „Nur Nahverkehr“ ausschalten, um alle Verbindungen zu sehen.",
   bike_and_ride: "Der eigene Dienst plant Rad + ÖPNV noch nicht.",

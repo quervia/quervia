@@ -32,7 +32,6 @@ import de.quervia.app.map.stopTextSize
 import de.quervia.app.transit.TripSheet
 import de.quervia.app.ui.COLUMN_WIDTH
 import de.quervia.app.ui.ModeSwitch
-import de.quervia.app.ui.Panel
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.StatusBarGround
 import de.quervia.app.ui.TripMapFit
@@ -132,7 +131,8 @@ private fun ColumnScope.PlannerColumn(planner: Planner) {
     val panelShown = state.view == PlannerView.ROUTE || state.view == PlannerView.CHOOSING
     val chipsInPanel = state.chipsShown && panelShown && fieldsCrowdTheColumn(state)
     if (state.chipsShown && !chipsInPanel) ColumnChips(planner, Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
-    state.locationNotice?.let { LocationNotice(it, model::dismissLocationNotice, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+    // Fixed above the panel, a notice would leave it no height below the open fields: it scrolls with the panel, where there is one.
+    if (!panelShown) ColumnNotices(planner, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     ColumnSheet(planner, chipsInPanel)
     if (state.modeSwitchShown) ModeSwitch(state, model::selectMode, column = true)
 }
@@ -145,7 +145,10 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
     val placeView = state.placeView
     val trip = state.trip
     val rest = Modifier.weight(1f)
-    val chips: @Composable () -> Unit = { ColumnChips(planner, Modifier.padding(bottom = 10.dp)) }
+    val top: @Composable () -> Unit = {
+        ColumnNotices(planner, Modifier.padding(bottom = 10.dp))
+        if (chipsInPanel) ColumnChips(planner, Modifier.padding(bottom = 10.dp))
+    }
     when {
         placeView != null -> PlannerPlace(planner, placeView, column = true, modifier = rest)
         trip != null -> TripSheet(
@@ -179,7 +182,7 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
             notesOpen = planner.scrolls.notesOpen,
             column = true,
             modifier = rest,
-            top = chips.takeIf { chipsInPanel }
+            top = top
         )
         else -> SavedColumn(state.saved, choose = planner.released<Endpoint> { model.chooseSaved(it) }, modifier = rest)
     }
@@ -253,8 +256,8 @@ private fun ColumnScope.UprightMap(planner: Planner, style: String, frame: MapFr
 }
 
 /**
- * The quick choices and the note on the own position over the map. They scroll within the map, so large system fonts never push
- * hits or hints under the panel below it.
+ * The quick choices and the notes on walking and on the own position over the map. They scroll within the map, so large system
+ * fonts never push hits or hints under the panel below it.
  */
 @Composable
 private fun MapHints(planner: Planner, frame: MapFrame, bottomInset: Dp) {
@@ -264,16 +267,23 @@ private fun MapHints(planner: Planner, frame: MapFrame, bottomInset: Dp) {
             .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (state.chipsShown) {
-            val chipScroll = rememberScrollState()
-            Row(
-                Modifier.fadeAfter(
-                    chipScroll
-                ).horizontalScroll(chipScroll).onGloballyPositioned { frame.topControlsEnd = it.boundsInWindow().bottom },
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) { QuickChips(planner) }
+        val walkNotice = state.walkNotice
+        if (state.chipsShown || walkNotice != null) {
+            Column(
+                Modifier.onGloballyPositioned { frame.topControlsEnd = it.boundsInWindow().bottom },
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (state.chipsShown) {
+                    val chipScroll = rememberScrollState()
+                    Row(
+                        Modifier.fadeAfter(chipScroll).horizontalScroll(chipScroll),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) { QuickChips(planner) }
+                }
+                walkNotice?.let { MapNotice(it, "walkNotice", planner.model::dismissWalkNotice) }
+            }
         }
-        state.locationNotice?.let { LocationNotice(it, planner.model::dismissLocationNotice) }
+        state.locationNotice?.let { MapNotice(it, "locationNotice", planner.model::dismissLocationNotice) }
     }
 }
 
@@ -334,7 +344,7 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     val inset = remember(state.trip) { state.trip?.inset() }
     val density = LocalDensity.current
     // The chosen trip's route is framed beside its inset, on the side of the free map that leaves the route the larger scale.
-    val free = frame.cover(beside, listShown = state.listShown, chipsShown = state.chipsShown)
+    val free = frame.cover(beside, listShown = state.listShown, topCovered = state.chipsShown || state.walkNotice != null)
     val mapSize = frame.map?.size
     val route = state.mapRoute
     // The names of where the route's rides begin and end keep 16 dp from the free map's edges, as the framing keeps them.
@@ -389,17 +399,6 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
         }
         // Planning has no following to end.
         NeedleInCorner(main, free?.top, free?.right, card?.card) {}
-    }
-}
-
-@Composable
-private fun LocationNotice(notice: String, dismiss: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Quervia.colors
-    Panel(modifier) {
-        Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(notice, Modifier.weight(1f).testTag("locationNotice"), style = Quervia.type.note)
-            TextButton(onClick = dismiss, modifier = Modifier.testTag("dismissLocationNotice")) { Text("OK", color = colors.accent) }
-        }
     }
 }
 

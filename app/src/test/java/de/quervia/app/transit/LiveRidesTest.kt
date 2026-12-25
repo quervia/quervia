@@ -54,6 +54,18 @@ class LiveRidesTest {
         assertEquals(" (nicht für alle Fahrten)", rides.shown(aged).partly)
     }
 
+    @Test fun aConnectionIsLiveOnlyWhereSomethingIsKnownOfItsRides() = runTest {
+        // Planned with live data that say nothing about these rides.
+        assertFalse(rides.hear(listOf(connection.copy(live = true))).single().live)
+        told(tram12 to late(null))
+        assertFalse(rides.shown(connection).live)
+        told(tram12 to cancelled)
+        assertTrue(rides.shown(connection).live)
+        // Of a way on foot nothing live can be known.
+        val walk = connection.copy(legs = connection.legs.take(1), live = true)
+        assertFalse(rides.hear(listOf(walk)).single().live)
+    }
+
     @Test fun settingTheDeviceClockBackKeepsNoDelayAlive() = runTest {
         told(tram12 to late(120))
         elapsed += LiveRides.MAX_AGE_MS

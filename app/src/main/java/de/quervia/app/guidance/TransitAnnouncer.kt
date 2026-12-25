@@ -75,9 +75,15 @@ internal class TransitAnnouncer(private var opening: String? = null, private val
             is TransitStage.Ride -> stage.announcement()
             TransitStage.Arrived -> Announcement("Ziel erreicht.", Haptic.ARRIVE)
         }
-        val repeated = (stage is TransitStage.Wait || stage is TransitStage.Ride && !stage.exitSoon) &&
-            saidAt.put(key, announcement.text) == announcement.text
-        return if (repeated) null else opened(announcement)
+        return if (isOld(stage, key, announcement.text)) null else opened(announcement)
+    }
+
+    /** Notes that [text] is said at [stage]; true where it is no news there. */
+    private fun isOld(stage: TransitStage, key: String, text: String): Boolean {
+        val before = saidAt.put(key, text)
+        val ahead = stage is TransitStage.Ride && !stage.exitSoon
+        // Told to get off at a stop the ride reaches later than thought, the rider is only told again when it does.
+        return (stage is TransitStage.Wait || ahead) && before == text || ahead && "soon${(stage as TransitStage.Ride).leg}" in saidAt
     }
 
     private fun opened(announcement: Announcement): Announcement {

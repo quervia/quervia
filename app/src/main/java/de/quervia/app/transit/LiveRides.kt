@@ -4,13 +4,15 @@ import de.quervia.app.data.PlanningException
 import de.quervia.app.data.planningResult
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 
 /** What a ride falls back to: the timetable, with nothing known about today. */
 internal val NOT_KNOWN = TripStatus(cancelled = false, departureDelay = null, arrivalDelay = null)
 
 /**
  * Seconds behind the timetable a ride is expected to leave and arrive, 0 where no delay was ever told. Only to decide by: a type of its
- * own, so that it is not shown in place of a [TripStatus], which knows its age and tells "not known" from on time.
+ * own, so that it is not shown in place of a [TripStatus], which knows its age and tells "not known" from on time. Each time delays are
+ * told it is another one, by its identity, however alike they are.
  */
 internal class Expected(val laterDeparture: Long, val laterArrival: Long)
 
@@ -51,11 +53,10 @@ internal class LiveRides(
 
     private val Told.left get() = since + MAX_AGE_MS - elapsed()
 
-    /** The service just told [status] of the ride [leg]. */
-    private fun tell(leg: TransitLeg, status: TripStatus) {
-        if (leg.onStreet) return
-        val delayTold = status.departureDelay != null || status.arrivalDelay != null
-        val expected = if (delayTold) Expected(status.departureDelay ?: 0, status.arrivalDelay ?: 0) else expected(leg)
+    /** The service just told [status] of the ride [leg], null where it said nothing. */
+    private fun tell(leg: TransitLeg, status: TripStatus?) {
+        if (leg.onStreet || status == null) return
+        val expected = if (status.delayKnown) Expected(status.departureDelay ?: 0, status.arrivalDelay ?: 0) else expected(leg)
         told[leg.ride] = Told(status, expected, elapsed(), Instant.ofEpochMilli(clock()), leg.plannedArrival)
     }
 
@@ -91,12 +92,17 @@ internal class LiveRides(
      */
     fun expected(leg: TransitLeg): Expected = told[leg.ride]?.expected ?: ON_TIMETABLE
 
-    /** [connection] by what is known of its rides now. */
+    /** [connection] by what is known of its rides now; live only where that is anything, not where the service merely has live data. */
     fun shown(connection: TransitConnection): TransitConnection {
         val running = connection.running(::shown)
-        val fresh = running.rides.any { ride -> told[ride.ride]?.let { it.left > 0 } == true }
-        val live = if (running.rides.isEmpty()) running.live else fresh
+        val live = running.rides.any { ride -> told[ride.ride]?.let { it.left > 0 && it.status.known } == true }
         return if (live == running.live) running else running.copy(live = live, answered = connection.planned)
+    }
+
+    /** Another service answers from now on: what the one before told holds no longer. */
+    fun forget() {
+        told.clear()
+        asked.clear()
     }
 
     /** [to] is the ride [from] on to another stop: what is known of the one holds for the other. */
@@ -123,23 +129,25 @@ internal class LiveRides(
     /**
      * Asks about [rides], the most urgent first, in groups of the size the service answers for, one after the other. A group that
      * fails leaves the others alone; where the service is out of reach, overrun, in maintenance or without fresh data, the rest is not
-     * asked before the next minute. [onTold] after each group that told something.
+     * asked before the next minute. [onTold] after each group that told something. Cancelled before the answer came, the rides without
+     * one may be asked about at once again.
      */
     suspend fun refresh(rides: List<TransitLeg>, ask: AskRides, onTold: () -> Unit) {
         val askable = rides.filter { it.tripRef != null }.distinctBy { it.ride }
+        val open = askable.associate { it.ride to asked[it.ride] }.toMutableMap()
         askable.forEach { asked[it.ride] = elapsed() }
-        for (group in askable.chunked(GROUP)) if (!hears(group, ask, onTold)) break
-    }
-
-    /** Asks about one [group]; false where asking for the next one is no use either. */
-    private suspend fun hears(group: List<TransitLeg>, ask: AskRides, onTold: () -> Unit): Boolean {
-        val answer = planningResult { ask(group.mapNotNull { it.tripRef }) }
-        val states = answer.getOrElse { return (it as? PlanningException)?.outage != true }
-        if (states?.size == group.size) {
-            group.zip(states).forEach { (leg, status) -> status?.let { tell(leg, it) } }
-            onTold()
+        try {
+            for (group in askable.chunked(GROUP)) {
+                val states = statesOf(group, ask)
+                group.forEach { open -= it.ride }
+                if (states == null) break
+                group.zip(states).forEach { (leg, status) -> tell(leg, status) }
+                if (states.isNotEmpty()) onTold()
+            }
+        } catch (stopped: CancellationException) {
+            open.forEach { (ride, before) -> if (before == null) asked -= ride else asked[ride] = before }
+            throw stopped
         }
-        return states != null
     }
 
     companion object {
@@ -154,6 +162,13 @@ internal class LiveRides(
         /** A very late ride is still guided long after its planned arrival. */
         private val KEPT = Duration.ofDays(1)
     }
+}
+
+/** What the service says of one [group]: empty where that failed for it alone, null where asking for the next is no use either. */
+private suspend fun statesOf(group: List<TransitLeg>, ask: AskRides): List<TripStatus?>? {
+    val answer = planningResult { ask(group.mapNotNull { it.tripRef }) }
+    val states = answer.getOrElse { failure -> if ((failure as? PlanningException)?.outage == true) null else emptyList() }
+    return if (states == null || states.size == group.size) states else emptyList()
 }
 
 internal val TransitLeg.plannedDeparture: Instant get() = departure.minusSeconds(departureDelay ?: 0)

@@ -36,6 +36,15 @@ class TripStatusAnswersTest {
         assertNull(service.tripStatus(trips))
     }
 
+    @Test fun anEntryThatDoesNotSayWhetherTheRideIsCancelledTellsNothing() = runBlocking {
+        val service = HttpPlanningService("http://127.0.0.1:${gateway.socket.localPort}")
+        val trips = List(4) { TripRef("nv:t$it", "2026-11-24", "nv:a", "nv:b") }
+        gateway.answer("200 OK", """{"live": true, "trips": [{}, {"cancelled": "yes"}, {"cancelled": 1}, {"cancelled": null}]}""")
+        assertEquals(List(4) { null }, service.tripStatus(trips))
+        gateway.answer("200 OK", """{"live": null, "trips": [{"cancelled": false}, {}, {}, {}]}""")
+        assertNull(service.tripStatus(trips))
+    }
+
     @Test fun aRefusedGroupIsToldApartFromAServiceThatAnswersNobody() = runBlocking {
         val service = HttpPlanningService("http://127.0.0.1:${gateway.socket.localPort}")
         val trips = listOf(TripRef("nv:t1", "2026-11-24", "nv:a", "nv:b"))

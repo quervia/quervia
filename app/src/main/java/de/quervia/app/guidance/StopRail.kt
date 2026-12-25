@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import de.quervia.app.transit.clock
+import de.quervia.app.transit.delayLabel
 import de.quervia.app.transit.delayWords
 import de.quervia.app.ui.Quervia
 import java.time.Instant
@@ -56,7 +57,13 @@ private fun TransitStage.Ride.railStops(times: LegTimes?): RideStops {
     return RideStops(
         passed?.copy(passed = true),
         stops.drop(k),
-        RailStop(ride.to?.name ?: "Ausstieg", arrival, exit = true, runs = delayWords(times?.arrivalDelay))
+        RailStop(
+            ride.to?.name ?: "Ausstieg",
+            arrival,
+            exit = true,
+            runs = delayWords(times?.arrivalDelay),
+            late = times?.arrivalDelay?.let(::delayLabel) != null
+        )
     )
 }
 
@@ -105,7 +112,8 @@ internal fun NextStops(stage: TransitStage.Ride, times: LegTimes?, now: Instant)
         Text(
             stops.exit.runs.orEmpty(),
             style = Quervia.type.label,
-            color = Quervia.colors.muted,
+            fontWeight = stops.exit.runsStyle.fontWeight,
+            color = if (stops.exit.late) Quervia.colors.text else Quervia.colors.muted,
             textAlign = TextAlign.End,
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag("exitRuns")
         )
@@ -143,7 +151,7 @@ private fun BandStopName(stop: RailStop, style: TextStyle) {
 }
 
 /** How the ride runs where it is left: quiet beside the stop, below its name above [LARGE_FONT], where the name needs the width. */
-private val runsStyle = Quervia.type.note
+private val RailStop.runsStyle get() = Quervia.type.note.let { if (late) it.copy(fontWeight = FontWeight.Bold) else it }
 
 /** The rows of the column across for [fold]. */
 private fun RideStops.rowsOf(fold: StopFold) = listOfNotNull(passed?.takeIf { fold.passed }) + ahead.take(fold.kept) +
@@ -205,11 +213,13 @@ private class RowHeights(val measurer: TextMeasurer, val style: TextStyle, val w
         val gap = 12.dp.roundToPx()
         val style = style.copy(fontWeight = if (row.exit) FontWeight.Bold else FontWeight.Normal)
         val time = row.at?.let { measurer.measure(clock(it), style).size }
-        val runs = row.runs?.let { measurer.measure(it, runsStyle, maxLines = 1).size }
+        val runs = row.runs?.let { measurer.measure(it, row.runsStyle, maxLines = 1).size }
         val beside = listOfNotNull(time, runs.takeIf { fontScale <= LARGE_FONT })
         val nameWidth = width - 32.dp.roundToPx() - 12.dp.roundToPx() - gap - beside.sumOf { it.width + gap }
         val name = measurer.measure(row.name, style, constraints = Constraints(maxWidth = nameWidth.coerceAtLeast(1))).size.height
-        val below = runs?.height.takeIf { fontScale > LARGE_FONT } ?: 0
+        val below = row.runs?.takeIf { fontScale > LARGE_FONT }?.let {
+            measurer.measure(it, row.runsStyle, constraints = Constraints(maxWidth = nameWidth.coerceAtLeast(1))).size.height
+        } ?: 0
         return maxOf(40.dp.roundToPx(), name + below + 12.dp.roundToPx(), time?.height ?: 0)
     }
 
@@ -275,12 +285,20 @@ private fun androidx.compose.foundation.layout.RowScope.StopColumnText(stop: Rai
                 }
             )
         )
-        if (runsBelow) stop.runs?.let { ExitRuns(it) }
+        if (runsBelow) ExitRuns(stop, wraps = true)
     }
-    if (!runsBelow) stop.runs?.let { ExitRuns(it) }
+    if (!runsBelow) ExitRuns(stop, wraps = false)
     stop.at?.let { Text(clock(it), style = style, fontWeight = weight, color = color) }
 }
 
 @Composable
-private fun ExitRuns(runs: String) =
-    Text(runs, style = runsStyle, color = Quervia.colors.muted, maxLines = 1, softWrap = false, modifier = Modifier.testTag("exitRuns"))
+private fun ExitRuns(stop: RailStop, wraps: Boolean) {
+    val colors = Quervia.colors
+    Text(
+        stop.runs ?: return,
+        style = stop.runsStyle,
+        color = if (stop.late) colors.text else colors.muted,
+        softWrap = wraps,
+        modifier = Modifier.testTag("exitRuns")
+    )
+}

@@ -150,6 +150,7 @@ private fun ConnectionRows(
                     times,
                     marked = connection == state.fieldConnection,
                     liveColumn,
+                    live = state.live,
                     note = systems.takeIf { it.isNotEmpty() }?.let { "Braucht ein Konto bei $it." },
                     noteTag = "rentalSystems"
                 ) {

@@ -77,9 +77,10 @@ internal data class Navigation(
     /** The followed connection as its rides run now. */
     val running get() = connection?.at(transit?.times.orEmpty())
 
-    /** The live arrival of each ride of the followed connection, by trip. */
+    /** When each ride of the followed connection arrives, by trip: as shown or, where later, as the guidance decides by. */
     val liveArrivals: Map<String, Instant>
-        get() = running?.rides.orEmpty().mapNotNull { ride -> ride.trip?.let { it to ride.arrival } }.toMap()
+        get() = connection?.legs.orEmpty().zip(transit?.times.orEmpty())
+            .mapNotNull { (ride, times) -> ride.trip?.let { it to maxOf(times.arrival, times.arrives) } }.toMap()
 }
 
 /**
@@ -454,7 +455,7 @@ internal class NavigationSession(
 
     private fun consider(problem: TransitProblem?, now: Long) {
         val current = mutable.value ?: return
-        val soonAfter = lastAutomatic.let { it != null && now - it < AUTO_EVERY_MS }
+        val soonAfter = lastAutomatic.let { it != null && now - it in 0 until AUTO_EVERY_MS }
         when {
             problem == null -> withdrawOffer(current)
             search?.isActive == true || soonAfter -> Unit
@@ -531,11 +532,12 @@ internal class NavigationSession(
                 // The replacement is offered; the guidance already leads along it, so a rider not looking is not left on a dead trip.
                 val previous = guide.connection
                 val replaced = Replaced(
-                    previous.legs[problem.leg],
+                    problem.rideIn(previous)!!,
                     problem.cancelled,
                     problem.why,
                     latest.transit?.arrival ?: previous.arrival,
-                    previous.rides.mapNotNull { it.trip }.toSet()
+                    previous.rides.mapNotNull { it.trip }.toSet(),
+                    problem.lastKnown
                 )
                 val riding = start.ride?.let { previous.legs[it].trip }
                 val spoken =

@@ -16,7 +16,7 @@ internal fun breakHead(navigation: Navigation): GuidanceTop.Break? {
     navigation.replan?.takeIf { it.pending }?.replaced?.let { return GuidanceTop.Break(it.ride, it.cancelled, it.why, it.lastKnown) }
     val transit = navigation.transit
     val problem = transit?.problem?.takeIf { it.certain && transit.goneRide() != null }
-    val ride = problem?.let { navigation.connection?.legs?.getOrNull(it.leg) }
+    val ride = problem?.let { navigation.connection?.let(it::rideIn) }
     return ride?.let { GuidanceTop.Break(it, problem.cancelled, problem.why, problem.lastKnown) }
 }
 

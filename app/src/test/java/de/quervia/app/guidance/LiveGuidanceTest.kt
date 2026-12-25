@@ -1,27 +1,18 @@
 package de.quervia.app.guidance
 
-import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
-import de.quervia.app.data.preciseSource
 import de.quervia.app.guidance.EbertplatzTransfer.a
 import de.quervia.app.guidance.EbertplatzTransfer.at
 import de.quervia.app.guidance.EbertplatzTransfer.b
 import de.quervia.app.guidance.EbertplatzTransfer.c
 import de.quervia.app.guidance.EbertplatzTransfer.connection
 import de.quervia.app.guidance.EbertplatzTransfer.tram12
-import de.quervia.app.transit.LiveRides
+import de.quervia.app.guidance.EbertplatzTransfer.tram18
 import de.quervia.app.transit.NO_LIVE
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
-import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -31,95 +22,54 @@ import org.junit.Test
 /** A guidance while the live data go away and come back. The one clock is the test's; it starts at 16:58. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveGuidanceTest {
-    private val begin = at(16, 58)
-
-    private fun late(departure: Long, arrival: Long = departure) = TripStatus(false, departure, arrival)
-
-    /** A minute of the guidance as the rider sees and hears it. */
-    private data class Minute(val at: Instant, val stage: String, val problem: String?)
-
-    private class Ride(
-        val minutes: List<Minute>,
-        val said: List<String>,
-        val searches: Int,
-        val asked: List<List<String>>,
-        val times: List<TransitProgress>
-    )
-
-    /**
-     * Guides along [followed] until [until], a fix of [seen] in every minute it names; [status] is what the service says of a trip,
-     * [live] whether it has fresh live data at that moment.
-     */
-    private fun guide(
-        until: Instant,
-        seen: Map<Instant, MapPoint> = emptyMap(),
-        followed: TransitConnection = connection,
-        live: (Instant) -> Boolean = { true },
-        status: (TripRef) -> TripStatus
-    ): Ride {
-        val dispatcher = StandardTestDispatcher()
-        val minutes = mutableListOf<Minute>()
-        val times = mutableListOf<TransitProgress>()
-        val said = mutableListOf<String>()
-        val asked = mutableListOf<List<String>>()
-        var searches = 0
-        runTest(dispatcher) {
-            val now = { begin.plusMillis(testScheduler.currentTime) }
-            val fixes = MutableSharedFlow<LocationOutcome>()
-            val recorder = object : Guidance {
-                override fun announce(announcement: Announcement, speak: Boolean) {
-                    said += announcement.text
-                }
-            }
-            val session = NavigationSession(TestScope(dispatcher), guidance = { recorder }, clock = { now().toEpochMilli() })
-            val rides = LiveRides({ now().toEpochMilli() }) { testScheduler.currentTime }
-            val feed = LiveFeed(rides) { trips ->
-                asked += trips.map { it.trip }
-                if (live(now())) trips.map(status) else null
-            }
-            session.startTransit(followed, "Slabystr.", preciseSource(fixes), feed) {
-                searches++
-                emptyList()
-            }
-            runCurrent()
-            while (now().isBefore(until)) {
-                seen[now()]?.let { fixes.emit(LocationOutcome.Fix(it, 8f, false)) }
-                runCurrent()
-                val transit = session.state.value!!.transit!!
-                times += transit
-                minutes += Minute(now(), transit.stage.name(), transit.problem?.text)
-                advanceTimeBy(60_000)
-                runCurrent()
-            }
-            session.stop()
-        }
-        return Ride(minutes, said, searches, asked, times)
-    }
-
-    private fun TransitStage.name() = when (this) {
-        is TransitStage.Walk -> "walk $leg"
-        is TransitStage.Wait -> "wait $leg"
-        is TransitStage.Ride -> "ride $leg, $stopsLeft${if (getOffNext) ", off" else ""}${if (exitSoon) " now" else ""}"
-        TransitStage.Arrived -> "arrived"
-    }
-
     /** The 12 leaves four minutes late and arrives five late; the 18 is on time, with six minutes left for the transfer. */
     private val bothKnown: (TripRef) -> TripStatus = { if (it.trip == "nv:t1") late(240, 300) else late(0) }
 
-    @Test fun liveDataThatGoAndComeBackChangeNeitherAStageNorAnAnnouncement() {
+    @Test fun liveDataThatGoAndComeBackChangeNothingButAnEarlierCallToGetOff() {
         val steady = guide(at(17, 45), status = bothKnown)
         assertTrue("walks, waits, rides and changes: ${steady.minutes}", steady.minutes.map { it.stage.take(6) }.toSet().size >= 4)
-        // Away for longer than a delay counts, at every point of the way, and back.
+        // Away at every point of the way, and back: for less and for longer than a delay counts.
         for (gone in 0..40 step 2) {
             val from = begin.plusSeconds(gone * 60L + 30)
             for (length in listOf(3L, 8L, 20L)) {
                 val broken =
                     guide(at(17, 45), live = { it.isBefore(from) || it.isAfter(from.plusSeconds(length * 60)) }, status = bothKnown)
                 val what = "live data gone from minute $gone for $length"
-                assertEquals(what, steady.minutes, broken.minutes)
-                assertEquals(what, steady.said.map(::withoutState), broken.said.map(::withoutState))
                 assertEquals("$what: no search for another connection", 0, broken.searches)
+                if (length < 5) {
+                    assertEquals(what, steady.minutes, broken.minutes)
+                    assertEquals(what, steady.said.map(::withoutState), broken.said.map(::withoutState))
+                } else {
+                    assertEquals(what, steady.minutes.map(::roughly), broken.minutes.map(::roughly))
+                    assertOnlyCalledEarlier(what, steady, broken)
+                }
             }
+        }
+    }
+
+    /** The minute without how many stops are left and whether to get ready. */
+    private fun roughly(minute: Minute) = minute.copy(stage = minute.stage.substringBefore(","))
+
+    /**
+     * The same is said in the same order; getting off is called earlier or as before, "Jetzt" once more where that was too early. A delay
+     * that grows old only after the planned arrival leaves no time to get ready: "Jetzt" then comes first, before the call to get ready.
+     */
+    private fun assertOnlyCalledEarlier(what: String, steady: GuidedRide, broken: GuidedRide) {
+        val ready = "Nächste Haltestelle aussteigen"
+        val said = broken.said.map(::withoutState)
+        assertEquals(what, steady.said.map(::withoutState).filterNot { ready in it }, said.distinct().filterNot { ready in it })
+        val again = said.groupBy { it }.filterValues { it.size > 1 }
+        assertTrue(
+            "$what: $again",
+            again.isEmpty() || again.keys.single().startsWith("Jetzt aussteigen") && again.values.single().size == 2
+        )
+        for (exit in listOf("Ebertplatz", "Slabystr.")) {
+            val now = broken.whenSaid("Jetzt aussteigen: $exit").first()
+            assertTrue("$what: $exit", now <= steady.whenSaid("Jetzt aussteigen: $exit").single())
+            assertTrue(
+                "$what: $exit",
+                minOf(now, broken.whenSaid("$ready: $exit").firstOrNull() ?: now) <= steady.whenSaid("$ready: $exit").single()
+            )
         }
     }
 
@@ -180,6 +130,50 @@ class LiveGuidanceTest {
         assertEquals("Stadtbahn 18 fällt aus.", problems.first())
         assertEquals("Stadtbahn 18 fällt aus (Stand\u00A016:59).", problems.last())
         assertEquals(1, ride.said.count { "fällt aus" in it })
+    }
+
+    @Test fun theTimeOfAnOldCancellationStaysWhenAReplacementIsFound() {
+        val other = connection.copy(legs = connection.legs.map { if (it == tram18) it.copy(line = "16", trip = "nv:t3") else it })
+        val ride = guide(
+            at(17, 15),
+            live = { it.isBefore(at(17, 0)) },
+            found = { if (it.isBefore(at(17, 5))) emptyList() else listOf(other) }
+        ) { TripStatus(it.trip == "nv:t2", null, null) }
+        val replaced = ride.screens.mapNotNull { it.replan?.replaced }
+        assertTrue(replaced.isNotEmpty())
+        assertEquals(setOf(at(16, 59)), replaced.map { it.lastKnown }.toSet())
+    }
+
+    @Test fun aRideCancelledAfterADelayIsNamedByItsPlannedDeparture() {
+        val other = connection.copy(legs = connection.legs.map { if (it == tram18) it.copy(line = "16", trip = "nv:t3") else it })
+        val late = tram18.copy(departure = tram18.departure.plusSeconds(300), departureDelay = 300)
+        var cancelled = false
+        val ride = guide(
+            at(17, 10),
+            followed = connection.copy(legs = connection.legs.map { if (it == tram18) late else it }),
+            live = {
+                cancelled = !it.isBefore(at(17, 2))
+                true
+            },
+            found = { if (it.isBefore(at(17, 5))) emptyList() else listOf(other) }
+        ) { TripStatus(cancelled && it.trip == "nv:t2", 300, 300) }
+        val heads = ride.screens.mapNotNull(::breakHead)
+        assertTrue("before and with the replacement", ride.screens.any { it.replan?.replaced != null } && heads.isNotEmpty())
+        assertEquals(setOf(tram18.departure to null), heads.map { it.ride.departure to it.ride.departureDelay }.toSet())
+    }
+
+    @Test fun theSearchGoesOnByItselfAfterTheClockOfTheDeviceWasSetBack() {
+        val ride = guide(at(17, 12), wall = { if (it.isBefore(at(17, 5))) it else it.minusSeconds(3_600) }) {
+            TripStatus(it.trip == "nv:t2", null, null)
+        }
+        assertTrue("${ride.searches} searches in 14 minutes", ride.searches >= 13)
+    }
+
+    @Test fun afterTheLastRideNothingIsAskedAnyMore() {
+        val ride = guide(at(17, 55)) { late(0) }
+        assertEquals("walk 4", ride.minutes.last().stage)
+        assertEquals("once a minute from 16:58 to 17:40", 43, ride.asked.size)
+        assertTrue("${ride.askedAt.last()}", ride.askedAt.last() < at(17, 41))
     }
 
     @Test fun allRidesOfALongConnectionAreAskedForAndTheNextOnesFirst() {

@@ -275,7 +275,10 @@ class MainActivity : ComponentActivity() {
                         EndpointDialog(endpoint, onDismiss = { settings = false }) { next ->
                             endpoint = next
                             prefs.edit { putString("endpoint", next) }
-                            model.configure((application as QuerviaApplication).planningService(next))
+                            val app = application as QuerviaApplication
+                            // What another service told of its rides does not hold for this one.
+                            app.rides.forget()
+                            model.configure(app.planningService(next))
                             settings = false
                         }
                     }

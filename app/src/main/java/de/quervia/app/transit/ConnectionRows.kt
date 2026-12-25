@@ -76,7 +76,7 @@ private fun TransitConnection.bandSummary() = buildList {
  * ink rule at its left edge. Tapping opens the connection as the view of the chosen trip.
  *
  * [liveColumn] keeps the right column in every row once any row has live data, so the bands of all rows end at the same place;
- * null without live data.
+ * null without a delay to show. [live]: something is known of any row, as the line about the data says.
  * [note] is an extra quiet line below the band, such as the rental system a connection needs.
  */
 @Composable
@@ -85,6 +85,7 @@ internal fun ConnectionRow(
     times: RowTimes,
     marked: Boolean,
     liveColumn: LiveColumn?,
+    live: Boolean = liveColumn != null,
     note: String? = null,
     noteTag: String? = null,
     open: () -> Unit
@@ -105,7 +106,7 @@ internal fun ConnectionRow(
         ) {
             ConnectionHead(connection, times.day, times.now) { cut?.firstLinePlaced(key, it) }
             // Without live data for any row the line about the data says so once for all; read out, it belongs to every row.
-            val said = if (connection.notKnown && liveColumn == null) Modifier.semantics { contentDescription = NO_LIVE } else Modifier
+            val said = if (connection.notKnown && !live) Modifier.semantics { contentDescription = NO_LIVE } else Modifier
             Row(Modifier.fillMaxWidth().padding(top = 8.dp).then(said), verticalAlignment = Alignment.CenterVertically) {
                 LineBand(connection, Modifier.weight(1f))
                 if (liveColumn != null) {
@@ -115,11 +116,9 @@ internal fun ConnectionRow(
                 }
             }
             ConnectionWarnings(connection, times.day)
-            if (liveColumn != null) {
-                if (connection.notKnown) RowNote(NO_LIVE, "noLive")
-                // With live data the right column is taken, so the mark's words go below the band.
-                onMap?.let { RowNote(it) }
-            }
+            if (live && connection.notKnown) RowNote(NO_LIVE, "noLive")
+            // With live data the right column is taken, so the mark's words go below the band.
+            if (liveColumn != null) onMap?.let { RowNote(it) }
             note?.let { RowNote(it, noteTag) }
         }
     }

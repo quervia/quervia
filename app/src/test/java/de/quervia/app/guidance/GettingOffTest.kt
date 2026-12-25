@@ -1,0 +1,130 @@
+package de.quervia.app.guidance
+
+import de.quervia.app.data.MapPoint
+import de.quervia.app.guidance.EbertplatzTransfer.a
+import de.quervia.app.guidance.EbertplatzTransfer.at
+import de.quervia.app.guidance.EbertplatzTransfer.b
+import de.quervia.app.guidance.EbertplatzTransfer.connection
+import de.quervia.app.guidance.EbertplatzTransfer.tram12
+import de.quervia.app.transit.PassedStop
+import de.quervia.app.transit.TransitConnection
+import de.quervia.app.transit.TripRef
+import de.quervia.app.transit.TripStatus
+import java.time.Instant
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** When the rider is told to get off, by live data that are steady, gone, wrong by now or back again. */
+class GettingOffTest {
+    /** The point of the tram's line this [share] of the way along it. */
+    private fun on(share: Double) =
+        MapPoint(a.latitude + (b.latitude - a.latitude) * share, a.longitude + (b.longitude - a.longitude) * share)
+
+    /** The 12 as in the other tests, 17:03 to 17:22, with its stops apart from each other and the last one two minutes before the exit. */
+    private val tram = tram12.copy(
+        stops = listOf(
+            PassedStop("Gottesweg", on(.2), at(17, 6)),
+            PassedStop("Rudolfplatz", on(.45), at(17, 10)),
+            PassedStop("Friesenplatz", on(.85), at(17, 20))
+        )
+    )
+    private val trip = connection.copy(legs = connection.legs.map { if (it == tram12) tram else it })
+
+    private fun tram12(status: TripStatus): (TripRef) -> TripStatus = { if (it.trip == tram.trip) status else late(0) }
+
+    private val once: (Instant) -> Boolean = { it.isBefore(at(16, 58, 30)) }
+
+    private fun GuidedRide.ready() = whenSaid("Nächste Haltestelle aussteigen: Ebertplatz")
+    private fun GuidedRide.now() = whenSaid("Jetzt aussteigen: Ebertplatz")
+
+    @Test fun withSteadyLiveDataTheRiderIsToldInTimeHoweverEarlyOrLateTheTramIs() {
+        for (delay in listOf(-180L, -60L, 0L, 300L, 900L)) {
+            val ride = guide(at(17, 45), followed = trip, status = tram12(late(delay)))
+            // Once the last stop before lies behind, and half a minute before the arrival.
+            assertEquals("$delay s", listOf(at(17, 20, 30).plusSeconds(delay)), ride.ready())
+            assertEquals("$delay s", listOf(at(17, 21, 30).plusSeconds(delay)), ride.now())
+        }
+    }
+
+    @Test fun aTramThatLeftLateAndCaughtUpIsAnnouncedByItsArrival() {
+        val ride = guide(at(17, 30), followed = trip, status = tram12(late(600, 60)))
+        assertEquals(listOf(at(17, 21, 30)), ride.ready())
+        assertEquals(listOf(at(17, 22, 30)), ride.now())
+        // Only just left, it has not passed the stops it is due at by its arrival.
+        assertTrue(ride.minutes.single { it.at == at(17, 13) }.stage, ride.minutes.single { it.at == at(17, 13) }.stage == "ride 1, 4")
+    }
+
+    @Test fun aPositionThatShowsTheTramCaughtUpBeatsADelayToldLongAgo() {
+        val seen = mapOf(at(17, 0) to a, at(17, 6) to on(.2), at(17, 10) to on(.45), at(17, 15) to on(.65))
+        // From 17:15 on it runs in a tunnel.
+        val ride = guide(at(17, 30), seen, trip, once, status = tram12(late(900)))
+        // The transfer foreseen to be lost while the delay was fresh is safe once the tram is seen on time.
+        assertEquals(setOf<String?>(null), ride.minutes.filter { it.at >= at(17, 6) }.map { it.problem }.toSet())
+        assertEquals(listOf(at(17, 20, 30)), ride.ready())
+        assertEquals(listOf(at(17, 21, 30)), ride.now())
+        assertEquals("walk 2", ride.minutes.single { it.at == at(17, 23) }.stage)
+    }
+
+    @Test fun standingAtTheStopShowsNothingAboutALateTram() {
+        val waiting = listOf(at(17, 0), at(17, 5), at(17, 9), at(17, 14)).associateWith { a }
+        val ride = guide(at(17, 17), waiting, trip, once, status = tram12(late(900)))
+        assertEquals("wait 1", ride.minutes.last().stage)
+        val lost = ride.minutes.map { it.problem }.toSet()
+        assertEquals("the transfer is as lost as it was told: $lost", 1, lost.size)
+    }
+
+    @Test fun withoutAPositionADelayToldOnceAndNeverAgainHoldsNoAnnouncementBack() {
+        val ride = guide(at(17, 45), followed = trip, live = once, status = tram12(late(900)))
+        assertTrue("${ride.heard}", ride.ready().single() <= at(17, 20, 30))
+        assertEquals(listOf(at(17, 21, 30)), ride.now())
+    }
+
+    @Test fun onALongRideTheRiderIsReadyByTheTimetableOnceTheDelayIsOld() {
+        val long = tram.copy(
+            line = "RE5",
+            departure = at(17, 10),
+            arrival = at(18, 10),
+            stops = listOf(PassedStop("Brühl", on(.4), at(17, 40)), PassedStop("Köln Süd", on(.8), at(18, 5)))
+        )
+        val way = TransitConnection(at(16, 58), at(18, 10), listOf(connection.legs[0], long))
+        val ride = guide(at(18, 20), followed = way, live = once, status = tram12(late(900)))
+        assertEquals(listOf(at(18, 7)), ride.ready())
+        assertEquals(listOf(at(18, 9, 30)), ride.now())
+        // What stands on the screen beside it is the timetable's arrival.
+        assertEquals(at(18, 10), (ride.at(at(18, 8)).stage as TransitStage.Ride).arrival)
+    }
+
+    @Test fun whenTheDelayIsConfirmedAgainOnlyTheMomentToGetOffIsSaidOnceMore() {
+        val ride = guide(at(17, 45), followed = trip, live = { once(it) || !it.isBefore(at(17, 25)) }, status = tram12(late(900)))
+        assertEquals("${ride.heard}", 1, ride.ready().size)
+        assertEquals("early for want of data, then when it arrives", listOf(at(17, 21, 30), at(17, 36, 30)), ride.now())
+        val others = ride.said.filterNot { "Jetzt" in it }
+        assertEquals(others.distinct(), others)
+    }
+
+    @Test fun aRideWaitedForPastItsPlannedArrivalIsNotLeftAtOnce() {
+        val waiting = (0..27).associate { at(17, 0).plusSeconds(it * 60L) to a }
+        val ride = guide(at(17, 50), waiting, trip, once, status = tram12(late(1_500)))
+        assertEquals("ride 1", ride.minutes.single { it.at == at(17, 29) }.stage.take(6))
+        assertEquals("${ride.heard}", listOf(at(17, 46, 30)), ride.now())
+    }
+
+    @Test fun theStripBesideATransferThatCannotBeMadeNeverSaysItIsEnough() {
+        // A quarter of an hour late the 18 is gone; ten minutes late two minutes are left for one on foot.
+        for (delay in listOf(900L, 600L)) {
+            val ride = guide(at(17, 40), followed = trip, live = { it.isBefore(at(17, 20)) }, status = tram12(late(delay)))
+            val strips = ride.times.mapNotNull { transit ->
+                (transit.stage as? TransitStage.Ride)?.takeIf { it.leg == 1 && it.getOffNext }
+                    ?.let { transferStrip(trip, transit, it, 3, transit.at!!) }
+            }
+            assertTrue(strips.isNotEmpty())
+            assertFalse("$delay s: ${strips.map { it.tight }}", strips.any { !it.tight })
+        }
+        val both = guide(at(17, 40), followed = trip, live = { it.isBefore(at(17, 20)) }) { late(900) }
+        val getsOff = both.times.last { (it.stage as? TransitStage.Ride)?.getOffNext == true }
+        val stage = getsOff.stage as TransitStage.Ride
+        assertFalse("both are late: it holds", transferStrip(trip, getsOff, stage, 3, getsOff.at!!).tight)
+    }
+}

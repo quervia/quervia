@@ -74,7 +74,7 @@ internal class LiveStateScreenTest {
     private fun of(vararg legs: TransitLeg) = TransitConnection(legs.first().departure, legs.last().arrival, legs.toList(), live = true)
 
     private val late = tram("16", at(8, 8), at(9, 4)).copy(departureDelay = 240, arrivalDelay = 240)
-    private val connections = listOf(
+    private var connections = listOf(
         of(late),
         of(tram("18", at(8, 10), at(9, 10)).copy(departureDelay = 0, arrivalDelay = 0)),
         of(tram("5", at(8, 12), at(9, 15)).copy(cancelled = true)),
@@ -149,6 +149,26 @@ internal class LiveStateScreenTest {
         assertEquals(listOf(true, true, false, true), (0..3).map { "ohne Live-Daten" in heard(it) })
         compose.onNodeWithTag("scheduleNotice", useUnmergedTree = true)
             .assertTextEquals("Gerade keine Live-Daten – nach Fahrplan, Verspätungen sind nicht berücksichtigt.")
+    }
+
+    @Test fun aListOfWhichNothingIsKnownSaysSoThoughTheServiceHasLiveData() {
+        connections = listOf(of(tram("9", at(8, 20), at(9, 25))), of(tram("7", at(8, 25), at(9, 30))))
+        listed {
+            assertEquals(emptyList<String>(), words("noLive"))
+            compose.onNodeWithTag("scheduleNotice", useUnmergedTree = true)
+                .assertTextEquals("Gerade keine Live-Daten – nach Fahrplan, Verspätungen sind nicht berücksichtigt.")
+        }
+    }
+
+    @Test fun besideACancelledRowTheOtherSaysThatItIsNotKnown() {
+        connections = listOf(of(tram("5", at(8, 12), at(9, 15)).copy(cancelled = true)), of(tram("9", at(8, 20), at(9, 25))))
+        listed {
+            assertEquals(listOf("ohne Live-Daten"), words("noLive"))
+            compose.onNodeWithTag(
+                "scheduleNotice",
+                useUnmergedTree = true
+            ).assertTextEquals("Ausgefallene Fahrten sind als solche markiert.")
+        }
     }
 
     @Test fun theOpenTripSaysWhenNothingIsKnownAndTakesFreshDataByItself() = listed {

@@ -14,6 +14,7 @@ import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.notKnown
 import de.quervia.app.transit.punctuality
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -36,12 +37,16 @@ internal class LiveTripsTest : PlannerTestBase() {
     private var fails: PlanningException? = null
     private var fresh = true
 
+    /** How long the service takes to answer. */
+    private var takes = 0L
+
     private fun late(seconds: Long) = TripStatus(false, seconds, seconds)
     private val gone = TripStatus(true, null, null)
 
     private val service: PlanningService = object : FakeService() {
         override suspend fun tripStatus(trips: List<TripRef>): List<TripStatus?>? {
             asked += trips.map { it.trip }
+            delay(takes)
             fails?.let { throw it }
             return if (fresh) trips.map(answer) else null
         }
@@ -110,6 +115,28 @@ internal class LiveTripsTest : PlannerTestBase() {
         screen.state.value = screen.state.value.copy(expanded = null)
         pass(5)
         assertEquals(6, asked.size)
+    }
+
+    @Test fun `a trip closed before its answer came is asked for again when it is opened`() = runTest(dispatcher) {
+        takes = 500
+        val screen = showing(short, other, open = 0)
+        fun open(index: Int) {
+            screen.state.value = screen.state.value.copy(expanded = index)
+            runCurrent()
+        }
+        advanceTimeBy(100)
+        open(1)
+        advanceTimeBy(100)
+        open(0)
+        advanceTimeBy(1_000)
+        assertEquals(60L, screen.first.rides.single().departureDelay)
+        assertEquals(listOf("nv:t1", "nv:t2", "nv:t1"), asked.flatten())
+        // An answer that came counts for its minute.
+        open(1)
+        advanceTimeBy(1_000)
+        open(0)
+        advanceTimeBy(1_000)
+        assertEquals(4, asked.size)
     }
 
     @Test fun `seven and more rides of the open trip all have their live state`() = runTest(dispatcher) {

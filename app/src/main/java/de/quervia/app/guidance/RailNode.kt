@@ -30,7 +30,9 @@ internal data class RailStop(
     val passed: Boolean = false,
     val exit: Boolean = false,
     val folded: Int = 0,
-    val runs: String? = null
+    val runs: String? = null,
+    /** [runs] is a delay, in bold ink, not a quiet state. */
+    val late: Boolean = false
 )
 
 /**

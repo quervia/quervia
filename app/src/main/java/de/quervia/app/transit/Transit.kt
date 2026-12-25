@@ -71,7 +71,8 @@ internal data class Rental(
  */
 internal data class TripStatus(val cancelled: Boolean, val departureDelay: Long?, val arrivalDelay: Long?, val lastKnown: Instant? = null) {
     /** Something is known about how the ride runs today: on time, late, early or cancelled. */
-    val known get() = cancelled || departureDelay != null || arrivalDelay != null
+    val known get() = cancelled || delayKnown
+    val delayKnown get() = departureDelay != null || arrivalDelay != null
 }
 
 internal data class TransitLeg(
@@ -124,8 +125,8 @@ internal data class TransitLeg(
 }
 
 /**
- * [live]: there are fresh live data for it; legs without delays then simply have none. [answered]: the connection as the service
- * planned it, on which a later state of its rides is laid; null where it is that itself.
+ * [live]: as answered, the service has fresh live data; as shown, something is known of its rides right now. [answered]: the connection
+ * as the service planned it, on which a later state of its rides is laid; null where it is that itself.
  */
 internal data class TransitConnection(
     val departure: Instant,

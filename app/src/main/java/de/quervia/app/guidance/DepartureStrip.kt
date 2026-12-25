@@ -71,7 +71,7 @@ internal data class DepartureStrip(
 /**
  * The strip for [ride] leaving as [times] know it, or without them as the ride itself says, counted from [now]; [from] is when the
  * way to it starts (now on foot, the arrival when getting off) and [walkSeconds] how long that way still takes. Tight is the rule of
- * a transfer, [TIGHT_TRANSFER_SECONDS].
+ * a transfer, [TIGHT_TRANSFER_SECONDS], also where it is only so by the departure the guidance decides by.
  */
 internal fun departureStrip(ride: TransitLeg, times: LegTimes?, now: Instant, from: Instant, walkSeconds: Long): DepartureStrip {
     val running = times?.let(ride::at) ?: ride
@@ -88,7 +88,7 @@ internal fun departureStrip(ride: TransitLeg, times: LegTimes?, now: Instant, fr
         ride = ride,
         countdown = untilDeparture(now, departure),
         later = later,
-        tight = tightTransfer(Duration.between(from, departure).seconds, walkSeconds),
+        tight = tightTransfer(Duration.between(from, minOf(departure, times?.leaves ?: departure)).seconds, walkSeconds),
         detail = listOfNotNull(listOf(time, where).filter { it.isNotEmpty() }.joinToString(" "), unknown, walk).joinToString(SEP),
         brief = listOfNotNull(clock(departure), platform, unknown).joinToString(SEP),
         departs = clock(departure)

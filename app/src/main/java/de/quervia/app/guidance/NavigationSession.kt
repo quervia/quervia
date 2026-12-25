@@ -238,8 +238,8 @@ internal class NavigationSession(
                         // Often the route is there before these words would be over; then its own say enough.
                         val told = launch {
                             delay(TELL_AFTER_MS)
-                            val away = Announcement("Abseits der Route. Neue Route wird berechnet.", null)
-                            if (awaySince != null) speaker.announce(away, speak = !mutableMuted.value)
+                            val words = Announcement("Abseits der Route. Neue Route wird berechnet.", null)
+                            if (awaySince != null) speaker.announce(words, speak = !mutableMuted.value)
                         }
                         val fresh = planningResult { replan!!(fix.point) }.getOrNull()
                         ensureActive()

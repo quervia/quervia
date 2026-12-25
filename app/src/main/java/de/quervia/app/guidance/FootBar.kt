@@ -95,7 +95,7 @@ private fun FootBand(guidance: GuidanceScreen, connection: TransitConnection, tr
             Modifier.fillMaxWidth(),
             connection.bandSpot(transit, guidance.now).takeIf { !compact },
             gone = gone?.let { connection.bandPieceOfLegs().getOrNull(it) },
-            goneText = transit.problem?.text,
+            goneText = transit.problem?.shown,
             kept = guidance.navigation.replan?.takeIf { it.pending }?.replaced?.trips,
             goneCancelled = transit.problem?.cancelled == true
         )

@@ -20,13 +20,19 @@ import de.quervia.app.ui.Quervia
 import java.time.Duration
 import java.time.Instant
 
-/** A stop on the rail in the vehicle: passed last, ahead, the [exit], or a row for [folded] stops between. */
+/**
+ * A stop on the rail in the vehicle: passed last, ahead, the [exit] with how the ride [runs] there, or a row for [folded] stops
+ * between.
+ */
 internal data class RailStop(
     val name: String,
     val at: Instant?,
     val passed: Boolean = false,
     val exit: Boolean = false,
-    val folded: Int = 0
+    val folded: Int = 0,
+    val runs: String? = null,
+    /** [runs] is a delay, in bold ink, not a quiet state. */
+    val late: Boolean = false
 )
 
 /**

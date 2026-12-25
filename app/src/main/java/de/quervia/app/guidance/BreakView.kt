@@ -13,16 +13,17 @@ import kotlin.math.roundToLong
  * The head of a break: the replacement not yet taken, or a ride gone for sure while a replacement is searched or none was found.
  */
 internal fun breakHead(navigation: Navigation): GuidanceTop.Break? {
-    navigation.replan?.takeIf { it.pending }?.replaced?.let { return GuidanceTop.Break(it.ride, it.cancelled, it.why) }
+    navigation.replan?.takeIf { it.pending }?.replaced?.let { return GuidanceTop.Break(it.ride, it.cancelled, it.why, it.lastKnown) }
     val transit = navigation.transit
     val problem = transit?.problem?.takeIf { it.certain && transit.goneRide() != null }
-    return problem?.let { navigation.connection?.legs?.getOrNull(it.leg) }?.let { GuidanceTop.Break(it, problem.cancelled, problem.why) }
+    val ride = problem?.let { navigation.connection?.let(it::rideIn) }
+    return ride?.let { GuidanceTop.Break(it, problem.cancelled, problem.why, problem.lastKnown) }
 }
 
 /** The offer the last search makes: the replacement the guidance leads along, or the first connection found. */
 internal fun offerOf(navigation: Navigation, now: Instant): OfferView? {
     val search = navigation.replan?.takeIf { !it.searching && it.failure == null }
-    val followed = navigation.connection
+    val followed = navigation.running
     if (search == null || followed == null) return null
     val replaced = search.replaced
     val riding = (navigation.transit?.stage as? TransitStage.Ride)?.ride?.trip
@@ -81,7 +82,7 @@ internal class OfferedArrival(val connection: TransitConnection, val instead: In
 
 internal fun offeredArrival(navigation: Navigation): OfferedArrival? {
     val search = navigation.replan
-    val followed = navigation.connection
+    val followed = navigation.running
     if (search == null || followed == null) return null
     val replaced = search.replaced
     val (connection, trips, instead) = if (search.pending && replaced != null) {
@@ -141,7 +142,7 @@ private fun replanMessage(navigation: Navigation): GuidanceMessage.Replan {
         manual -> search?.from?.let { from -> "Neue Verbindungen ab ${from.stop?.name ?: "hier"}" } ?: "Neue Verbindungen"
         // A break stands in the head; the message below it only says that a replacement is searched.
         problem?.certain == true && transit.goneRide() != null -> null
-        else -> search?.reason ?: problem?.text
+        else -> search?.reason ?: problem?.shown
     }
     return GuidanceMessage.Replan(
         headline = headline,

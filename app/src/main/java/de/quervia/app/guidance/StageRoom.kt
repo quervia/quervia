@@ -9,18 +9,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import de.quervia.app.transit.ON_TIME
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
 import de.quervia.app.transit.delayLabel
+import de.quervia.app.transit.delayWords
 import de.quervia.app.transit.goneState
-import de.quervia.app.transit.minutes
 import de.quervia.app.transit.ownState
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
-import java.time.Duration
 import java.time.Instant
 
 /**
@@ -61,9 +59,9 @@ internal fun TransitStageRow(
             if (stage.getOffNext) GetOffRow(connection, transit, stage, now, offered)
             stageHoldNotice(connection, transit, offered)?.let { RowNotice(it, room.notice) }
             if (room.vertical) {
-                StopColumn(stage, now, room.stopsRoom, room.stopsHeight)
+                StopColumn(stage, transit.times.getOrNull(stage.leg), now, room.stopsRoom, room.stopsHeight)
             } else if (!stage.getOffNext) {
-                NextStops(stage, now)
+                NextStops(stage, transit.times.getOrNull(stage.leg), now)
             }
         }
         TransitStage.Arrived -> Unit
@@ -82,10 +80,10 @@ private fun WalkStageRow(
     val legs = connection.legs
     val ride = stage.ride
     val rideLeg = (stage.leg until legs.size).firstOrNull { !legs[it].onStreet }
-    val why = transit.problem?.text
+    val why = transit.problem?.shown
     val rideGone = rideLeg != null && rideLeg == transit.goneRide()
     when {
-        ride == null || rideLeg == null || stage.cycling || stage.pickUp != null -> ThenRow(stage, ride, why.takeIf { rideGone })
+        ride == null || rideLeg == null || !stage.leadsToDeparture -> ThenRow(stage, ride, why.takeIf { rideGone })
         rideGone -> {
             val departure = stage.departure ?: ride.departure
             val text = listOfNotNull(
@@ -133,39 +131,13 @@ private fun WaitStageRow(connection: TransitConnection, transit: TransitProgress
     val short = room.vertical && LocalDensity.current.fontScale > LARGE_FONT && !gone
     // Gone, it is struck through as it was planned; across above font scale 1.3 the row keeps to the departure alone.
     val text = waitText(stage, planned.takeIf { late != null && !short }, far = !gone && !short)
-    DepartureRow(null, text, delay, transit.problem?.text.takeIf { gone })
+    DepartureRow(null, text, delay, transit.problem?.shown.takeIf { gone })
     stageHoldNotice(connection, transit, offered = null)?.let { RowNotice(it, room.notice) }
 }
 
-/** Before getting off with a ride ahead: the walk to it and its departure, or that it is gone. */
-@Composable
-private fun GetOffRow(connection: TransitConnection, transit: TransitProgress, stage: TransitStage.Ride, now: Instant, offered: Int?) {
-    val legs = connection.legs
-    val next = (stage.leg + 1 until legs.size).firstOrNull { !legs[it].onStreet }?.takeIf { it != offered } ?: return
-    if (next == transit.goneRide()) {
-        GoneTransferRow(
-            stage,
-            legs[next],
-            transit.times.getOrNull(next)?.departure ?: legs[next].departure,
-            transit.problem?.text,
-            transit.cancelledAt(next)
-        )
-        return
-    }
-    val between = (stage.leg + 1 until next).map { legs[it] }
-    val walkSeconds = between.sumOf { Duration.between(it.departure, it.arrival).seconds }
-    val meters = between.sumOf { it.meters }
-    val arrival = transit.times.getOrNull(stage.leg)?.arrival ?: stage.arrival
-    TransferStrip(
-        departureStrip(legs[next], transit.times.getOrNull(next), now, arrival, walkSeconds),
-        walkTo = legs[next].from?.name?.takeIf { meters >= 1.0 },
-        walk = "${minutes(walkSeconds)}$SEP${distanceLabel(meters)}"
-    )
-}
-
 /**
- * A departure with the line's number before it and, once anything live is known, how punctual it runs on the right. With [gone],
- * why the ride is gone for sure, it is struck through and muted as a cancelled ride in the list, without punctuality.
+ * A departure with the line's number before it and on the right how punctual it runs, "ohne Live-Daten" where that is not known.
+ * With [gone], why the ride is gone for sure, it is struck through and muted as a cancelled ride in the list, without punctuality.
  */
 @Composable
 private fun DepartureRow(ride: TransitLeg?, text: String, delay: Long?, gone: String? = null, cancelled: Boolean = false) {
@@ -183,36 +155,15 @@ private fun DepartureRow(ride: TransitLeg?, text: String, delay: Long?, gone: St
             return@GuidanceRow
         }
         JoinedText(text, style = Quervia.type.body, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        delay?.let {
-            val late = delayLabel(it)
-            Text(
-                late ?: ON_TIME,
-                style = Quervia.type.bodySmall,
-                // On time is the quiet case, muted like "ohne Live-Daten"; a delay is said in bold ink.
-                fontWeight = if (late != null) FontWeight.Bold else FontWeight.Normal,
-                color = if (late != null) colors.text else colors.muted,
-                maxLines = 1,
-                modifier = Modifier.testTag("departurePunctuality")
-            )
-        }
-    }
-}
-
-/** Before getting off, a connecting ride gone for sure: no transfer to make, struck through and muted, without its minutes. */
-@Composable
-private fun GoneTransferRow(stage: TransitStage.Ride, next: TransitLeg, departure: Instant, gone: String?, cancelled: Boolean) {
-    val colors = Quervia.colors
-    val where =
-        listOfNotNull(next.from?.name?.takeIf { it != stage.ride.to?.name }, next.from?.platform?.let(::platformLabel), clock(departure))
-    val text = "ab ${where.joinToString(", ")}"
-    GuidanceRow(Modifier.testTag("transferNext").inViewWhenPlaced(Unit).semantics(mergeDescendants = true) {}) {
-        Text("Umstieg", style = Quervia.type.body, fontWeight = FontWeight.Medium, color = colors.muted)
-        RidePill(next, next.goneState(cancelled))
+        val late = delay?.let(::delayLabel)
         Text(
-            struckPart(text, text, colors.muted),
-            style = Quervia.type.body,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f).semantics { contentDescription = "$text. ${gone.orEmpty()}" }
+            delayWords(delay),
+            style = Quervia.type.bodySmall,
+            // On time is the quiet case, muted like "ohne Live-Daten"; a delay is said in bold ink.
+            fontWeight = if (late != null) FontWeight.Bold else FontWeight.Normal,
+            color = if (late != null) colors.text else colors.muted,
+            maxLines = 1,
+            modifier = Modifier.testTag("departurePunctuality")
         )
     }
 }

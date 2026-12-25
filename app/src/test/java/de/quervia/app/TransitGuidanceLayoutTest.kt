@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -295,7 +296,9 @@ internal class TransitGuidanceLayoutTest(private val heldAcross: Boolean) : Tran
         compose.onNodeWithTag("guidanceColumn").assertIsDisplayed()
         compose.onNodeWithTag("nextStops").assertDoesNotExist()
         // TalkBack still hears every stop, also one that gives way.
-        compose.onNodeWithTag("stopColumn").assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
+        compose.onNodeWithTag(
+            "stopColumn"
+        ).assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz, 1\u00A0Min. später")
         // In the order they stand, top to bottom: the row holding the vehicle is drawn above the others and so comes last in the tree.
         fun rows(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
             .map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString() to it.positionInRoot.y }
@@ -403,6 +406,38 @@ internal class TransitGuidanceLayoutTest(private val heldAcross: Boolean) : Tran
         }
         assertEquals("Kopf bei 1,0 und 1,3: $said", said["1.0"], said["1.3"])
         assertFalse("Kopf sagt „Bleib in …“: $said", said.values.any { "Bleib in" in it })
+    }
+
+    /**
+     * Across, an offer found by hand in the tram stands whole with "Alte behalten", without scrolling, and tells that nothing is known
+     * of its ride: in its line where that fits, else to a screen reader.
+     */
+    @Test fun acrossAnOfferInTheTramStandsWholeAndSaysThatItsRideIsNotKnown() = atFontScales("1.0", "1.3") { scale ->
+        now = at(7, 58)
+        asked.clear()
+        searches.clear()
+        replacement = fromEbertplatz()
+        guided { scenario ->
+            compose.waitUntil(5_000) { asked.isNotEmpty() }
+            now = at(8, 5)
+            fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+            waitForText("maneuverDistance", "Noch 3 Halte")
+            compose.turnTo(scenario, across = true)
+            compose.onNodeWithText("Schritte", useUnmergedTree = true).performClick()
+            compose.onNodeWithTag("replanTransit").performScrollTo().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
+            assertBreakWholeAcross(scale, offered = true)
+            val message = compose.onNodeWithTag("guidanceMessage").fetchSemanticsNode().boundsInRoot
+            val keep = compose.onNodeWithTag("dismissReplan").fetchSemanticsNode()
+            val bottom = keep.positionInRoot.y + keep.size.height
+            assertTrue("$scale: „Alte behalten“ endet bei $bottom, Meldung bei ${message.bottom}", bottom <= message.bottom + 1)
+            val where = compose.onNodeWithTag(
+                "offerWhere"
+            ).assertTextContains("ab Ebertplatz", substring = true).fetchSemanticsNode().config
+            val told = where[SemanticsProperties.Text].joinToString { it.text } + where.getOrNull(SemanticsProperties.ContentDescription)
+            assertTrue("$scale: $told", "ohne Live-Daten" in told)
+        }
     }
 
     /**

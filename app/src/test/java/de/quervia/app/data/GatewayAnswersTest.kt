@@ -20,10 +20,8 @@ import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.URI
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -50,34 +48,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class GatewayAnswersTest {
-    private val socket = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
-    private val answers = ConcurrentLinkedQueue<String>()
-    private val requests = ConcurrentLinkedQueue<String>()
+    private val gateway = StandInGateway()
+    private val socket get() = gateway.socket
+    private val requests get() = gateway.requests
 
-    init {
-        thread(isDaemon = true) {
-            while (!socket.isClosed) {
-                val client = runCatching { socket.accept() }.getOrNull() ?: break
-                client.use {
-                    val input = it.getInputStream()
-                    val head = StringBuilder()
-                    while (!head.endsWith("\r\n\r\n")) head.append(input.read().takeIf { byte -> byte >= 0 }?.toChar() ?: break)
-                    val length = Regex("Content-Length: *(\\d+)", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)?.toInt() ?: 0
-                    val body = ByteArray(length)
-                    java.io.DataInputStream(input).readFully(body)
-                    requests += String(body, Charsets.UTF_8)
-                    it.getOutputStream().write(answers.poll()!!.toByteArray())
-                }
-            }
-        }
-    }
+    @After fun close() = gateway.close()
 
-    @After fun close() = socket.close()
-
-    private fun answer(status: String, body: String, vararg headers: String) {
-        answers += "HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${body.toByteArray().size}\r\n" +
-            headers.joinToString("") { "$it\r\n" } + "Connection: close\r\n\r\n$body"
-    }
+    private fun answer(status: String, body: String, vararg headers: String) = gateway.answer(status, body, *headers)
 
     @Test fun cancellationClosesOffTheCallingThreadEvenIfTheTransportThrows() = runBlocking {
         val started = CompletableDeferred<Unit>()

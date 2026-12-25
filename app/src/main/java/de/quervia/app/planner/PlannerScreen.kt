@@ -22,6 +22,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import de.quervia.app.about.AboutScreen
 import de.quervia.app.map.LocalMapStates
 import de.quervia.app.map.RouteMapState
@@ -79,6 +82,7 @@ internal fun PlannerScreen(
         if (state.back !in setOf(PlannerBack.CLOSE_ABOUT, PlannerBack.CLOSE_PLACE, PlannerBack.CLOSE_TRIP)) planner.releaseFocus()
         model.back()
     }
+    FollowLive(model)
     LaunchedEffect(state.placeView == null) { if (state.placeView == null) frame.placeSheetTop = null }
     // The page about Quervia lies over the planning, which keeps its map below. Meanwhile a screen reader reads only the page, and
     // neither a keyboard nor a D-pad moves into the planning below it.
@@ -102,6 +106,13 @@ internal fun PlannerScreen(
         }
     }
     if (state.aboutOpen) AboutScreen(state.dataStatus, close = model::closeAbout)
+}
+
+/** Keeps the live state of the shown connections up to date while the planning is in front, and asks nothing while it is not. */
+@Composable
+private fun FollowLive(model: PlannerViewModel) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, model) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.followLive() } }
 }
 
 /** Where the planning screen leads out of itself: to the own position, to the guidance and to the settings. */

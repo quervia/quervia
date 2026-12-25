@@ -148,13 +148,43 @@ class GuidanceViewTest {
         assertEquals("in${NBSP}4${NBSP}Min.", head.large)
         assertEquals(tram12, head.ride)
         assertNull(head.symbol)
-        assertEquals("Stadtbahn 12 um 17:03 · Gleis 1 · in 4 Min." to "Ankunft ca. 17:49 · Slabystr.", waiting.notification)
+        assertEquals(
+            "Stadtbahn 12 um 17:03 · Gleis 1 · in 4 Min." to "12: ohne Live-Daten · Ankunft ca. 17:49 · Slabystr.",
+            waiting.notification
+        )
         // The chip has a few characters: without "in".
         assertEquals("4 Min.", waiting.chip)
         assertEquals("17:49", waiting.foot.arrivalText)
         assertEquals("noch 50\u00A0Min.", waiting.foot.remaining)
         assertTrue(waiting.foot.replan)
         assertTrue(waiting.foot.replanEnabled)
+    }
+
+    /** The notification and the strip say of the ride ahead what is known of it, and nothing known is never "pünktlich". */
+    @Test fun `the four states of a ride read apart in the notification and the strip`() {
+        fun times(delay: Long?, lastKnown: Instant? = null) = connection.legs.map { leg ->
+            val seconds = delay.takeIf { !leg.onStreet }
+            LegTimes(leg.departure.plusSeconds(seconds ?: 0), seconds, leg.arrival, seconds, lastKnown = lastKnown)
+        }
+        fun waiting(delay: Long?): Navigation {
+            val known = times(delay)
+            val shown = transit(TransitStage.Wait(1, tram12, known[1].departure), now = at(16, 59), times = known)
+            return shown.copy(transit = shown.transit!!.copy(boarding = known[1]))
+        }
+        fun second(delay: Long?) = view(waiting(delay), at(16, 59)).notification.second.substringBefore(" · Ankunft")
+        assertEquals("12: 5 Min. später", second(300))
+        assertEquals("12: 2 Min. früher", second(-120))
+        assertEquals("12: pünktlich", second(0))
+        assertEquals("12: ohne Live-Daten", second(null))
+        fun strip(delay: Long?) = departureStrip(tram12, times(delay)[1], at(16, 59), at(16, 59), 60).detail
+        assertTrue(strip(300), "17:08 statt 17:03" in strip(300))
+        assertFalse(strip(0), "ohne Live-Daten" in strip(0))
+        assertTrue(strip(null), "ohne Live-Daten" in strip(null))
+
+        val gone = TransitProblem("Stadtbahn 12 fällt aus.", certain = true, leg = 1, cancelled = true, lastKnown = at(16, 50))
+        val cancelled = view(waiting(null).let { it.copy(transit = it.transit!!.copy(problem = gone)) }, at(16, 59))
+        assertEquals("Stadtbahn 12 fällt aus (Stand${NBSP}16:50)." to "Ankunft ca. 17:49 · Slabystr.", cancelled.notification)
+        assertTrue((cancelled.head as GuidanceTop.Break).line.endsWith("(Stand${NBSP}16:50)"))
     }
 
     @Test fun `off the planned way the head, the notification and the chip lead straight to the stop, not by a stale turn`() {
@@ -164,7 +194,7 @@ class GuidanceViewTest {
         assertEquals("400 m", head.large)
         assertEquals("Zur Haltestelle Zollstockgürtel", head.line)
         assertEquals(StageSymbol.WALK, head.symbol)
-        assertEquals("400 m · Zur Haltestelle Zollstockgürtel" to "Ankunft ca. 17:49 · Slabystr.", away.notification)
+        assertEquals("400 m · Zur Haltestelle Zollstockgürtel" to "12: ohne Live-Daten · Ankunft ca. 17:49 · Slabystr.", away.notification)
         assertEquals("400 m", away.chip)
     }
 
@@ -264,8 +294,8 @@ class GuidanceViewTest {
         val walk = walking.walkSeconds(connection.legs, 1)
         val card = departureStrip(tram12, null, at(16, 59), at(16, 59), walk)
         val offer = (view(navigation, at(16, 59)).message as GuidanceMessage.Offer).offer
-        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
-        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}7${NBSP}Min. Fußweg", offer.where)
+        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1${SEP}ohne Live-Daten${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}ohne Live-Daten${SEP}7${NBSP}Min. Fußweg", offer.where)
     }
 
     @Test fun `an offer found by a search from here counts the same minutes on foot as the ride card`() {
@@ -284,8 +314,8 @@ class GuidanceViewTest {
         )
         val card = departureStrip(tram12, null, at(16, 59), at(16, 59), walking.walkSeconds(connection.legs, 1))
         val offer = (view(navigation, at(16, 59)).message as GuidanceMessage.Offer).offer
-        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
-        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}7${NBSP}Min. Fußweg", offer.where)
+        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1${SEP}ohne Live-Daten${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}ohne Live-Daten${SEP}7${NBSP}Min. Fußweg", offer.where)
     }
 
     @Test fun `walking to the stop of a replacement already led along the ride card and the offer count the same minutes`() {
@@ -299,8 +329,8 @@ class GuidanceViewTest {
         )
         val card = departureStrip(instead, null, at(16, 59), at(16, 59), walking.walkSeconds(later.legs, 1))
         val offer = (view(navigation, at(16, 59)).message as GuidanceMessage.Offer).offer
-        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
-        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}7${NBSP}Min. Fußweg", offer.where)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}ohne Live-Daten${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}ohne Live-Daten${SEP}7${NBSP}Min. Fußweg", offer.where)
     }
 
     @Test fun `a break offers the replacement the guidance already leads along until it is taken`() {
@@ -324,7 +354,7 @@ class GuidanceViewTest {
         assertFalse(offer.keepOld)
         val other = offer.others.single()
         assertEquals("in${NBSP}20${NBSP}Min.", other.offer.countdown)
-        assertEquals("17:30 ab Ebertplatz, Gleis${NBSP}2", other.offer.where)
+        assertEquals("17:30 ab Ebertplatz, Gleis${NBSP}2${SEP}ohne Live-Daten", other.offer.where)
         assertEquals("an 17:55${SEP}6${NBSP}Min. später", other.cost)
         assertEquals("Linie 18 nehmen", other.offer.take)
         assertEquals("Linie 18 nehmen, ab Ebertplatz 17:30, Ankunft 17:55", other.spoken)

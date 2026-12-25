@@ -5,6 +5,7 @@ import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.metersPerDegreeLongitude
+import de.quervia.app.transit.Expected
 import de.quervia.app.transit.TransitLeg
 import java.time.Duration
 import java.time.Instant
@@ -62,6 +63,10 @@ internal class RideTrack(private val leg: TransitLeg) {
     var delay: Long? = null
         private set
 
+    /** The last delays the service had told when [delay] was seen: what it tells later is newer than the position. */
+    var seenAfter: Expected? = null
+        private set
+
     /** When the last precise fix came, on the line or not. */
     var lastFix: Instant? = null
         private set
@@ -74,7 +79,7 @@ internal class RideTrack(private val leg: TransitLeg) {
     var lastPoint: MapPoint? = null
         private set
 
-    fun update(fix: LocationOutcome.Fix?, now: Instant) {
+    fun update(fix: LocationOutcome.Fix?, now: Instant, told: Expected? = null) {
         if (fix == null || (fix.accuracyMeters ?: 0f) > PRECISE_ENOUGH) return
         lastFix = now
         lastPoint = fix.point
@@ -87,7 +92,10 @@ internal class RideTrack(private val leg: TransitLeg) {
         traveled = max(traveled, at)
         lastOnLine = now
         // Waiting at the stop before the planned departure says nothing about the vehicle.
-        if (!now.isBefore(leg.departure)) observe(now)
+        if (!now.isBefore(leg.departure)) {
+            observe(now)
+            seenAfter = told
+        }
     }
 
     /**
@@ -98,6 +106,7 @@ internal class RideTrack(private val leg: TransitLeg) {
         traveled = shown.traveled
         lastOnLine = shown.lastOnLine
         delay = shown.delay
+        seenAfter = shown.seenAfter
         lastFix = shown.lastFix
         awaySince = shown.awaySince
         lastPoint = shown.lastPoint

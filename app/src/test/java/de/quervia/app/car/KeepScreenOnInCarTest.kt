@@ -24,6 +24,7 @@ import de.quervia.app.guidance.Pace
 import de.quervia.app.guidance.RecordedWalk
 import de.quervia.app.guidance.SilentGuidance
 import de.quervia.app.guidance.WalkLine
+import de.quervia.app.guidance.startTransit
 import de.quervia.app.planner.NavigationRequest
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.ui.QuerviaTheme

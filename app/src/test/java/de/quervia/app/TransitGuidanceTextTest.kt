@@ -92,7 +92,7 @@ internal class TransitGuidanceTextTest(private val heldAcross: Boolean) : Transi
         now = at(8, 5)
         fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
         waitForText("maneuverDistance", "Noch 3 Halte")
-        stops().assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
+        stops().assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz, 1\u00A0Min. später")
         // Upright the short band, across the stops one below the other: the same names, whole.
         val band = if (across()) "stopColumn" else "nextStops"
         compose.onNodeWithTag("${band}Exit", useUnmergedTree = true).assertTextEquals("Ebertplatz")

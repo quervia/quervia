@@ -174,8 +174,8 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
         val before = messageAt[previous] ?: return
         val now = order.at(offerDrops)
         val then = order.at(previous)
-        val sameAround = now.copy(costDropped = false, factsDropped = false, walkMayGo = false) ==
-            then.copy(costDropped = false, factsDropped = false, walkMayGo = false)
+        val sameAround = now.copy(costDropped = false, factsDropped = false, walkMayGo = false, stateMayGo = false) ==
+            then.copy(costDropped = false, factsDropped = false, walkMayGo = false, stateMayGo = false)
         if (sameAround && before <= free) offerDrops = previous
     }
 

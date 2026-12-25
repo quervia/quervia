@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -83,18 +84,20 @@ private fun OfferFacts(
     val leaveBy = offer.leaveBy.takeIf { !giveWay.factsDropped }
     val last = offer.lastLine(keep, cost, leaveBy != null)
     // Across, where the message scrolls, a line its end would cut is not drawn until scrolled to.
-    offer.where?.let {
+    offer.place?.takeIf { it.text != null }?.let {
         CutRow {
             EndingWith(trailing.takeIf { last == OfferLine.Where }) {
-                // Short of height, the walk there stays only on a line the stop leaves room on.
-                val walk = it.substringAfter(SEP, "").takeIf { rest -> giveWay.walkMayGo && rest.isNotEmpty() }
-                val stop = if (walk != null) it.substringBefore(SEP) else it
+                // Short of height, the walk there, and last how the ride runs, stay only on a line the stop leaves room on.
+                val (stop, rest) = it.parts(giveWay, button = trailing != null && last == OfferLine.Where)
                 JoinedText(
-                    stop,
+                    stop.orEmpty(),
                     style = Quervia.type.bodySmall,
                     color = colors.muted,
-                    spare = walk,
-                    modifier = Modifier.testTag("offerWhere")
+                    spare = rest,
+                    // What the line gives up of how the ride runs is still read out.
+                    modifier = Modifier.testTag("offerWhere").then(
+                        if (giveWay.stateMayGo) Modifier.semantics { contentDescription = it.text.orEmpty() } else Modifier
+                    )
                 )
             }
         }

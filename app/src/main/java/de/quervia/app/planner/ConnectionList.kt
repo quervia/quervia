@@ -31,6 +31,7 @@ import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.dayLabel
 import de.quervia.app.transit.label
 import de.quervia.app.transit.liveColumnOf
+import de.quervia.app.transit.planned
 import de.quervia.app.transit.timetableNotice
 import de.quervia.app.ui.CutRows
 import de.quervia.app.ui.Glyphs
@@ -136,7 +137,7 @@ private fun ConnectionRows(
     val liveColumn = liveColumnOf(rows.map { it.value })
     val follow = remember(anchor, rows) { anchor.follow(rows) }
     rows.forEachIndexed { position, (index, connection) ->
-        key(connection) {
+        key(connection.planned) {
             val tag = when (index) {
                 SUGGESTION -> Modifier.testTag("bikeAndRideSuggestion")
                 RENTAL_SUGGESTION -> Modifier.testTag("rentalSuggestion")
@@ -149,12 +150,14 @@ private fun ConnectionRows(
                     times,
                     marked = connection == state.fieldConnection,
                     liveColumn,
+                    live = state.live,
                     note = systems.takeIf { it.isNotEmpty() }?.let { "Braucht ein Konto bei $it." },
                     noteTag = "rentalSystems"
                 ) {
+                    // A page may have moved it, and a live state changed it, since the row was drawn.
                     val current = model.state.value
-                    val target = if (index < 0) index else current.connections.orEmpty().indexOf(connection)
-                    if (current.connectionAt(target) == connection) model.toggleConnection(target)
+                    val target = if (index < 0) index else current.connections.orEmpty().indexOfFirst { it.planned == connection.planned }
+                    if (current.connectionAt(target)?.planned == connection.planned) model.toggleConnection(target)
                 }
             }
         }
@@ -189,7 +192,6 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
         Text(
             when {
                 state.listed && live -> "Ausgefallene Fahrten sind als solche markiert."
-                state.listed -> "Verspätungen sind nicht berücksichtigt."
                 live -> "Mit Live-Daten, wo Verkehrsbetriebe sie liefern. Ausgefallene Fahrten sind als solche markiert."
                 else -> "Gerade keine Live-Daten – nach Fahrplan, Verspätungen sind nicht berücksichtigt."
             },

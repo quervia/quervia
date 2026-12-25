@@ -8,9 +8,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import de.quervia.app.transit.ON_TIME
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
+import de.quervia.app.transit.delayWords
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.ownState
 import de.quervia.app.transit.platformWord
@@ -27,9 +29,10 @@ internal data class LaterStep(val time: String, val ride: TransitLeg?, val text:
 
 /**
  * The steps of the trip after the one shown at the top, at most [MAX_LATER] and the destination last: rides with their direction
- * at boarding, walks with their minutes. [from] is the first leg after what the strip or the head already show.
+ * at boarding and how they run, walks with their minutes. [from] is the first leg after what the strip or the head already show;
+ * [inStrip] the ride whose strip says how it runs.
  */
-internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, from: Int): List<LaterStep> {
+internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, from: Int, inStrip: Int? = null): List<LaterStep> {
     val legs = connection.legs
     val steps = (from until legs.size).mapNotNull { index ->
         val leg = legs[index]
@@ -41,7 +44,8 @@ internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, fr
                 leg,
                 listOfNotNull(
                     leg.headsign?.let { "Richtung $it" },
-                    "${stopsTo(leg)}${SEP}an ${clock(arrival)}"
+                    "${stopsTo(leg)}${SEP}an ${clock(arrival)}",
+                    delayWords(times.getOrNull(index)?.departureDelay).takeIf { it != ON_TIME && index != inStrip }
                 ).joinToString(SEP)
             )
             index == legs.lastIndex -> null

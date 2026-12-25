@@ -26,6 +26,7 @@ import de.quervia.app.data.PlanningService
 import de.quervia.app.guidance.Pace
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
+import de.quervia.app.guidance.startTransit
 import de.quervia.app.planner.NavigationRequest
 import de.quervia.app.planner.PHONE_NAVIGATE
 import de.quervia.app.transit.TransitConnection

@@ -611,6 +611,11 @@ class GuidanceColumnTest {
         assertTrue("the footer „$said“ says how much later", said.contains("später"))
     }
 
+    private val onTime = connection.legs.map { leg ->
+        val delay = 0L.takeIf { !leg.onStreet }
+        LegTimes(leg.departure, delay, leg.arrival, delay, leg.stops.map { it.arrival })
+    }
+
     /**
      * Across at the usual font, walking to the stop and waiting there, "Danach" fills the room under the stage row with as many
      * whole rows as fit: each shown row whole in the rows' area, and where a step is left out, less room below the last one than
@@ -621,7 +626,7 @@ class GuidanceColumnTest {
             BicycleRoute(listOf(a, b), 2_000.0, 600.0),
             "Slabystr.",
             connection = connection,
-            transit = TransitProgress(stage, null, at(17, 49), null, emptyList(), at(16, 58))
+            transit = TransitProgress(stage, null, at(17, 49), null, onTime, at(16, 58), boarding = onTime[1])
         )
         showAcross(navigation, 1.0f)
         val what = stage::class.simpleName

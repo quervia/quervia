@@ -61,6 +61,7 @@ import de.quervia.app.planner.PlannerScreen
 import de.quervia.app.planner.PlannerStores
 import de.quervia.app.planner.PlannerViewModel
 import de.quervia.app.planner.navigationRequest
+import de.quervia.app.transit.LiveRides
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.departureNow
 import de.quervia.app.ui.Quervia
@@ -89,11 +90,25 @@ open class QuerviaApplication : Application() {
 
     // A deterministic adapter is injected only by in-process instrumentation tests.
     internal var testService: PlanningService? = null
+        set(value) {
+            field = value
+            // What another service told of its rides does not hold for this one.
+            rides = liveRides()
+        }
     internal fun planningService(endpoint: String): PlanningService = testService ?: HttpPlanningService(endpoint)
 
     // Instrumentation tests fix "now" so default dates and day changes are deterministic.
     internal var testClock: (() -> ZonedDateTime)? = null
     internal fun clock(): () -> ZonedDateTime = testClock ?: { departureNow() }
+
+    // Instrumentation tests let live data grow old without waiting.
+    internal var testElapsed: (() -> Long)? = null
+
+    /** What the service last told of each ride; the planning and the guidance, which outlives every screen, both go by it. */
+    internal var rides = liveRides()
+        private set
+
+    private fun liveRides() = LiveRides({ clock()().toInstant().toEpochMilli() }) { testElapsed?.invoke() ?: SystemClock.elapsedRealtime() }
 
     // How often a stop's departures are asked again while its view is in front; instrumentation tests shorten it.
     internal var stopReloadMillis = de.quervia.app.place.STOP_RELOAD_MILLIS
@@ -188,7 +203,7 @@ class MainActivity : ComponentActivity() {
                     @Suppress("UNCHECKED_CAST")
                     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T = PlannerViewModel(
                         service,
-                        PlannerStores(PreferencesDestinationStore(app), SharedTransitPreferences(app)),
+                        PlannerStores(PreferencesDestinationStore(app), SharedTransitPreferences(app), app.rides),
                         app.navigation,
                         app.locationSource(),
                         Permissions({ notificationsAllowed(app) }, extras.createSavedStateHandle()),
@@ -260,7 +275,10 @@ class MainActivity : ComponentActivity() {
                         EndpointDialog(endpoint, onDismiss = { settings = false }) { next ->
                             endpoint = next
                             prefs.edit { putString("endpoint", next) }
-                            model.configure((application as QuerviaApplication).planningService(next))
+                            val app = application as QuerviaApplication
+                            // What another service told of its rides does not hold for this one.
+                            app.rides.forget()
+                            model.configure(app.planningService(next))
                             settings = false
                         }
                     }

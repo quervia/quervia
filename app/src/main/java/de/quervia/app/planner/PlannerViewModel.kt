@@ -24,8 +24,10 @@ import de.quervia.app.data.SharedRoute
 import de.quervia.app.data.TransitPreferences
 import de.quervia.app.data.UnknownLocation
 import de.quervia.app.data.label
+import de.quervia.app.guidance.LiveFeed
 import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.guidance.Pace
+import de.quervia.app.transit.LiveRides
 import de.quervia.app.transit.NearStop
 import de.quervia.app.transit.PageDirection
 import de.quervia.app.transit.PlanningZone
@@ -44,10 +46,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** What the planner keeps between runs. */
+/** What the planner keeps between runs, and what is known of the [rides] while the app runs, which the guidance goes by as well. */
 internal class PlannerStores(
     val destinations: DestinationStore = MemoryDestinationStore(),
-    val transit: TransitPreferences = MemoryTransitPreferences()
+    val transit: TransitPreferences = MemoryTransitPreferences(),
+    val rides: LiveRides = LiveRides()
 )
 
 /** What asking for the own position needs beside the location grant itself. */
@@ -88,8 +91,9 @@ internal class PlannerViewModel(
     private val placeSearch: PlaceSearch =
         PlaceSearch(mutableState, { service }, viewModelScope, locationRequest::cancel) { placeLookup.cancel() }
     private val placeLookup: PlaceLookup = PlaceLookup(mutableState, { service }, viewModelScope, placeSearch, ::take)
-    private val paging = TransitPaging(mutableState, { service }, transitRequest, ::refreshStatus)
-    private val suggestions = Suggestions(mutableState, { service }, viewModelScope)
+    private val paging = TransitPaging(mutableState, { service }, transitRequest, stores.rides, ::refreshStatus)
+    private val suggestions = Suggestions(mutableState, { service }, stores.rides, viewModelScope)
+    private val liveTrips = LiveTrips(mutableState, stores.rides, { service }) { now().toInstant() }
 
     init {
         refreshStatus()
@@ -334,6 +338,9 @@ internal class PlannerViewModel(
     /** Follows the own position while the caller runs it, e.g. while the app is in front; never during a guidance, which has its own. */
     suspend fun followPosition() = location.fixes().collect(::positionChanged)
 
+    /** Keeps the live state of the shown connections up to date while the caller runs it, e.g. while the planning is in front. */
+    suspend fun followLive() = liveTrips.follow()
+
     private fun carryOut(action: LocationAction) {
         refreshAccess()
         val denied = location.access() == LocationAccess.NONE
@@ -410,10 +417,11 @@ internal class PlannerViewModel(
      */
     private fun startTransitGuidance(index: Int) {
         val current = state.value
-        val connection = current.connectionAt(index)?.takeIf { !it.cancelled } ?: return
+        val chosen = if (index == current.expanded) current.openConnection else current.connectionAt(index)
+        val connection = chosen?.takeIf { !it.cancelled } ?: return
         val destination = current.destination ?: Endpoint(connection.legs.last().points.last())
         val regionalOnly = current.regionalOnly
-        navigation.startTransit(connection, destination.label, location, replan = { from ->
+        navigation.startTransit(connection, destination.label, location, LiveFeed(stores.rides) { service.tripStatus(it) }) { from ->
             service.transitConnections(
                 Endpoint(from.point, from.stop?.name, stop = from.stop?.id),
                 destination,
@@ -421,7 +429,7 @@ internal class PlannerViewModel(
                 false,
                 regionalOnly
             )
-        }) { service.tripStatus(it) }
+        }
         navigation.leadsTo(destination)
         mutableState.value = current.copy(navigation = navigation.state.value)
     }
@@ -630,10 +638,10 @@ internal class PlannerViewModel(
                             if (connections.isEmpty()) {
                                 failed(TravelMode.TRANSIT, current.noConnectionProblem())
                             } else {
-                                val shown = connections.atMostThreeRunning()
+                                val shown = stores.rides.hear(connections).atMostThreeRunning()
                                 mutableState.value = state.value.copy(
                                     connections = shown,
-                                    fieldConnection = shown.filterNot { it.cancelled }.minByOrNull { it.seconds },
+                                    fieldConnection = shown.quickestRunning(),
                                     requestedAt = at,
                                     transitLoading = false
                                 )

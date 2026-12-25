@@ -122,7 +122,7 @@ internal fun TripSheet(
             ends.onLayout = { ends.spareAfter(COURSE_ROWS_WHOLE, scroll.value)?.let { latestSpare(it) } }
             Column(with(ends) { Modifier.weight(1f).fadeBelowWholeRows(scroll, colors.surface) }.verticalScroll(scroll)) {
                 if (headScrolls) head()
-                Column(Modifier.padding(horizontal = 16.dp)) { ConnectionWarnings(connection) }
+                Column(Modifier.padding(horizontal = 16.dp)) { ConnectionWarnings(connection, day) }
                 // The times line up with the head's text.
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).testTag("legDetails")) {
                     CompositionLocalProvider(LocalCourseRows provides ends) { ConnectionTimeline(connection) }
@@ -215,8 +215,8 @@ private fun compactTripHead(regular: Int, compact: Int, width: Int, room: Int) =
 private val TIMES_GAP = 12.dp
 
 /**
- * [leave] ("Los in 20 Min."), a tight transfer and how late the trip runs, in one line that wraps between them; a walk says how
- * it goes.
+ * [leave] ("Los in 20 Min."), a tight transfer and how late the trip runs or that this is not known, in one line that wraps between
+ * them; a walk says how it goes.
  */
 @Composable
 private fun TripFacts(connection: TransitConnection, leave: String?) {
@@ -224,7 +224,7 @@ private fun TripFacts(connection: TransitConnection, leave: String?) {
     val tight = tightTransfers(connection).takeIf { !connection.cancelled }
     val punctuality = connection.punctuality()
     val way = connection.wayNote().takeIf { connection.rides.isEmpty() }
-    if (listOfNotNull(leave, tight, punctuality, way).isEmpty()) return
+    if (listOfNotNull(leave, tight, punctuality, way).isEmpty() && !connection.notKnown) return
     FlowRow(
         Modifier.testTag("tripSummary"),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -243,13 +243,14 @@ private fun TripFacts(connection: TransitConnection, leave: String?) {
         }
         punctuality?.let {
             Text(
-                it.text,
+                it.text + connection.partly,
                 style = Quervia.type.bodySmall,
                 fontWeight = if (it.late) FontWeight.Bold else FontWeight.Normal,
                 color = if (it.late) colors.text else colors.muted,
-                maxLines = 1
+                modifier = Modifier.testTag("tripLive")
             )
         }
+        if (connection.notKnown) Text(NO_LIVE, Modifier.testTag("tripLive"), style = Quervia.type.bodySmall, color = colors.muted)
         way?.let { Text(it, style = Quervia.type.bodySmall, color = colors.muted) }
     }
 }

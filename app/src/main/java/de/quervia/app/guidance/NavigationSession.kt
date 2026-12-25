@@ -9,10 +9,12 @@ import de.quervia.app.data.NO_REGIONAL_CONNECTION
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.planningResult
 import de.quervia.app.planner.Endpoint
+import de.quervia.app.transit.AskRides
+import de.quervia.app.transit.LiveRides
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
-import de.quervia.app.transit.TripRef
-import de.quervia.app.transit.TripStatus
+import de.quervia.app.transit.planned
+import de.quervia.app.transit.plannedDeparture
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -72,13 +74,13 @@ internal data class Navigation(
      */
     val heading: Double? get() = progress?.takeIf { roughFix == null && !it.arrived && it.offRouteMeters <= Navigator.OFF_ROUTE }?.bearing
 
-    /** The live arrival of each ride of the followed connection, by trip. */
+    /** The followed connection as its rides run now. */
+    val running get() = connection?.at(transit?.times.orEmpty())
+
+    /** When each ride of the followed connection arrives, by trip: as shown or, where later, as the guidance decides by. */
     val liveArrivals: Map<String, Instant>
-        get() {
-            val legs = connection?.legs.orEmpty()
-            val times = transit?.times.orEmpty()
-            return legs.indices.mapNotNull { i -> legs[i].trip?.let { trip -> times.getOrNull(i)?.let { trip to it.arrival } } }.toMap()
-        }
+        get() = connection?.legs.orEmpty().zip(transit?.times.orEmpty())
+            .mapNotNull { (ride, times) -> ride.trip?.let { it to maxOf(times.arrival, times.arrives) } }.toMap()
 }
 
 /**
@@ -100,13 +102,30 @@ internal data class TransitReplan(
 ) {
     /** The guidance leads along a replacement the rider has not taken yet. */
     val pending get() = switched && replaced != null
+
+    /** The same by what is known of the [rides] now: a cancelled option is none, a replaced cancellation ages like any other. */
+    fun renewed(rides: LiveRides): TransitReplan? = copy(
+        options = options.map(rides::shown).filterNot { it.cancelled },
+        replaced = replaced?.run { if (cancelled) copy(lastKnown = rides.shown(ride).lastKnown ?: lastKnown) else this }
+    ).takeIf { it.switched || options.isEmpty() || it.options.isNotEmpty() }
 }
 
 /**
  * The trip a break replaced: the [ride] that broke, [cancelled] or out of reach and [why], when the trip would have arrived, and
- * the trips of its rides, which the replacement may still take as planned.
+ * the trips of its rides, which the replacement may still take as planned. [lastKnown]: when the cancellation was told, once that is only
+ * the last known state.
  */
-internal data class Replaced(val ride: TransitLeg, val cancelled: Boolean, val why: String?, val arrival: Instant, val trips: Set<String>)
+internal data class Replaced(
+    val ride: TransitLeg,
+    val cancelled: Boolean,
+    val why: String?,
+    val arrival: Instant,
+    val trips: Set<String>,
+    val lastKnown: Instant? = null
+)
+
+/** Where the guidance has the live state of its rides from: the record of the [rides], and [ask] to bring it up to date. */
+internal class LiveFeed(val rides: LiveRides, val ask: AskRides)
 
 private const val APPROXIMATE_NAVIGATION =
     "Nur ungefährer Standort freigegeben – die Hinweise können springen. " +
@@ -159,7 +178,7 @@ internal class NavigationSession(
     private var guide: TransitGuide? = null
     private var transitAnnouncer: TransitAnnouncer? = null
     private var replanner: (suspend (ReplanStart) -> List<TransitConnection>)? = null
-    private var transitStep: ((LocationOutcome?) -> Unit)? = null
+    private var feed: LiveFeed? = null
     private var search: Job? = null
     private var lastAutomatic: Long? = null
     private var declined: String? = null
@@ -191,7 +210,7 @@ internal class NavigationSession(
         search?.cancel()
         guide = null
         replanner = null
-        transitStep = null
+        feed = null
         output?.stop()
         var navigator = Navigator(route, pace)
         var announcer = turnAnnouncer(pace, clock = clock)
@@ -301,8 +320,8 @@ internal class NavigationSession(
 
     /**
      * Accompanies [connection]: walking legs turn by turn, rides by the position on their line and by the clock without it.
-     * [status] asks the own service for the live state of its rides about once a minute; only the rides' identifiers are sent,
-     * never a position. [replan] searches the rest of the way again from a [ReplanStart]: by itself when the connection no longer
+     * [live] asks the own service for the state of its rides about once a minute; only the rides' identifiers are sent, never a
+     * position. [replan] searches the rest of the way again from a [ReplanStart]: by itself when the connection no longer
      * works, at most every [AUTO_EVERY_MS], or by hand with [replanTransit]. A connection that is gone for sure is replaced by
      * the best one found; one that is only foreseen to fail gets an offer, and the old one stays until the rider takes the offer
      * or its departure is over.
@@ -311,79 +330,28 @@ internal class NavigationSession(
         connection: TransitConnection,
         destination: String?,
         source: LocationSource,
-        replan: (suspend (ReplanStart) -> List<TransitConnection>)? = null,
-        status: suspend (List<TripRef>) -> List<TripStatus>
+        live: LiveFeed,
+        replan: (suspend (ReplanStart) -> List<TransitConnection>)? = null
     ) {
         job?.cancel()
         search?.cancel()
         output?.stop()
-        guide = TransitGuide(connection)
+        guide = TransitGuide(connection, live.rides)
         transitAnnouncer = TransitAnnouncer(clock = clock)
+        feed = live
         replanner = replan
         lastAutomatic = null
         declined = null
         failedFor = null
         lastFix = null
-        val speaker = guidance().also { it.start() }
-        output = speaker
+        output = guidance().also { it.start() }
         val route = BicycleRoute(connection.points, connection.legs.sumOf { it.meters }, connection.seconds.toDouble())
         mutable.value = Navigation(route, destination, connection = connection)
         onStart()
         onRoute(route)
         job = scope.launch {
-            fun step(outcome: LocationOutcome?) {
-                val current = mutable.value ?: return
-                val guide = guide ?: return
-                val fix = outcome as? LocationOutcome.Fix
-                val now = clock()
-                if (fix != null && (fix.accuracyMeters ?: 0f) <= TransitGuide.PRECISE_ENOUGH) lastFix = fix to now
-                val progress = guide.update(fix, Instant.ofEpochMilli(now))
-                // With a way to search again, a problem is said together with what the search found.
-                transitAnnouncer?.next(if (replanner != null) progress.copy(problem = null) else progress)?.let {
-                    speaker.announce(it, speak = !mutableMuted.value)
-                }
-                val notice = when (outcome) {
-                    is LocationOutcome.Fix -> if (outcome.approximate) APPROXIMATE_NAVIGATION else null
-                    LocationOutcome.Disabled -> "Standort ist ausgeschaltet. Halte werden weiter nach Fahrplan gezählt."
-                    LocationOutcome.Denied -> "Standort nicht freigegeben. Halte werden weiter nach Fahrplan gezählt."
-                    LocationOutcome.NoFix, null -> current.notice
-                }
-                // Ticks and live states come without a fix and keep the last one shown.
-                val roughFix = if (fix == null) current.roughFix else fix.takeIf { (it.accuracyMeters ?: 0f) > TransitGuide.PRECISE_ENOUGH }
-                mutable.value = current.copy(
-                    transit = progress,
-                    progress = (progress.stage as? TransitStage.Walk)?.progress,
-                    notice = notice,
-                    speechProblem = speaker.problem,
-                    roughFix = roughFix
-                )
-                if (progress.arrived) {
-                    search?.cancel()
-                    mutable.value = mutable.value?.copy(replan = null)
-                    job?.cancel()
-                    return
-                }
-                takenByBoarding(progress)
-                if (replanner != null) consider(progress.problem, now)
-            }
-            transitStep = ::step
             step(null)
-            launch {
-                while (true) {
-                    val guide = guide ?: break
-                    val trips = guide.trips
-                    if (trips.isNotEmpty()) {
-                        planningResult { status(trips.map { it.second }) }.getOrNull()?.let { answers ->
-                            // The answer belongs to the connection it was asked for, not to one the guidance switched to meanwhile.
-                            if (this@NavigationSession.guide === guide) {
-                                guide.live(trips.map { it.first }.zip(answers).toMap())
-                                step(null)
-                            }
-                        }
-                    }
-                    withTimeoutOrNull(LIVE_EVERY_MS) { liveNow.receive() }
-                }
-            }
+            launch { followLive(live) }
             launch {
                 while (true) {
                     delay(TICK_MS)
@@ -392,6 +360,63 @@ internal class NavigationSession(
             }
             source.fixes().collect { step(it) }
         }
+    }
+
+    /** Asks for the rides of the connection followed at the moment, once a minute and at once for one taken anew. */
+    private suspend fun followLive(live: LiveFeed) {
+        while (true) {
+            val rides = guide?.urgentFirst.orEmpty()
+            val dueIn = live.rides.dueIn(rides) ?: LiveRides.ASK_EVERY_MS
+            if (dueIn > 0) {
+                withTimeoutOrNull(dueIn) { liveNow.receive() }
+            } else {
+                live.rides.refresh(rides, live.ask) { step(null) }
+            }
+        }
+    }
+
+    /** Moves the guided connection on by [outcome], or without one by the clock and what is known of its rides now. */
+    private fun step(outcome: LocationOutcome?) {
+        val current = mutable.value
+        val progress = current?.let { progressed(outcome) } ?: return
+        val fix = outcome as? LocationOutcome.Fix
+        // Ticks and live states come without a fix and keep the last one shown.
+        val roughFix = if (fix == null) current.roughFix else fix.takeIf { (it.accuracyMeters ?: 0f) > TransitGuide.PRECISE_ENOUGH }
+        mutable.value = current.copy(
+            transit = progress,
+            progress = (progress.stage as? TransitStage.Walk)?.progress,
+            notice = transitNotice(outcome, current.notice),
+            speechProblem = output?.problem,
+            roughFix = roughFix,
+            replan = feed?.let { current.replan?.renewed(it.rides) }
+        )
+        if (progress.arrived) {
+            search?.cancel()
+            mutable.value = mutable.value?.copy(replan = null)
+            job?.cancel()
+        } else {
+            takenByBoarding(progress)
+            if (replanner != null) consider(progress.problem, clock())
+        }
+    }
+
+    /** Where the rider is on the connection now, after saying what is new about it; null without one. */
+    private fun progressed(outcome: LocationOutcome?): TransitProgress? {
+        val now = clock()
+        val fix = outcome as? LocationOutcome.Fix
+        if (fix != null && (fix.accuracyMeters ?: 0f) <= TransitGuide.PRECISE_ENOUGH) lastFix = fix to now
+        val progress = guide?.update(fix, Instant.ofEpochMilli(now))
+        // With a way to search again, a problem is said together with what the search found.
+        progress?.let { transitAnnouncer?.next(if (replanner != null) it.copy(problem = null) else it) }
+            ?.let { output?.announce(it, speak = !mutableMuted.value) }
+        return progress
+    }
+
+    private fun transitNotice(outcome: LocationOutcome?, before: String?) = when (outcome) {
+        is LocationOutcome.Fix -> if (outcome.approximate) APPROXIMATE_NAVIGATION else null
+        LocationOutcome.Disabled -> "Standort ist ausgeschaltet. Halte werden weiter nach Fahrplan gezählt."
+        LocationOutcome.Denied -> "Standort nicht freigegeben. Halte werden weiter nach Fahrplan gezählt."
+        LocationOutcome.NoFix, null -> before
     }
 
     /** Searches the rest of the way again, as asked by hand; the guidance stays on its connection until an option is taken. */
@@ -422,10 +447,12 @@ internal class NavigationSession(
     /** Follows [option], one of the connections the last search found, from now on. */
     fun adopt(option: TransitConnection) {
         val replan = mutable.value?.replan ?: return
-        val from = replan.from ?: return
-        if (option !in replan.options) return
+        val from = replan.from
+        // Its live state may have changed since it was shown.
+        val chosen = replan.options.firstOrNull { it.planned == option.planned }
+        if (from == null || chosen == null) return
         search?.cancel()
-        switchTo(option, from, "Neue Verbindung, Ankunft ${clockText(option.arrival)}.")
+        switchTo(chosen, from, "Neue Verbindung, Ankunft ${clockText(chosen.arrival)}.")
         mutable.value = mutable.value?.copy(replan = null)
     }
 
@@ -448,21 +475,25 @@ internal class NavigationSession(
 
     private fun consider(problem: TransitProblem?, now: Long) {
         val current = mutable.value ?: return
-        val replan = current.replan
-        if (problem == null) {
-            // A foreseen problem that went away takes its offer along; what was asked by hand or already done stays.
-            if (replan != null && !replan.manual && !replan.switched && !replan.searching) mutable.value = current.copy(replan = null)
-            return
+        val soonAfter = lastAutomatic.let { it != null && now - it in 0 until AUTO_EVERY_MS }
+        when {
+            problem == null -> withdrawOffer(current)
+            search?.isActive == true || soonAfter -> Unit
+            problem.certain || !answered(problem, current.replan, now) -> find(problem, manual = false)
         }
-        if (search?.isActive == true) return
-        if (lastAutomatic.let { it != null && now - it < AUTO_EVERY_MS }) return
-        if (!problem.certain) {
-            // A foreseen problem is offered once; again only when that search failed or the offer's first ride has left.
-            val offer = replan?.takeIf { it.reason == problem.text && it.failure == null }?.options?.firstOrNull()
-            val stillValid = offer?.rides?.firstOrNull()?.departure?.isAfter(Instant.ofEpochMilli(now)) == true
-            if (stillValid || declined == problem.text) return
-        }
-        find(problem, manual = false)
+    }
+
+    /** A foreseen problem that went away takes its offer along; what was asked by hand or already done stays. */
+    private fun withdrawOffer(current: Navigation) {
+        val offer = current.replan?.takeIf { !it.manual && !it.switched && !it.searching }
+        if (offer != null) mutable.value = current.copy(replan = null)
+    }
+
+    /** A foreseen problem is offered once; again only when that search failed or the offer's first ride has left. */
+    private fun answered(problem: TransitProblem, replan: TransitReplan?, now: Long): Boolean {
+        val first = replan?.takeIf { it.reason == problem.text && it.failure == null }?.options?.firstOrNull()?.rides?.firstOrNull()
+        val leaves = first?.let { it.plannedDeparture.plusSeconds(feed?.rides?.expected(it)?.laterDeparture ?: 0) }
+        return declined == problem.text || leaves?.isAfter(Instant.ofEpochMilli(now)) == true
     }
 
     private fun find(problem: TransitProblem?, manual: Boolean) {
@@ -521,11 +552,12 @@ internal class NavigationSession(
                 // The replacement is offered; the guidance already leads along it, so a rider not looking is not left on a dead trip.
                 val previous = guide.connection
                 val replaced = Replaced(
-                    previous.legs[problem.leg],
+                    problem.rideIn(previous)!!,
                     problem.cancelled,
                     problem.why,
                     latest.transit?.arrival ?: previous.arrival,
-                    previous.rides.mapNotNull { it.trip }.toSet()
+                    previous.rides.mapNotNull { it.trip }.toSet(),
+                    problem.lastKnown
                 )
                 val riding = start.ride?.let { previous.legs[it].trip }
                 val spoken =
@@ -568,7 +600,8 @@ internal class NavigationSession(
      */
     private fun usable(found: List<TransitConnection>, followed: TransitConnection): List<TransitConnection> {
         val trips = followed.rides.mapNotNull { it.trip }.toSet()
-        return found.map { it.walkedAs(followed) }.filter { option ->
+        val rides = feed?.rides?.also { it.hear(found) }
+        return found.map { it.walkedAs(followed) }.map { rides?.shown(it) ?: it }.filter { option ->
             !option.cancelled &&
                 !(
                     option.rides.isNotEmpty() &&
@@ -584,7 +617,7 @@ internal class NavigationSession(
     private fun switchTo(option: TransitConnection, from: ReplanStart, opening: String): Boolean {
         val previous = guide ?: return false
         val continued = from.ride?.let { previous.continueWith(it, option) }
-        val next = continued ?: TransitGuide(option, previous.walkPace())
+        val next = continued ?: TransitGuide(option, previous.rides, previous.walkPace())
         guide = next
         transitAnnouncer = TransitAnnouncer(opening, clock)
         declined = null
@@ -594,7 +627,7 @@ internal class NavigationSession(
         mutable.value = mutable.value?.copy(route = route, connection = connection, transit = null, progress = null)
         onRoute(route)
         // The new connection starts from where the rider was last seen, so a walk is guided at once and not only at the next fix.
-        transitStep?.invoke(lastFix?.takeIf { clock() - it.second <= FRESH_FIX_MS }?.first)
+        step(lastFix?.takeIf { clock() - it.second <= FRESH_FIX_MS }?.first)
         liveNow.trySend(Unit)
         return continued != null
     }
@@ -606,7 +639,6 @@ internal class NavigationSession(
     }
 
     private companion object {
-        const val LIVE_EVERY_MS = 60_000L
         const val TICK_MS = 15_000L
         const val PRECISE_ENOUGH = 30f
         const val AWAY_METERS = 40.0
@@ -631,7 +663,7 @@ internal class NavigationSession(
         guide = null
         transitAnnouncer = null
         replanner = null
-        transitStep = null
+        feed = null
         output?.stop()
         output = null
         mutable.value = null

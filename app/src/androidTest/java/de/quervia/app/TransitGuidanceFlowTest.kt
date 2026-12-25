@@ -175,7 +175,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             // On the last ride the second line names the end of the trip.
             compose.onNodeWithTag("maneuverText").assertTextEquals("Ebertplatz ·\u00A008:23 ·\u00A0dein Ziel")
             // The next stops up to the one to get off at, after the stop left.
-            stops().assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
+            stops().assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz, 1\u00A0Min. später")
 
             // Past Friesenplatz by the position, six minutes before the arrival: one stop left, not yet the moment to get ready.
             now = at(8, 17)
@@ -467,6 +467,13 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
      * where the tram is boarded.
      */
     @Test fun theTripsOverviewKeepsOneMarkAtTheStartAndTheInsetNamesWhereToBoard() {
+        // The map gives height to the first rows of the course. At twice the font size a platform below the walk and the live state
+        // below the stop together would take what the inset's card needs, and there would be none: so no platform here.
+        planned = {
+            val trip = connection()
+            fun TransitStop.plain() = copy(platform = null)
+            trip.copy(legs = trip.legs.map { it.copy(from = it.from?.plain(), to = it.to?.plain()) })
+        }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
@@ -1052,8 +1059,13 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             compose.onNodeWithTag("stopsToggle").performScrollTo().assertTextContains("3 Halte", substring = true)
             compose.onNodeWithTag("passedStops", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithTag("stopsToggle").performClick()
-            stop("stopAhead", "08:06 Gottesweg").performScrollTo().assertIsDisplayed()
-            stop("stopAhead", "08:15 Friesenplatz").performScrollTo().assertIsDisplayed()
+            // The open trip asks for its live times as well: the tram leaves a minute late, and so its stops are a minute later.
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag("stopAhead") and hasText("08:07 Gottesweg", substring = true), useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            stop("stopAhead", "08:07 Gottesweg").performScrollTo().assertIsDisplayed()
+            stop("stopAhead", "08:16 Friesenplatz").performScrollTo().assertIsDisplayed()
         }
         try {
             compose.waitUntil(5_000) { asked.isNotEmpty() }
@@ -1184,7 +1196,12 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             assertEquals(home, searches.last())
             assertTrue(
                 said.joinToString { it.text },
-                said.any { it.text.startsWith("Stadtbahn 12 fällt aus. Stattdessen Linie 16 in 1") && "Minuten ab Gleis 1." in it.text }
+                said.any {
+                    it.text.startsWith(
+                        "Stadtbahn 12 fällt aus. Stattdessen Linie 16 in 1"
+                    ) &&
+                        "Minuten ab Gleis 1, ohne Live-Daten." in it.text
+                }
             )
             compose.onNodeWithTag("offerLabel").assertTextEquals("Stattdessen")
             lineNumberIn("offerDeparture", "16").assertIsDisplayed()
@@ -1874,7 +1891,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
     }
 
     private fun startBonnGuidance(): ActivityScenario<MainActivity> = chooseTheBonnTrip().also {
-        compose.onNodeWithTag("guideConnection").performClick()
+        tapGuide()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
     }
 

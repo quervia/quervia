@@ -745,7 +745,8 @@ class TransitFlowTest {
             assertEquals(listOf(false), arriveBys)
             compose.onNodeWithTag("transitTime").assert(hasContentDescription("Abfahrt jetzt", substring = true))
             compose.onNodeWithTag("connectionStatus").assertIsDisplayed().assertTextContains("Fahrplan", substring = true)
-            compose.onNodeWithTag("scheduleNotice").assertTextEquals("Verspätungen sind nicht berücksichtigt.")
+            compose.onNodeWithTag("scheduleNotice")
+                .assertTextEquals("Gerade keine Live-Daten – nach Fahrplan, Verspätungen sind nicht berücksichtigt.")
 
             val cards = compose.onAllNodesWithTag("connection")
             cards.assertCountEquals(3)
@@ -803,7 +804,9 @@ class TransitFlowTest {
                 .config[SemanticsProperties.Text].joinToString()
             assertTrue("Los in: $leave", Regex("Los in \\d+ Min\\.").matches(leave))
             val facts = textsIn("tripSummary")
-            assertTrue("Unter dem Band: $facts", facts == listOf(leave) || scenario.across() && facts.isEmpty())
+            // Planned without live data, the trip says so after it.
+            val unknown = "ohne Live-Daten"
+            assertTrue("Unter dem Band: $facts", facts == listOf(leave, unknown) || scenario.across() && facts == listOf(unknown))
             compose.onNodeWithTag("tripTight", useUnmergedTree = true).assertDoesNotExist()
             assertTrue(
                 "Kopf auf der Fläche",
@@ -1388,7 +1391,7 @@ class TransitFlowTest {
                     )
                 )
             assertEquals(listOf("1\u00A0Umstieg, knapp"), textsIn("tripTight"))
-            assertEquals("4\u00A0Min. später", textsIn("tripSummary").last())
+            assertEquals("4\u00A0Min. später (nicht für alle Fahrten)", textsIn("tripSummary").last())
         } finally {
             scenario.close()
         }
@@ -1397,7 +1400,7 @@ class TransitFlowTest {
     @Test fun aCancelledConnectionIsMarkedBetweenTheRunningOnesWithItsTimesStruckThrough() {
         val cancelled = viaHbf.copy(
             departure = at(8, 12),
-            legs = viaHbf.legs.mapIndexed { index, leg -> if (index == 1) leg.copy(cancelled = true) else leg },
+            legs = viaHbf.legs.mapIndexed { index, leg -> if (index == 1) leg.copy(cancelled = true, trip = "nv:gone") else leg },
             live = true
         )
         answer(listOf(viaHbf.copy(live = true), cancelled, direct.copy(live = true), unnamed.copy(live = true)))

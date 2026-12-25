@@ -46,12 +46,15 @@ class TransitGuideTest {
         assertEquals(0, walk.leg)
         assertEquals(at(17, 3), walk.departure)
         assertEquals(
-            Announcement("Zu Fuß zur Haltestelle Zollstockgürtel. Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.", null),
+            Announcement(
+                "Zu Fuß zur Haltestelle Zollstockgürtel. Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03, ohne Live-Daten.",
+                null
+            ),
             said.last()
         )
 
         assertTrue(step(at(17, 1), a).stage is TransitStage.Wait)
-        assertEquals("Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.", said.last().text)
+        assertEquals("Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03, ohne Live-Daten.", said.last().text)
 
         val riding = step(at(17, 4)).stage as TransitStage.Ride
         assertEquals(4, riding.stopsLeft)
@@ -71,7 +74,7 @@ class TransitGuideTest {
         val transfer = step(at(17, 22), b).stage as TransitStage.Walk
         assertEquals(2, transfer.leg)
         assertEquals(
-            "Umsteigen. Zu Fuß zur Haltestelle Ebertplatz. Stadtbahn 18 Richtung Thielenbruch, Gleis 2 um 17:34.",
+            "Umsteigen. Zu Fuß zur Haltestelle Ebertplatz. Stadtbahn 18 Richtung Thielenbruch, Gleis 2 um 17:34, ohne Live-Daten.",
             said.last().text
         )
 
@@ -126,9 +129,9 @@ class TransitGuideTest {
         assertEquals(0, (boarded.stage as TransitStage.Ride).nextStop)
         val ride = boarded.times[1]
         assertEquals(LegTimes(at(17, 5), 120, at(17, 24), 120, listOf(at(17, 8), at(17, 12), at(17, 17))), ride)
-        // Without live data neither delay is known; a walk never has one, even when the ride before it is late.
+        // Without live data neither delay is known; a walk never has one, but starts when a late ride arrives.
         assertEquals(LegTimes(at(17, 34), null, at(17, 41), null, listOf(at(17, 37))), boarded.times[3])
-        assertEquals(LegTimes(at(17, 22), null, at(17, 25), null), boarded.times[2])
+        assertEquals(LegTimes(at(17, 24), null, at(17, 25), null), boarded.times[2])
         assertEquals(5, boarded.times.size)
 
         // Gottesweg (17:08 with the delay) is behind, Rudolfplatz (17:12) is next.
@@ -301,10 +304,13 @@ class TransitGuideTest {
         val guide = TransitGuide(connection)
         assertEquals(
             "Stadtbahn 18 fällt aus. Neue Verbindung, Ankunft 17:48. " +
-                "Zu Fuß zur Haltestelle Zollstockgürtel. Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.",
+                "Zu Fuß zur Haltestelle Zollstockgürtel. Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03, ohne Live-Daten.",
             announcer.next(guide.update(fix(home), at(17, 0)))!!.text
         )
-        assertEquals("Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.", announcer.next(guide.update(fix(a), at(17, 1)))!!.text)
+        assertEquals(
+            "Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03, ohne Live-Daten.",
+            announcer.next(guide.update(fix(a), at(17, 1)))!!.text
+        )
     }
 
     @Test fun bikeAndRideIsCycledTurnByTurnToTheStopWhereTheBicycleStays() {
@@ -329,7 +335,8 @@ class TransitGuideTest {
         assertEquals("Zur Haltestelle Zollstockgürtel", cycling.goal())
         assertTrue(cycling.progress != null)
         assertEquals(
-            "Mit dem Rad zur Haltestelle Zollstockgürtel. Rad dort abstellen, dann Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.",
+            "Mit dem Rad zur Haltestelle Zollstockgürtel. Rad dort abstellen, " +
+                "dann Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03, ohne Live-Daten.",
             said.single().text
         )
         // The rides are only the vehicles: the bicycle is no trip to ask about.
@@ -465,7 +472,7 @@ class TransitGuideTest {
         assertEquals("Leihrad zurückgeben, dann Stadtbahn 12", riding.then { lineOf(it) })
         assertEquals(
             "Mit dem Leihrad zur Station Zollstockgürtel/Höninger Weg. Rad dort zurückgeben, " +
-                "dann Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.",
+                "dann Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03, ohne Live-Daten.",
             said.last().text
         )
         // The own bicycle stays at the stop; a rental one is never "abgestellt" there.
@@ -661,9 +668,9 @@ class TransitGuideTest {
         val toExit = ridden.stages.mapNotNull { (time, progress) ->
             (progress.stage as? TransitStage.Ride)?.takeIf { it.leg == 0 }?.let { metersBetween(train(time, 0), rbLine.last()) to it }
         }
-        assertTrue(toExit.filter { (meters, _) -> meters > TransitGuide.SOON_METERS }.none { it.second.exitSoon })
+        assertTrue(toExit.filter { (meters, _) -> meters > GettingOff.SOON_METERS }.none { it.second.exitSoon })
         assertTrue(toExit.filter { (meters, _) -> meters in 400.0..500.0 }.isNotEmpty())
-        val close = toExit.filter { (meters, _) -> meters <= TransitGuide.SOON_METERS }
+        val close = toExit.filter { (meters, _) -> meters <= GettingOff.SOON_METERS }
         assertTrue("$close", close.isNotEmpty() && close.all { it.second.exitSoon } && close.any { it.first in 160.0..190.0 })
     }
 

@@ -2,7 +2,8 @@
 # Website checks against the real proxy configuration (backend/Caddyfile, backend/compose.proxy.yaml) in Docker,
 # with a stub gateway. Needs Docker and a built web/dist. Usage: web/tests/e2e.sh [playwright args]
 # Several runs may share one Docker (verify.sh in parallel checkouts): each run gets its own compose project,
-# network and free host ports, and removes only those. E2E_HTTP_PORT/E2E_HTTPS_PORT pin the ports instead.
+# network and free host ports, and removes those and what killed runs left. E2E_HTTP_PORT/E2E_HTTPS_PORT pin the ports instead.
+# E2E_HOST_NETWORK=1 allows a Linux machine without network namespaces to run the browser in the machine's network.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
@@ -32,14 +33,27 @@ export OPEN_MAPS_DOWNLOADS=$E2E_DOWNLOADS
 
 # Absolute paths: the EXIT trap runs after the cd into web/ below (it used to remove nothing from there).
 compose() { docker compose -p "$PROJECT" -f "$ROOT/backend/compose.proxy.yaml" -f "$ROOT/web/tests/compose.e2e.yaml" "$@"; }
+remove_stack() {
+  PROJECT=$1 E2E_NETWORK=$1-edge compose down -v --remove-orphans >/dev/null 2>&1 || true
+  docker network rm "$1-edge" >/dev/null 2>&1 || true
+}
 cleanup() {
-  compose down -v --remove-orphans >/dev/null 2>&1 || true
-  docker network rm "$E2E_NETWORK" >/dev/null 2>&1 || true
+  remove_stack "$PROJECT"
   rm -rf "$E2E_DOWNLOADS" "$E2E_TMP"
 }
 E2E_TMP=$(mktemp -d)
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
+
+# A killed run leaves its stack, and Docker restarts the proxy for ever. The name holds the run's process ID; the age (no
+# run takes an hour) protects runs whose processes this shell cannot see, such as one in a container.
+while read -r stack age; do
+  [[ $age =~ hour|day|week|month|year && $stack =~ ^quervia-e2e-([0-9]+)-[0-9]+$ ]] || continue
+  if ps -p $$ >/dev/null && ! ps -p "${BASH_REMATCH[1]}" >/dev/null; then
+    echo "web-e2e: removing $stack, left by a killed run"
+    remove_stack "$stack"
+  fi
+done < <(docker ps -a --filter name=quervia-e2e- --format '{{.Label "com.docker.compose.project"}} {{.RunningFor}}' | sort -u)
 
 # A published tester APK as scripts/publish-apk.sh leaves it, plus an upload still in progress that must stay hidden.
 mkdir -p "$E2E_DOWNLOADS/.upload-e2e"
@@ -86,14 +100,17 @@ done
 # once; on a veth pair the IPv6 ones appear seconds later, which would be such a change again.
 OWN_NETWORK='ip link set lo up && ip link add e2e0 type dummy && ip link set e2e0 up && exec "$@"'
 as_user=(unshare --user --map-root-user --net sh -c "$OWN_NETWORK" sh)
-# Ubuntu (GitHub's runners) lets only root set up a network in there; the tests still run as the caller. Not every sudo
-# can pass the environment on, so a file does.
-as_root=(sudo -n unshare --net sh -c "$OWN_NETWORK" sh setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups
-  bash -c '. "$0" && exec "$@"' "$E2E_TMP/environment")
-
 cd web
 export E2E_HTTPS_PORT=$OPEN_MAPS_HTTPS_PORT
-export -p > "$E2E_TMP/environment"
+# Ubuntu (GitHub's runners) lets only root set up a network in there; the tests still run as the caller. sudo drops the
+# environment, so what the tests read goes along by name. The password is made up for this run and guards only sample files.
+variables=()
+for name in PATH HOME LANG CI PLAYWRIGHT_BROWSERS_PATH QUERVIA_OPERATOR E2E_HTTPS_PORT E2E_PASSWORD E2E_DOWNLOADS; do
+  [ -z "${!name+set}" ] || variables+=("$name=${!name}")
+done
+as_root=(sudo -n unshare --net sh -c "$OWN_NETWORK" sh setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups
+  env "${variables[@]}")
+
 if "${as_user[@]}" true 2>"$E2E_TMP/as_user"; then
   isolated=("${as_user[@]}")
 elif "${as_root[@]}" true 2>"$E2E_TMP/as_root"; then
@@ -101,7 +118,11 @@ elif "${as_root[@]}" true 2>"$E2E_TMP/as_root"; then
 else
   echo "web-e2e: no network of its own for the browser; a change of the machine's network can fail the tests"
   cat "$E2E_TMP/as_user" "$E2E_TMP/as_root"
-  [ -z "${VERIFY_REQUIRE_WEB:-}" ] || exit 1
+  # verify.sh shows the output of a failed check only, so a pass would hide this. Elsewhere there are no namespaces.
+  if [ "$(uname)" = Linux ] && [ -z "${E2E_HOST_NETWORK:-}" ]; then
+    echo "web-e2e: set E2E_HOST_NETWORK=1 to run the tests all the same"
+    exit 1
+  fi
   npx playwright test "$@"
   exit
 fi

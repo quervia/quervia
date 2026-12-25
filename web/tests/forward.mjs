@@ -24,7 +24,7 @@ server.listen(address(from), () => {
   const child = spawn(command, args, { stdio: "inherit" });
   // Ctrl-C reaches the command by itself; it still needs its connections while it ends.
   process.on("SIGINT", () => {});
-  process.on("SIGTERM", () => child.kill("SIGTERM"));
+  for (const signal of ["SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
   child.on("error", (error) => {
     console.error(`${command}: ${error.message}`);
     process.exit(127);

@@ -53,7 +53,9 @@ export async function mapReady(page: Page) {
   try {
     await expect(page.locator("body")).toHaveAttribute("data-map", "ready", { timeout: MAP_READY_MS });
   } catch (error) {
-    if (error instanceof Error) error.message += `\n\n${await mapEvidence(page)}`;
+    // A closed page has no evidence left; the failure of the wait must still come through.
+    const evidence = await mapEvidence(page).catch((reason: Error) => `no evidence: ${reason.message}`);
+    if (error instanceof Error) error.message += `\n\n${evidence}`;
     throw error;
   }
   // In the run's output, so a first load that keeps getting slower shows before it reaches the budget.
@@ -61,34 +63,27 @@ export async function mapReady(page: Page) {
   if (took > 5_000) console.log(`map ready ${took} ms after the page opened (budget ${MAP_READY_MS} ms)`);
 }
 
-/** A page that hangs must not take the evidence with it: each part gets this long, within the rest of the test's own time. */
+/** A page that hangs must not take the evidence with it: only the map's state needs the page to answer, and gets this long. */
 const EVIDENCE_MS = 2_000;
 
 /** What explains a map that never became ready. Playwright and MapLibre keep all of it anyway, so a passing run pays nothing. */
 async function mapEvidence(page: Page): Promise<string> {
-  const within = <T>(part: Promise<T>) =>
-    Promise.race([
-      part.catch((error: Error) => `not available: ${error.message}`),
-      new Promise<string>((resolve) => setTimeout(resolve, EVIDENCE_MS, `no answer within ${EVIDENCE_MS} ms`)),
-    ]);
-  const parts: [string, Promise<string[] | string>][] = [
-    ["map", within(page.evaluate(mapState).then((state) => Object.entries(state).map(([name, value]) => `${name}: ${value}`)))],
-    ["workers", within(Promise.resolve(page.workers().map((worker) => worker.url())))],
-    ["page errors", within(page.pageErrors().then((errors) => errors.map((error) => error.stack ?? error.message)))],
-    ["console", within(page.consoleMessages().then((messages) => messages.map((message) => `${message.type()}: ${message.text()}`)))],
-    ["failed or pending requests", within(page.requests().then((requests) => requests.flatMap(unanswered)))],
-  ];
-  const told = await Promise.all(parts.map(async ([name, part]) => [name, await part] as const));
-  return told
-    .map(
-      ([name, found]) =>
-        `${name}:${
-          [found]
-            .flat()
-            .map((line) => `\n  ${line}`)
-            .join("") || " none"
-        }`,
-    )
+  const state = await Promise.race([
+    page.evaluate(mapState).then(
+      (found) => Object.entries(found).map(([name, value]) => `${name}: ${value}`),
+      (error: Error) => [`not available: ${error.message}`],
+    ),
+    new Promise<string[]>((resolve) => setTimeout(resolve, EVIDENCE_MS, [`no answer within ${EVIDENCE_MS} ms`])),
+  ]);
+  const parts = {
+    map: state,
+    workers: page.workers().map((worker) => worker.url()),
+    "page errors": (await page.pageErrors()).map((error) => error.stack ?? error.message),
+    console: (await page.consoleMessages()).map((message) => `${message.type()}: ${message.text()}`),
+    "failed or pending requests": (await page.requests()).flatMap(unanswered),
+  };
+  return Object.entries(parts)
+    .map(([name, lines]) => `${name}:\n  ${lines.join("\n  ") || "none"}`)
     .join("\n");
 }
 

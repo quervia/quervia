@@ -22,6 +22,11 @@ BROKEN_GIT = """#!/usr/bin/env bash
 case " $* " in *" diff "*) echo "fatal: broken" >&2; exit 128 ;; esac
 exec "$REAL_GIT" "$@"
 """
+# git whose command $BROKEN reports an error and ends with $CODE.
+FAILING_GIT = """#!/usr/bin/env bash
+[ "$1" != "$BROKEN" ] || { echo "error: broken" >&2; exit "$CODE"; }
+exec "$REAL_GIT" "$@"
+"""
 # The first process to remove an abandoned lock is quick, the next one slow: it would remove the lock the first has taken since.
 STAGGERED_RM = """#!/usr/bin/env bash
 case "$*" in
@@ -77,6 +82,7 @@ class Checkout:
             base[f"REAL_{tool.upper()}"] = shutil.which(tool) or tool
         command = [str(self.folder / ".claude" / "verify.sh"), *arguments]
         run = subprocess.run(command, env=base | env, capture_output=True, text=True, timeout=120)
+        self.output = run.stdout + run.stderr
         lines = run.stdout.partition("=== verify.sh result")[2].splitlines()[1:]
         rows = [line.split(None, 2) for line in lines if len(line.split()) > 2]
         return run.returncode, {name: f"{state} {detail}" for state, name, detail in rows}
@@ -181,6 +187,70 @@ class ShellStyleTest(unittest.TestCase):
             ignore.write("*.sh\n")
         git(checkout.folder, "rm", "-q", "--cached", ".claude/verify.sh")
         self.assertEqual(checkout.verify("--stage", "rest")[1]["shell-style"].split()[0], "FAIL")
+
+
+class ForbiddenContentTest(unittest.TestCase):
+    """The checks "secrets" and "private-data": red on a match and when they could not search, without repeating what they found."""
+
+    def setUp(self) -> None:
+        self.checkout = Checkout(self)
+        self.patterns = self.checkout.bin / "patterns.txt"
+        self.patterns.write_text("hidden street [0-9]+\n")
+
+    def states(self, **env: str) -> tuple[str, str]:
+        _, results = self.checkout.verify("--fast", QUERVIA_PRIVATE_PATTERNS=str(self.patterns), **env)
+        return results["secrets"].split()[0], results["private-data"].split()[0]
+
+    def assert_not_shown(self, value: str) -> None:
+        logs = [path.read_text() for path in (self.checkout.folder / ".claude/verify-out").glob("*.log")]
+        self.assertNotIn(value.lower(), "\n".join([self.checkout.output, *logs]).lower())
+
+    def test_nothing_found_is_green(self) -> None:
+        # A file that is deleted but not committed yet is no error.
+        (self.checkout.folder / "backend/tests/test_nothing.py").unlink()
+        self.assertEqual(self.states(), ("PASS", "PASS"))
+
+    def test_a_match_is_red_and_names_the_file_only(self) -> None:
+        token = "ghp_" + "a1B2" * 9
+        self.checkout.write("web/key.txt", token)
+        self.checkout.write("docs/place.md", "at Hidden Street 12\n")
+        self.assertEqual(self.states(), ("FAIL", "FAIL"))
+        self.assertIn("web/key.txt", self.checkout.output)
+        self.assertIn("docs/place.md", self.checkout.output)
+        self.assert_not_shown(token)
+        self.assert_not_shown("Hidden Street 12")
+
+    def test_a_match_in_a_commit_is_red_and_names_the_commit_only(self) -> None:
+        self.patterns.write_text("test@example\n")
+        self.checkout.write("README.md")
+        self.checkout.commit()
+        self.assertEqual(self.states(), ("PASS", "FAIL"))
+        self.assertIn(git(self.checkout.folder, "rev-parse", "--short", "HEAD"), self.checkout.output.partition("===")[0])
+        self.assert_not_shown("test@example")
+
+    def test_a_search_that_failed_is_red(self) -> None:
+        self.checkout.write("README.md")
+        self.checkout.commit()
+        executable(self.checkout.bin / "git", FAILING_GIT)
+        # git grep ends with 1, as without a match, when it could not read a file.
+        for broken, code, expected in (
+            ("grep", "128", ("FAIL", "FAIL")),
+            ("grep", "1", ("FAIL", "FAIL")),
+            ("log", "128", ("PASS", "FAIL")),
+        ):
+            with self.subTest(broken=broken, code=code):
+                self.assertEqual(self.states(BROKEN=broken, CODE=code), expected)
+
+    def test_an_invalid_pattern_is_red_and_not_shown(self) -> None:
+        self.patterns.write_text("hidden(street\n")
+        self.assertEqual(self.states(), ("PASS", "FAIL"))
+        self.assert_not_shown("hidden(street")
+
+    def test_without_a_main_to_compare_with_nothing_is_called_unchanged(self) -> None:
+        git(self.checkout.folder, "update-ref", "-d", "refs/remotes/origin/main")
+        _, results = self.checkout.verify("--fast", QUERVIA_PRIVATE_PATTERNS=str(self.patterns))
+        self.assertEqual(results["fast"].split()[0], "SKIP")
+        self.assertEqual(results["private-data-commits"].split()[0], "SKIP")
 
 
 class RunLockTest(unittest.TestCase):

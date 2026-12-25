@@ -238,23 +238,52 @@ run artifact-retention check_artifact_retention
 # The repository is public: no secrets, and none of the operator's private data (address, private e-mail).
 # Secrets are found by their shape. A bcrypt hash needs its full 53 characters, so the placeholder '$2a$14$…' in the docs passes.
 SECRETS='-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[abpr]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{32,}|\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}'
+# search COMMAND...: runs a grep and prints what it prints. Returns 0 for a match, 1 for none, 2 when it could not search: any other
+# exit code, or an error message, as git grep ends with 1 when it cannot read a file, too. The message itself is not repeated: for
+# an invalid pattern it quotes the pattern, which may be private.
+search() {
+  local errors rc
+  { errors=$("$@" 2>&1 >&3); rc=$?; } 3>&1
+  [ -z "$errors" ] && [ $rc -le 1 ] || return 2
+  return $rc
+}
+# Both checks name files and commits, never the value they found.
 check_secrets() {
-  if git grep -IlE --untracked -e "$SECRETS"; then echo "Looks like a secret (files above)."; return 1; fi
+  search git grep -IlE --untracked -e "$SECRETS"
+  case $? in
+    0) echo "Looks like a secret (files above)."; return 1 ;;
+    1) return 0 ;;
+    *) echo "git grep failed: not checked for secrets."; return 1 ;;
+  esac
 }
 run secrets check_secrets
 # The private patterns cannot live in the public repository, so they come from a file on the maintainer's machines
 # (extended regular expressions, one per line, matched case-insensitively).
 PRIVATE_PATTERNS="${QUERVIA_PRIVATE_PATTERNS:-$HOME/.quervia-release/private-patterns.txt}"
 check_private_data() {
-  local ok=0
-  if git grep -IniE --untracked -f "$PRIVATE_PATTERNS"; then echo "Private data in the files above."; ok=1; fi
-  if [ -n "$BASE" ] && git log --format='%h %an <%ae> / %cn <%ce>' "$BASE..HEAD" | grep -iE -f "$PRIVATE_PATTERNS"; then
-    echo "Private data in author or committer of the commits above."; ok=1
+  local ok=0 people found
+  search git grep -IliE --untracked -f "$PRIVATE_PATTERNS"
+  case $? in
+    0) echo "Private data in the files above."; ok=1 ;;
+    1) ;;
+    *) echo "git grep failed (an invalid pattern, a file it cannot read?): files not checked."; ok=1 ;;
+  esac
+  [ -n "$BASE" ] || return $ok
+  if ! people=$(git log --format='%h %an <%ae> / %cn <%ce>' "$BASE..HEAD"); then
+    echo "git log failed: commits not checked."; return 1
   fi
+  [ -n "$people" ] || return $ok
+  found=$(search grep -iE -f "$PRIVATE_PATTERNS" <<< "$people")
+  case $? in
+    0) cut -d' ' -f1 <<< "$found"; echo "Private data in author or committer of the commits above."; ok=1 ;;
+    1) ;;
+    *) echo "grep failed (an invalid pattern?): commits not checked."; ok=1 ;;
+  esac
   return $ok
 }
 if [ -s "$PRIVATE_PATTERNS" ]; then
   run private-data check_private_data
+  [ -n "$BASE" ] || record SKIP private-data-commits "no origin/main to compare with; authors of the commits not checked"
 else
   record SKIP private-data "no pattern file $PRIVATE_PATTERNS (only on the maintainer's machines)"
 fi
@@ -330,6 +359,7 @@ KOTLIN_STYLE=":app:ktlintCheck :app:detekt"   # fix the layout with ./gradlew :a
 fast_stage() {
   local files shell py fixtures mods m tests t f u kt cls classes gradle_args web
   if ! files=$(changed_files); then record FAIL fast "git could not list the changed files"; return; fi
+  if [ -z "$files$BASE" ]; then record SKIP fast "no origin/main to compare with, and nothing uncommitted"; return; fi
   if [ -z "$files" ]; then record PASS fast "nothing changed against main"; return; fi
 
   # Shell: all scripts and workflows, as that takes a second.

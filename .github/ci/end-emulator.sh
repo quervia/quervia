@@ -20,13 +20,14 @@ killed="$RUNNER_TEMP/emulator-killed.txt"
 # the output as well.
 emulator_processes() { ps -A -ww -o pid= -o args= | awk -v start="$ANDROID_HOME/emulator/" 'index($2, start) == 1 { print $1 }'; }
 
+# Only the processes that were there when COMMAND ended: a later step may have started the next emulator.
 watch() {
-  local end=$((SECONDS + limit)) pids
-  while [ "$SECONDS" -lt "$end" ]; do
-    [ -n "$(emulator_processes)" ] || return 0
+  local end=$((SECONDS + limit)) started pids
+  started=$(emulator_processes)
+  while pids=$(grep -Fx -f <(emulator_processes) <<< "$started"); [ -n "$pids" ]; do
+    [ "$SECONDS" -lt "$end" ] || break
     sleep 1
   done
-  pids=$(emulator_processes)
   [ -n "$pids" ] || return 0
   # Written before the kill, as the step may end with it.
   {

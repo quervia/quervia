@@ -8,8 +8,9 @@ set -euo pipefail
 code=true
 if [ "$EVENT" = pull_request ]; then
   : "${BASE:?missing base}" "${HEAD:?missing head}"
-  # Without rename detection a file moved into docs/ still counts, with -z git leaves names with umlauts unquoted.
-  files=$(git diff --name-only --no-renames -z "$BASE...$HEAD" | tr '\0' '\n')
+  # Without rename detection a file moved into docs/ still counts. Without quotePath git leaves names with umlauts as they are and
+  # puts only those with a line break or the like in quotes, on one line: they match no pattern below and count as code.
+  files=$(git -c core.quotePath=false diff --name-only --no-renames "$BASE...$HEAD")
   # verify.sh checks the feature map. An empty list says nothing about the change: then everything is checked.
   needed=$(awk '$0 == "docs/feature-map.md" || !/\.md$|^docs\//' <<< "$files")
   if [ -n "$files" ] && [ -z "$needed" ]; then code=false; fi

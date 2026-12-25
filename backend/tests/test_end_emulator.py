@@ -58,6 +58,13 @@ class EndEmulatorTest(unittest.TestCase):
             emulator.kill()
             emulator.wait()
 
+    def test_the_next_emulator_is_left_alone(self) -> None:
+        # The first one ends and the next one starts between two looks of the watch.
+        emulators = subprocess.Popen(["bash", "-c", '"$1" 2; "$1" 6; exit $?', "emulators", str(self.emulator)])
+        self.assertEqual(subprocess.run([str(SCRIPT), "4", "true"], env=self.env, timeout=50).returncode, 0)
+        self.assertEqual(emulators.wait(timeout=50), 0)
+        self.assertFalse(self.killed.exists())
+
     def test_a_missing_argument_ends_red(self) -> None:
         for arguments in ([], ["60"], ["soon", "true"]):
             with self.subTest(arguments):

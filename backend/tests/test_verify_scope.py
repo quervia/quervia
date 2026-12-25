@@ -17,9 +17,15 @@ ROOT = Path(__file__).resolve().parents[2]
 PASSING = "#!/bin/sh\nexit 0\n"
 # A tool that is installed and finds something in the files it was given.
 FINDING = '#!/bin/sh\n[ "$1" != --version ] || exit 0\necho "$@"\nexit 1\n'
+# A linter that repeats the file it complains about, unless it is given an option.
+QUOTING_LINTER = """#!/bin/sh
+[ "$1" != --version ] || exit 0
+case " $* " in *" {option} "*) echo "note" ;; *) cat "{file}" ;; esac
+exit 1
+"""
 # git whose command $BROKEN reports an error and ends with $CODE.
 FAILING_GIT = """#!/usr/bin/env bash
-[ "$1" != "$BROKEN" ] || { echo "error: broken" >&2; exit "$CODE"; }
+case " $* " in *" $BROKEN "*) echo "error: broken" >&2; exit "$CODE" ;; esac
 exec "$REAL_GIT" "$@"
 """
 # The first process to remove an abandoned lock is quick, the next one slow: it would remove the lock the first has taken since.
@@ -184,6 +190,26 @@ class ShellStyleTest(unittest.TestCase):
         git(checkout.folder, "rm", "-q", "--cached", ".claude/verify.sh")
         self.assertEqual(checkout.verify("--stage", "rest")[1]["shell-style"].split()[0], "FAIL")
 
+    def test_a_script_is_checked_whatever_its_name_or_its_name_is_refused(self) -> None:
+        checkout = Checkout(self)
+        checkout.write("scripts/Ü b.sh")
+        executable(checkout.tools / "shellcheck", FINDING)
+        self.assertEqual(checkout.verify("--stage", "rest")[1]["shell-style"].split()[0], "FAIL")
+        self.assertIn("scripts/Ü b.sh", (checkout.out / "shell-style.log").read_text())
+        for name in ("scripts/a\nb.sh", 'scripts/"a".sh'):
+            with self.subTest(name):
+                checkout = Checkout(self)
+                checkout.write(name)
+                self.assertEqual(checkout.verify("--stage", "rest")[1]["shell-style"].split()[0], "FAIL")
+                self.assertIn("rename", (checkout.out / "shell-style.log").read_text())
+
+    def test_a_changed_file_whose_name_cannot_be_listed_starts_every_check(self) -> None:
+        checkout = Checkout(self)
+        checkout.write("tools/a\nb.py")
+        self.assertEqual(checkout.parts(), EVERYTHING)
+        self.assertEqual(checkout.verify("--fast")[1]["fast"].split()[0], "FAIL")
+        self.assertIn("rename", checkout.output)
+
 
 class ForbiddenContentTest(unittest.TestCase):
     """The checks "secrets" and "private-data": red on a match and when they could not search, without repeating what they found."""
@@ -215,6 +241,22 @@ class ForbiddenContentTest(unittest.TestCase):
         self.assertIn("docs/place.md", self.checkout.output)
         self.assert_not_shown(token)
         self.assert_not_shown("Hidden Street 12")
+
+    def test_the_linters_do_not_show_a_secret_either(self) -> None:
+        token = "ghp_" + "a1B2" * 9
+        for tool, option, file, check in (
+            ("shellcheck", "--format=gcc", "scripts/a.sh", "fast-shell-style"),
+            ("actionlint", "-oneline", ".github/workflows/a.yml", "fast-shell-style"),
+            ("ruff", "--output-format=concise", "tools/a.py", "fast-python-style"),
+        ):
+            with self.subTest(tool):
+                executable(self.checkout.tools / tool, QUOTING_LINTER.format(option=option, file=file))
+                self.checkout.write(file, f"TOKEN = '{token}'\n")
+                _, results = self.checkout.verify("--fast")
+                self.assertEqual((results["secrets"].split()[0], results[check].split()[0]), ("FAIL", "FAIL"))
+                self.assertIn("note", (self.checkout.out / f"{check}.log").read_text())
+                self.assert_not_shown(token)
+                executable(self.checkout.tools / tool, PASSING)
 
     def test_a_match_in_a_commit_is_red_and_names_the_commit_only(self) -> None:
         self.patterns.write_text("test@example\n")

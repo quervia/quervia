@@ -161,11 +161,19 @@ BASE=""
 if git rev-parse --verify -q origin/main >/dev/null; then
   BASE=$(git merge-base origin/main HEAD 2>/dev/null || true)
 fi
-# One path per line, as it is (-z: git quotes no umlauts); a moved file counts with its old path, too. Fails when git does.
+# git_names ARGUMENTS...: the file names a git command prints, one per line. Without quotePath git leaves umlauts as they are and
+# puts only names with a line break, a quote or the like in quotes. Those are refused, as every list here would misread them.
+git_names() {
+  local names
+  names=$(git -c core.quotePath=false "$@") || return
+  if grep '^"' <<< "$names" >&2; then echo "verify.sh: file names with line breaks, quotes, backslashes or control characters cannot be checked; rename the files above" >&2; return 1; fi
+  printf '%s\n' "$names"
+}
+# A moved file counts with its old path, too. Fails when git does, or a name is refused.
 changed_files() {
   local tracked untracked
-  tracked=$(git diff --name-only --no-renames -z "${BASE:-HEAD}" | tr '\0' '\n') || return
-  untracked=$(git ls-files --others --exclude-standard -z | tr '\0' '\n') || return
+  tracked=$(git_names diff --name-only --no-renames "${BASE:-HEAD}") || return
+  untracked=$(git_names ls-files --others --exclude-standard) || return
   printf '%s\n%s\n' "$tracked" "$untracked" | sed '/^$/d' | sort -u
 }
 
@@ -176,7 +184,7 @@ if [ "$SCOPE" = auto ] && [ -n "$BASE" ]; then
   # Exactly 1 is "no match"; an error of grep must not pass for one.
   untouched() { grep -qE "$1" <<< "$files"; [ $? = 1 ]; }
   if ! files=$(changed_files); then
-    echo "verify.sh: git could not list the changed files; checking everything" >&2
+    echo "verify.sh: the changed files could not be listed; checking everything" >&2
   elif [ -n "$files" ]; then
     # The backend tests also run the scripts, and cut the device tests in app/src/androidTest into shards.
     untouched '^(backend/|tools/.*\.py$|app/prepare_glyphs\.py$|app/src/androidTest/|ruff\.toml$|mypy\.ini$|requirements-dev\.txt$|\.claude/([^/]*|hooks/.*)\.sh$|scripts/|web/tests/(e2e\.sh|compose\.e2e\.yaml)$|\.github/)' && DO_BACKEND=0
@@ -294,7 +302,7 @@ if [ -z "$BASE" ]; then
   record SKIP checks-unchanged "no origin/main to compare with"
 elif ! files=$(changed_files) || ! test_diff=$(git diff "$BASE" -- "${TEST_DIRS[@]}") \
     || ! deleted=$(git diff --name-only --diff-filter=D "$BASE" -- "${TEST_DIRS[@]}" | tr '\n' ' ' | sed 's/ $//'); then
-  record FAIL checks-unchanged "git could not compare with origin/main"
+  record FAIL checks-unchanged "no comparison with origin/main (message above)"
 else
   warn=""
   touched=$(grep -E '^(\.claude/verify\.sh|\.claude/verify-fast\.sh|\.claude/hooks/|\.claude/settings\.json|\.claude/reliability\.md|REVIEW\.md|\.github/workflows/|\.editorconfig$|config/detekt|ruff\.toml$|mypy\.ini$|web/biome\.jsonc$)' <<< "$files" | tr '\n' ' ' | sed 's/ $//')
@@ -335,7 +343,7 @@ python_tools_ready() {
 # python_style [FILE...]: lint and format check, of the whole repository without files. Fix with: ruff check --fix; ruff format
 python_style() {
   python_tools_ready || return 1
-  "$PY_TOOLS/bin/ruff" check "$@" && "$PY_TOOLS/bin/ruff" format --check "$@"
+  "$PY_TOOLS/bin/ruff" check --output-format=concise "$@" && "$PY_TOOLS/bin/ruff" format --check "$@"
 }
 # python_types: strict type check of the gateway modules (mypy.ini).
 python_types() {
@@ -346,11 +354,13 @@ python_types() {
 shell_style() {
   local listed file scripts=()
   python_tools_ready || return 1
-  listed=$(git ls-files --cached --others --exclude-standard -- '*.sh') || return 1
+  listed=$(git_names ls-files --cached --others --exclude-standard -- '*.sh') || return 1
   while IFS= read -r file; do [ -f "$file" ] && scripts+=("$file"); done <<< "$listed"
   [ ${#scripts[@]} -gt 0 ] || { echo "no shell scripts found"; return 1; }
   # Below "warning" shellcheck reports style, such as words split on purpose, which these scripts do a lot.
-  "$PY_TOOLS/bin/shellcheck" --severity=warning "${scripts[@]}" && "$PY_TOOLS/bin/actionlint" -shellcheck "$PY_TOOLS/bin/shellcheck" -pyflakes=
+  # Both name the place only: their usual output repeats the line, and with it a secret that the check "secrets" does not show.
+  "$PY_TOOLS/bin/shellcheck" --severity=warning --format=gcc -- "${scripts[@]}" \
+    && "$PY_TOOLS/bin/actionlint" -oneline -shellcheck "$PY_TOOLS/bin/shellcheck" -pyflakes=
 }
 KOTLIN_STYLE=":app:ktlintCheck :app:detekt"   # fix the layout with ./gradlew :app:ktlintFormat
 
@@ -358,7 +368,7 @@ KOTLIN_STYLE=":app:ktlintCheck :app:detekt"   # fix the layout with ./gradlew :a
 # The inner loop while iterating. It never replaces the full run before a PR.
 fast_stage() {
   local files shell py fixtures mods m tests t f u kt cls classes gradle_args web
-  if ! files=$(changed_files); then record FAIL fast "git could not list the changed files"; return; fi
+  if ! files=$(changed_files); then record FAIL fast "the changed files could not be listed (message above)"; return; fi
   if [ -z "$files$BASE" ]; then record SKIP fast "no origin/main to compare with, and nothing uncommitted"; return; fi
   if [ -z "$files" ]; then record PASS fast "nothing changed against main"; return; fi
 

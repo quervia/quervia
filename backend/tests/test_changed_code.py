@@ -42,7 +42,14 @@ class ChangedCodeTest(unittest.TestCase):
         self.assertEqual(self.decide(), (0, "code=false\n"))
 
     def test_code_and_the_feature_map_need_one(self) -> None:
-        for name in ("app/A.kt", "docs/feature-map.md", "app/Straße.kt", "app/docs/a.txt", ".github/workflows/android.yml"):
+        for name in (
+            "app/A.kt",
+            "docs/feature-map.md",
+            "app/Straße.kt",
+            "app/docs/a.txt",
+            ".github/workflows/android.yml",
+            "backend/a.md\ndocs/b.py",
+        ):
             with self.subTest(name):
                 self.commit("docs/a.md", name, text=name)
                 self.assertEqual(self.decide(), (0, "code=true\n"))

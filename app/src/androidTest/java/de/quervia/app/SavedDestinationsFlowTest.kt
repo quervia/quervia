@@ -65,6 +65,18 @@ class SavedDestinationsFlowTest {
 
     private fun choose(field: String, query: String) = compose.searchAndPick(field, query)
 
+    /**
+     * Taps [tag] in the open search with [tapWhereItStands]: the keyboard comes and goes there, and a `performClick` caught by it can
+     * arrive as a drag of the list, which leaves everything as it was. The tap has to bring up [shown] or take [gone] away.
+     */
+    private fun tapInSearch(tag: String, shown: String? = null, gone: String? = null) {
+        require(shown != null || gone != null) { "$tag: nothing to tell a taken tap by" }
+        compose.tapWhereItStands(compose.onNodeWithTag(tag), tag) {
+            (shown == null || compose.onAllNodesWithTag(shown).fetchSemanticsNodes().isNotEmpty()) &&
+                (gone == null || compose.onAllNodesWithTag(gone).fetchSemanticsNodes().isEmpty())
+        }
+    }
+
     private fun planBonnToZoo() {
         choose("destinationField", "Köln Zoo")
         choose("startField", "Bonn UN Campus")
@@ -93,7 +105,8 @@ class SavedDestinationsFlowTest {
             compose.onNodeWithText("Nur auf diesem Gerät gespeichert.").scrolledToWhere(scenario.across()).assertIsDisplayed()
             compose.onNodeWithTag("recentDestination").assertDoesNotExist()
             compose.onNodeWithTag("favorite").assertTextContains("Köln Zoo/Flora").assertTextContains("Haltestelle · Riehl, Köln")
-                .scrolledToWhere(scenario.across()).performClick()
+                .scrolledToWhere(scenario.across())
+            tapInSearch("favorite", gone = "savedList")
             compose.onNodeWithTag("savedList").assertDoesNotExist()
             choose("startField", "Bonn UN Campus")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
@@ -159,7 +172,7 @@ class SavedDestinationsFlowTest {
             compose.onNodeWithTag("destinationField").performClick()
             compose.awaitKeyboard(scenario)
             compose.onNodeWithTag("favorite").scrolledToWhere(scenario.across()).assertIsDisplayed()
-            compose.onNodeWithTag("removeFavorite").performClick()
+            tapInSearch("removeFavorite", shown = "removedFavorite")
             // The × leaves a row in its place to take it back; "Rückgängig" makes it a favourite again.
             compose.onNodeWithTag("favorite").assertDoesNotExist()
             compose.onNodeWithTag("noFavorites").assertDoesNotExist()
@@ -167,23 +180,25 @@ class SavedDestinationsFlowTest {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("removedFavorite").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("removedFavorite").scrolledToWhere(scenario.across()).assertIsDisplayed()
             compose.onNode(hasText("entfernt", substring = true) and hasAnyAncestor(hasTestTag("removedFavorite"))).assertIsDisplayed()
-            compose.onNodeWithTag("undoRemoveFavorite").assertTextEquals("Rückgängig").performClick()
+            compose.onNodeWithTag("undoRemoveFavorite").assertTextEquals("Rückgängig")
+            tapInSearch("undoRemoveFavorite", gone = "removedFavorite")
             compose.onNodeWithTag("removedFavorite").assertDoesNotExist()
             compose.onNodeWithTag("favorite").scrolledToWhere(scenario.across()).assertIsDisplayed()
-            compose.onNodeWithTag("removeFavorite").performClick()
+            tapInSearch("removeFavorite", shown = "removedFavorite")
             compose.onNodeWithTag("removedFavorite").scrolledToWhere(scenario.across()).assertIsDisplayed()
-            compose.onNodeWithTag("clearRecents").scrolledToWhere(scenario.across()).performClick()
+            compose.onNodeWithTag("clearRecents").scrolledToWhere(scenario.across())
+            tapInSearch("clearRecents", shown = "noRecents")
             compose.onNodeWithTag("noRecents").scrolledToWhere(scenario.across()).assertIsDisplayed()
             // Clearing the recents leaves the favourite's undo in place.
             compose.onNodeWithTag("removedFavorite").scrolledToWhere(scenario.across()).assertIsDisplayed()
-            compose.onNodeWithTag("closeSearch").performClick()
+            tapInSearch("closeSearch", gone = "savedList")
             compose.onNodeWithTag("savedList").assertDoesNotExist()
             // Closed, the search no longer offers to take it back.
             compose.onNodeWithTag("destinationField").performClick()
             compose.awaitKeyboard(scenario)
             compose.onNodeWithTag("noFavorites").scrolledToWhere(scenario.across()).assertIsDisplayed()
             compose.onNodeWithTag("removedFavorite").assertDoesNotExist()
-            compose.onNodeWithTag("closeSearch").performClick()
+            tapInSearch("closeSearch", gone = "savedList")
             compose.onNodeWithTag("savedList").assertDoesNotExist()
             compose.onNodeWithTag("closeEditing").performClick()
             compose.assertFavoriteSays("Ziel merken")
@@ -204,7 +219,7 @@ class SavedDestinationsFlowTest {
             compose.onNodeWithTag("noFavorites").scrolledToWhere(scenario.across()).assertIsDisplayed()
             compose.onNodeWithTag("favorite").assertDoesNotExist()
             compose.onNodeWithTag("recentDestination").assertTextContains("Köln Zoo/Flora")
-            compose.onNodeWithTag("closeSearch").performClick()
+            tapInSearch("closeSearch", gone = "savedList")
             compose.onNodeWithTag("savedList").assertDoesNotExist()
         } finally {
             scenario.close()
@@ -233,7 +248,7 @@ class SavedDestinationsFlowTest {
             compose.onNodeWithTag("destinationField").performTextInput("Köln Zoo")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1 }
             compose.onNodeWithTag("destinationFieldClear").assertIsDisplayed().assertContentDescriptionEquals("Eingabe löschen")
-                .performClick()
+            tapInSearch("destinationFieldClear", gone = "searchResults")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResults").fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithTag(
                 "destinationField"
@@ -263,9 +278,11 @@ class SavedDestinationsFlowTest {
             compose.onNodeWithTag("recentDestination").assertDoesNotExist()
             compose.onNodeWithTag("noRecents").assertDoesNotExist()
             compose.onNodeWithText("Zuletzt").assertDoesNotExist()
-            compose.onNodeWithTag("clearRecents").performScrollTo().assertIsDisplayed().performClick()
+            compose.onNodeWithTag("clearRecents").performScrollTo().assertIsDisplayed()
+            tapInSearch("clearRecents", gone = "clearRecents")
             compose.onNodeWithTag("clearRecents").assertDoesNotExist()
-            compose.onNodeWithTag("removeFavorite").performScrollTo().performClick()
+            compose.onNodeWithTag("removeFavorite").performScrollTo()
+            tapInSearch("removeFavorite", shown = "removedFavorite")
             compose.onNodeWithTag("removedFavorite").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Zuletzt").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("noRecents").performScrollTo().assertIsDisplayed()

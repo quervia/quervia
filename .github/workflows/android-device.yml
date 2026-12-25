@@ -206,6 +206,8 @@ jobs:
         run: rm -rf ~/.android/avd ~/.android/adb*
       - if: steps.snapshot.outputs.cache-hit != 'true'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        # Boot (at most 10 minutes) and settle (15).
+        timeout-minutes: 30
         with:
           api-level: 35
           target: google_apis
@@ -216,13 +218,17 @@ jobs:
           force-avd-creation: false
           emulator-options: ${{ env.EMULATOR_OPTIONS }}
           disable-animations: false
-          script: .github/ci/emulator-settle.sh
+          # Saving the snapshot takes 16 s; see end-emulator.sh for the limit.
+          script: .github/ci/end-emulator.sh 180 .github/ci/emulator-settle.sh
       # Saved before the tests touch the AVD, and only when the emulator wrote its snapshot. The cache keeps one entry per
       # key and commits it only once the upload is complete: the first shard to save it wins, a later one finds it here and
       # skips the 3.5 GB archive, and one that saves at the same moment only warns.
       - if: steps.snapshot.outputs.cache-hit != 'true'
         name: Check the snapshot was written
-        run: ls ~/.android/avd/*.avd/snapshots/default_boot/snapshot.pb
+        run: |
+          # One that had to be killed may have left half a snapshot.
+          [ ! -e "$RUNNER_TEMP/emulator-killed.txt" ] || { echo '::error::the emulator was killed while it saved its snapshot'; exit 1; }
+          ls ~/.android/avd/*.avd/snapshots/default_boot/snapshot.pb
       - if: env.SAVE_CACHES == 'true' && steps.snapshot.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         id: saved
@@ -237,6 +243,9 @@ jobs:
           key: ${{ steps.key.outputs.key }}
       # Same device as the emulators of the device-test machines: API 35, 1080×2400 at 420 dpi.
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        # Above VERIFY_VARIANT_LIMIT and the boot, below the job's limit: a step that hangs anywhere else (adb, the runner)
+        # ends red, and the uploads after it still run, which the job's own limit would cut off.
+        timeout-minutes: 45
         env:
           # Ends a hung run with the name of its test, before the job's own limit ends it without a trace.
           VERIFY_VARIANT_LIMIT: '1800'
@@ -254,19 +263,14 @@ jobs:
           force-avd-creation: false
           emulator-options: ${{ env.EMULATOR_OPTIONS }} -no-snapshot-save
           disable-animations: true
-          # The emulator runner runs each script line in a shell of its own, so the live log is followed on the same line:
-          # verify.sh writes the Gradle run only to its log, and a run cut off by the job's time limit would show nothing.
-          # --pid ends tail with that line's shell; otherwise it holds the step's output open and the step never ends.
-          # An ANR dialog of another app would take the window focus and fail every later Espresso step with
-          # RootViewWithoutFocusException. Without error dialogs (also set in the snapshot) the system ends the process that
-          # does not respond instead; an unresponsive app under test still fails its test. Each ANR and focus change is listed
-          # after the run, so a focus cascade shows its cause.
-          # debug.ci.settled lives only in the emulator's memory: set before the snapshot was saved, it is gone after a cold
-          # boot, which the emulator falls back to with no more than a warning when it refuses the snapshot.
-          script: |
-            [ "$(adb shell getprop debug.ci.settled | tr -d '\r')" = 1 ] || { echo '::error::the emulator cold-booted instead of loading the snapshot; see "Loading snapshot" in this log'; exit 1; }
-            adb shell settings put global hide_error_dialogs 1
-            (tail -n +1 -F --pid=$$ .claude/verify-out/device-${{ matrix.variant }}.log 2>/dev/null &) ; (adb logcat -b events -v time 'am_anr:*' 'input_focus:*' '*:S' >/tmp/focus.log 2>&1 &) ; .claude/verify.sh --device --device-only --variant ${{ matrix.variant }} ; rc=$? ; echo '--- ANRs and window focus on the emulator during the run:' ; cat /tmp/focus.log ; exit $rc
+          script: .github/ci/end-emulator.sh 60 .github/ci/device-shard.sh '${{ matrix.variant }}'
+      # The tests' result stands; this says that the emulator hung after them (end-emulator.sh).
+      - name: Say whether the emulator had to be killed
+        if: ${{ !cancelled() }}
+        run: |
+          [ -e "$RUNNER_TEMP/emulator-killed.txt" ] || exit 0
+          echo '::warning::the emulator did not end by itself and was killed; its processes are in the log of this step'
+          cat "$RUNNER_TEMP/emulator-killed.txt"
       # Only the JUnit results (about 10 KB a shard): each test's duration on the runner, and the failures in full.
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}

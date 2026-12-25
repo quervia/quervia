@@ -82,11 +82,9 @@ done
 
 # Chromium drops its requests (ERR_NETWORK_CHANGED) whenever an address of the machine comes or goes, as with every Docker
 # network of another run, and has no switch against it. So the browser tests run in a network namespace of their own.
-# The page reads navigator.onLine, which needs an interface besides lo that is up; IPv6 is off because its addresses
-# appear only seconds later, which would be such a change again.
-OWN_NETWORK='echo 1 > /proc/sys/net/ipv6/conf/all/disable_ipv6 && ip link set lo up &&
-  ip link add e2e0 type veth peer name e2e1 && ip addr add 192.0.2.1/24 dev e2e0 && ip link set e2e1 up && ip link set e2e0 up &&
-  exec "$@"'
+# The page reads navigator.onLine, which needs an interface besides lo that is up. A dummy one has all its addresses at
+# once; on a veth pair the IPv6 ones appear seconds later, which would be such a change again.
+OWN_NETWORK='ip link set lo up && ip link add e2e0 type dummy && ip link set e2e0 up && exec "$@"'
 as_user=(unshare --user --map-root-user --net sh -c "$OWN_NETWORK" sh)
 # Ubuntu (GitHub's runners) lets only root set up a network in there; the tests still run as the caller. Not every sudo
 # can pass the environment on, so a file does.

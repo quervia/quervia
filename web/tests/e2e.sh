@@ -9,7 +9,10 @@ ROOT=$(pwd)
 RUN=$$-$RANDOM
 PROJECT=quervia-e2e-$RUN
 export E2E_NETWORK=quervia-e2e-$RUN-edge
-IMAGE=caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+# The production proxy's image, also for the stub gateway (compose.e2e.yaml).
+E2E_IMAGE=$(sed -n 's/^ *image: *\(caddy:[^ ]*\)$/\1/p' backend/compose.proxy.yaml)
+[ -n "$E2E_IMAGE" ] || { echo "Kein Caddy-Image in backend/compose.proxy.yaml gefunden"; exit 1; }
+export E2E_IMAGE
 
 export OPEN_MAPS_HOST=api.localhost
 export OPEN_MAPS_WEB_HOST=web.localhost
@@ -18,7 +21,7 @@ export E2E_PASSWORD=e2e-$RANDOM-$RANDOM
 # 0 lets Docker pick a free port when the container starts, so two runs never race for one.
 export OPEN_MAPS_HTTP_PORT=${E2E_HTTP_PORT:-0}
 export OPEN_MAPS_HTTPS_PORT=${E2E_HTTPS_PORT:-0}
-OPEN_MAPS_WEB_PASSWORD_HASH=$(docker run --rm "$IMAGE" caddy hash-password --plaintext "$E2E_PASSWORD")
+OPEN_MAPS_WEB_PASSWORD_HASH=$(docker run --rm "$E2E_IMAGE" caddy hash-password --plaintext "$E2E_PASSWORD")
 export OPEN_MAPS_WEB_PASSWORD_HASH
 
 [ -f web/dist/index.html ] || { echo "web/dist fehlt: zuerst npm --prefix web run build"; exit 1; }
@@ -32,8 +35,9 @@ compose() { docker compose -p "$PROJECT" -f "$ROOT/backend/compose.proxy.yaml" -
 cleanup() {
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   docker network rm "$E2E_NETWORK" >/dev/null 2>&1 || true
-  rm -rf "$E2E_DOWNLOADS"
+  rm -rf "$E2E_DOWNLOADS" "$E2E_CURL"
 }
+E2E_CURL=$(mktemp)
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 
@@ -60,10 +64,20 @@ echo "web-e2e: Projekt $PROJECT, https://web.localhost:$OPEN_MAPS_HTTPS_PORT"
 
 # Caddy issues its local certificates on first use; wait until both sites answer.
 for host in "$OPEN_MAPS_HOST" "$OPEN_MAPS_WEB_HOST"; do
+  answered=""
   for _ in $(seq 1 30); do
-    curl -ks -o /dev/null --resolve "$host:$OPEN_MAPS_HTTPS_PORT:127.0.0.1" "https://$host:$OPEN_MAPS_HTTPS_PORT/" && break
+    if curl -ksS -m 10 -o /dev/null --resolve "$host:$OPEN_MAPS_HTTPS_PORT:127.0.0.1" "https://$host:$OPEN_MAPS_HTTPS_PORT/" 2>"$E2E_CURL"; then
+      answered=1
+      break
+    fi
     sleep 1
   done
+  if [ -z "$answered" ]; then
+    echo "https://$host:$OPEN_MAPS_HTTPS_PORT antwortet nicht: $(cat "$E2E_CURL")"
+    compose ps -a || true
+    compose logs --tail 50 || true
+    exit 1
+  fi
 done
 
 cd web

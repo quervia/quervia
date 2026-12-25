@@ -81,7 +81,7 @@ start() {
   i=0
   while [ "$i" -lt "$want" ]; do
     port=$((5554 + 2 * i)); serial="emulator-$port"; i=$((i + 1))
-    if running | grep -qx "$serial"; then echo "$serial already runs"; continue; fi
+    if grep -qx "$serial" <<< "$(running)"; then echo "$serial already runs"; continue; fi
     # emulator-5554 is the base AVD; every further port gets its own pool AVD.
     avd="$base"
     if [ "$port" != 5554 ]; then avd="Quervia_Pool_$port"; make_avd "$base" "$avd" || return 1; fi
@@ -117,8 +117,8 @@ stop() {
     echo "$$ $(date '+%H:%M:%S') $(pwd) [$s] emulator-pool stop" > "$d/owner"
     "$ADB" -s "$s" emu kill >/dev/null 2>&1
     waited=0
-    while running | grep -qx "$s" && [ "$waited" -lt 60 ]; do sleep 2; waited=$((waited + 2)); done
-    if running | grep -qx "$s"; then echo "$s still there after 60 s" >&2; rc=1; else echo "$s stopped"; fi
+    while grep -qx "$s" <<< "$(running)" && [ "$waited" -lt 60 ]; do sleep 2; waited=$((waited + 2)); done
+    if grep -qx "$s" <<< "$(running)"; then echo "$s still there after 60 s" >&2; rc=1; else echo "$s stopped"; fi
     rm -f "$d/owner"; rmdir "$d" 2>/dev/null
   done
   return $rc

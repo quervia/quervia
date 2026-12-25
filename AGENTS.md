@@ -18,7 +18,7 @@ Android app (`de.quervia.app`, debug `.dev`), self-hosted backend, website querv
 
 ## Code style
 
-Formatters decide layout; `verify.sh` and CI run ktlint, detekt, Biome (`web/`), ruff, mypy strict for modules in `mypy.ini` (new code there fully annotated). Format before commit: `./gradlew :app:ktlintFormat`, `npm --prefix web run format`, `ruff check --fix . && ruff format .` (ruff, mypy in `.claude/verify-out/python-tools/bin/`, run from repo root).
+Formatters decide layout; `verify.sh` and CI run ktlint, detekt, Biome (`web/`), ruff, mypy strict for modules in `mypy.ini` (new code there fully annotated), shellcheck (warnings) and actionlint. Format before commit: `./gradlew :app:ktlintFormat`, `npm --prefix web run format`, `ruff check --fix . && ruff format .` (ruff, mypy, shellcheck, actionlint in `.claude/verify-out/python-tools/bin/`, run from repo root).
 
 - Never add to `config/detekt-baseline.xml`; when you change code listed there, fix the finding and drop its line.
 - Suppress a wrong rule only in place, with the reason: `@Suppress("Rule") // why`, `# noqa: RULE` with comment above, `// biome-ignore lint/group/rule: why`.

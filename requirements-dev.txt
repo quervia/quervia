@@ -1,4 +1,6 @@
-# Python tools for the checks, not needed at runtime (the backend uses only the standard library).
+# Tools for the checks, not needed at runtime (the backend uses only the standard library).
 # .claude/verify.sh and CI install them into a virtual environment.
 ruff==0.17.6
 mypy==2.4.1
+shellcheck-py==0.12.0.1
+actionlint-py==1.7.12.25

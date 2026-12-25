@@ -168,6 +168,15 @@ export function lastKnownNote(legs: Leg[], day: number): string {
   return told.length === 0 ? "" : ` (Stand${NBSP}${clock(Math.min(...told), day)})`;
 }
 
+/** The largest live delay of [connection]'s rides in words, null for on time, and whether a ride is not known; null without live data. */
+function worstDelay(connection: Connection): { label: string | null; partly: string } | null {
+  const all = rides(connection);
+  const delays = all.flatMap((leg) => [leg.departureDelay, leg.arrivalDelay].filter((delay): delay is number => delay !== null));
+  if (delays.length === 0) return null;
+  const worst = delays.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
+  return { label: delayLabel(worst), partly: all.every(known) ? "" : PARTLY };
+}
+
 /** One line on the collapsed card: a cancellation first, else the largest live delay of its rides, or null without live data. */
 export function liveSummary(connection: Connection): string | null {
   const all = rides(connection);
@@ -176,12 +185,9 @@ export function liveSummary(connection: Connection): string | null {
     const which = gone.length === all.length ? "" : `: ${gone.map(lineLabel).join(", ")}`;
     return `Fällt aus${which}${lastKnownNote(gone, connection.departure)}`;
   }
-  const delays = all.flatMap((leg) => [leg.departureDelay, leg.arrivalDelay].filter((delay): delay is number => delay !== null));
-  if (delays.length === 0) return null;
-  const partly = all.every(known) ? "" : PARTLY;
-  const worst = delays.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
-  const label = delayLabel(worst);
-  return label ? `Live: bis ${label}${partly}` : `Live: pünktlich${partly}`;
+  const live = worstDelay(connection);
+  if (!live) return null;
+  return `Live: ${live.label ? `bis ${live.label}` : "pünktlich"}${live.partly}`;
 }
 
 /** Up to three running connections; cancelled ones between them stay listed, so a cancellation never hides a running one. */
@@ -287,12 +293,8 @@ export function fasterBikeAndRide(shown: Connection[], bikeAndRide: Connection |
 /** The right column of a connection row: "pünktlich" or the largest live delay such as "+2 Min."; [partly] where a ride is not known. */
 export function punctuality(connection: Connection): { text: string; late: boolean; partly: string } | null {
   if (cancelled(connection)) return null;
-  const delays = rides(connection).flatMap((leg) =>
-    [leg.departureDelay, leg.arrivalDelay].filter((delay): delay is number => delay !== null),
-  );
-  if (delays.length === 0) return null;
-  const worst = delayLabel(delays.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a)));
-  return { text: worst ?? "pünktlich", late: worst !== null, partly: rides(connection).every(known) ? "" : PARTLY };
+  const live = worstDelay(connection);
+  return live && { text: live.label ?? "pünktlich", late: live.label !== null, partly: live.partly };
 }
 
 /**

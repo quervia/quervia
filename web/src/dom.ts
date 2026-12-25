@@ -45,17 +45,15 @@ export const element = <T extends HTMLElement>(id: string) => required(document.
 
 /** [run] at most once a frame, with the latest value given to it: a pointer reports more moves than the screen shows. */
 export function oncePerFrame<T>(run: (value: T) => void): (value: T) => void {
-  let next: { value: T } | null = null;
+  let latest: T;
+  let waiting = false;
   return (value) => {
-    if (next) {
-      next.value = value;
-      return;
-    }
-    const waiting = { value };
-    next = waiting;
+    latest = value;
+    if (waiting) return;
+    waiting = true;
     requestAnimationFrame(() => {
-      next = null;
-      run(waiting.value);
+      waiting = false;
+      run(latest);
     });
   };
 }

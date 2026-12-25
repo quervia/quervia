@@ -29,6 +29,8 @@ type ShownStatus = TripStatus & { lastKnown?: number };
 /** What a ride falls back to: the timetable, with nothing known about today. */
 const NOT_KNOWN: ShownStatus = { cancelled: false, departureDelay: null, arrivalDelay: null };
 const lastCancelled = (at: number): ShownStatus => ({ ...NOT_KNOWN, cancelled: true, lastKnown: at });
+/** Whether what was told [at] no longer counts as live at [now]; false where nothing was told. */
+const tooOld = (at: number | null, now: number) => at !== null && now - at >= LIVE_MAX_AGE_MS;
 /** By the timetable: a cancelled ride has no other end. */
 const plannedArrival = (leg: Leg) => leg.arrival - (leg.arrivalDelay ?? 0) * 1000;
 
@@ -443,7 +445,7 @@ export class TransitSearch {
     const now = this.clock.now();
     if (onStreet(leg)) return null;
     const holds = leg.cancelled && now < plannedArrival(leg);
-    if (at !== null && now - at >= LIVE_MAX_AGE_MS) return holds ? lastCancelled(at) : NOT_KNOWN;
+    if (at !== null && tooOld(at, now)) return holds ? lastCancelled(at) : NOT_KNOWN;
     return leg.lastKnown !== undefined && !(holds && this.#cancelled.has(rideKey(leg))) ? NOT_KNOWN : null;
   }
 
@@ -466,20 +468,16 @@ export class TransitSearch {
     const changes = new Map<Connection, Connection>();
     for (const connection of this.#onScreen()) {
       const heard = this.#of(connection);
-      const old = (at: number | null) => at !== null && now - at >= LIVE_MAX_AGE_MS;
       const gone = connection.legs.flatMap((leg, index) => {
         const state = this.#aged(leg, heard.at[index]);
         return state ? [{ index, state }] : [];
       });
-      if (gone.length === 0 && !heard.at.some(old)) continue;
-      const at = heard.at.map((it) => (old(it) ? null : it));
+      if (gone.length === 0 && !heard.at.some((it) => tooOld(it, now))) continue;
+      const at = heard.at.map((it) => (tooOld(it, now) ? null : it));
       const aged = { ...withLiveStates(connection, gone), live: at.some((it) => it !== null) };
-      if (sameState(connection, aged)) {
-        this.#heard.set(connection, { ...heard, at });
-        continue;
-      }
-      this.#heard.set(aged, { ...heard, at });
-      changes.set(connection, aged);
+      const same = sameState(connection, aged);
+      this.#heard.set(same ? connection : aged, { ...heard, at });
+      if (!same) changes.set(connection, aged);
     }
     if (changes.size === 0) {
       this.#watchAge();

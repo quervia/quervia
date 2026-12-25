@@ -157,9 +157,10 @@ class GuidanceLayoutTest {
         assertTrue(layout.giveWay.walkMayGo && !layout.giveWay.bandCompact)
         layout.settle("column", fit)
         assertEquals("then the band turns compact", 4, layout.offerDropped)
-        assertTrue(layout.giveWay.bandCompact && !layout.giveWay.bandGone)
+        assertTrue(layout.giveWay.bandCompact && !layout.giveWay.stateMayGo)
         repeat(3) { layout.settle("column", fit) }
-        assertEquals("never the departure", 4, layout.offerDropped)
+        assertEquals("last how the ride runs, never the departure", 5, layout.offerDropped)
+        assertTrue(layout.giveWay.stateMayGo && !layout.giveWay.bandGone && !layout.giveWay.factsDropped)
         layout.settle("other column", fit)
         assertEquals("a new column starts whole", 0, layout.offerDropped)
     }
@@ -248,7 +249,7 @@ class GuidanceLayoutTest {
         fun fit() = space.fit(offer, ride = false, hasMessage = true, offer = true)
         repeat(3) { offer.settle("column", fit()) }
         assertFalse("not before its lines are dropped and the band is compact", fit().tight)
-        repeat(4) { offer.settle("column", fit()) }
+        repeat(GiveWayOrder.DROP_KEEP.steps) { offer.settle("column", fit()) }
         assertTrue(fit().tight)
         val delay = measured(message = 900)
         fun delayFit() = space.fit(delay, ride = false, hasMessage = true)
@@ -274,7 +275,10 @@ class GuidanceLayoutTest {
         }.take(5).toList()
         assertEquals(OfferGiveWay(headFirstLineOnly = true), steps[0])
         assertEquals(OfferGiveWay(headFirstLineOnly = true, buttonsBeside = true), steps[1])
-        assertEquals(OfferGiveWay(headFirstLineOnly = true, buttonsBeside = true, factsDropped = true, walkMayGo = true), steps[2])
+        assertEquals(
+            OfferGiveWay(headFirstLineOnly = true, buttonsBeside = true, factsDropped = true, walkMayGo = true, stateMayGo = true),
+            steps[2]
+        )
         assertTrue("then the band turns compact", steps[3].bandCompact && !steps[3].bandGone)
         assertTrue("last the band goes", steps[4].bandGone)
         assertFalse("the head never takes „Bleib in …“ above 1.3", steps.any { it.keepDropped })
@@ -360,7 +364,10 @@ class GuidanceLayoutTest {
         repeat(10) {
             layout.settle("column", space.fit(layout, ride = false, hasMessage = true, offer = true), owner = "offer")
         }
-        assertEquals(OfferGiveWay(keepDropped = true, costDropped = true, walkMayGo = true, bandCompact = true), layout.giveWay)
+        assertEquals(
+            OfferGiveWay(keepDropped = true, costDropped = true, walkMayGo = true, stateMayGo = true, bandCompact = true),
+            layout.giveWay
+        )
         assertFalse(layout.giveWay.bandGone || layout.giveWay.headFirstLineOnly || layout.giveWay.buttonsBeside)
     }
 

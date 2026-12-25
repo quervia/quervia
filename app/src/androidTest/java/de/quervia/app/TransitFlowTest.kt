@@ -804,7 +804,9 @@ class TransitFlowTest {
                 .config[SemanticsProperties.Text].joinToString()
             assertTrue("Los in: $leave", Regex("Los in \\d+ Min\\.").matches(leave))
             val facts = textsIn("tripSummary")
-            assertTrue("Unter dem Band: $facts", facts == listOf(leave) || scenario.across() && facts.isEmpty())
+            // Planned without live data, the trip says so after it.
+            val unknown = "ohne Live-Daten"
+            assertTrue("Unter dem Band: $facts", facts == listOf(leave, unknown) || scenario.across() && facts == listOf(unknown))
             compose.onNodeWithTag("tripTight", useUnmergedTree = true).assertDoesNotExist()
             assertTrue(
                 "Kopf auf der Fläche",

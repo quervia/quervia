@@ -8,7 +8,8 @@ import kotlin.reflect.KClass
  * scale 1.3 the offer drops its lines from the bottom: below a break first "Bleib in …" ([keepDropped]), which nothing
  * else takes over, as the ride the rider sits in goes on unchanged and the stops under the head name the exit; then
  * "an … · … später" ([costDropped]), which the foot carries, then the walk to the stop where it would take a line of its own
- * ([walkMayGo]), and a held transfer's notice keeps its first sentence; last the band turns compact, but stays. Above 1.3 the
+ * ([walkMayGo]), and a held transfer's notice keeps its first sentence; then the band turns compact, but stays; last how the ride
+ * runs, where it would take a line of its own or the room of "Alte behalten" ([stateMayGo]), and is only read out. Above 1.3 the
  * design sets this order instead: the head keeps only its first line, the buttons stand side by side in their short forms,
  * the offer keeps only its first line and its departure, the band turns compact, and last the band goes while the offer is
  * open. Its label "Stattdessen" goes at every step where it would wrap the first line. Never given up: the head's first line,
@@ -22,6 +23,7 @@ internal data class OfferGiveWay(
     val buttonsBeside: Boolean = false,
     val factsDropped: Boolean = false,
     val walkMayGo: Boolean = false,
+    val stateMayGo: Boolean = false,
     val bandCompact: Boolean = false,
     val bandGone: Boolean = false
 ) {
@@ -44,16 +46,29 @@ private val MEASURE: GiveUp = { this }
 /** The order in which the column gives way, one entry of [gives] per step; [firstStep] is the one taken first. */
 internal enum class GiveWayOrder(private vararg val gives: GiveUp, val firstStep: Int = 1) {
     /** Up to font scale 1.3 below a break, whose head keeps its reason: "Bleib in …" goes first. */
-    DROP_KEEP({ copy(keepDropped = true) }, { copy(costDropped = true) }, { copy(walkMayGo = true) }, { copy(bandCompact = true) }),
+    DROP_KEEP(
+        { copy(keepDropped = true) },
+        { copy(costDropped = true) },
+        { copy(walkMayGo = true) },
+        { copy(bandCompact = true) },
+        { copy(stateMayGo = true) }
+    ),
 
     /** Up to 1.3 below another head: the line stays, and the first step leaves out "an … · … später" at once. */
-    KEEP_IN_OFFER(MEASURE, { copy(costDropped = true) }, { copy(walkMayGo = true) }, { copy(bandCompact = true) }, firstStep = 2),
+    KEEP_IN_OFFER(
+        MEASURE,
+        { copy(costDropped = true) },
+        { copy(walkMayGo = true) },
+        { copy(bandCompact = true) },
+        { copy(stateMayGo = true) },
+        firstStep = 2
+    ),
 
     /** Above 1.3 for an offer, as the design set it, and for any message below a break, whose pill says which ride is gone. */
     HEAD_LINE_FIRST(
         { copy(headFirstLineOnly = true) },
         { copy(buttonsBeside = true) },
-        { copy(factsDropped = true, walkMayGo = true) },
+        { copy(factsDropped = true, walkMayGo = true, stateMayGo = true) },
         { copy(bandCompact = true) },
         { copy(bandGone = true) }
     ),

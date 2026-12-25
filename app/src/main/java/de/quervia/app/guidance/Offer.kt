@@ -15,7 +15,7 @@ import kotlin.math.roundToLong
 /**
  * A replacement offered after a break, or another connection found, as the guidance shows it until the rider takes it.
  * [label] heads it ("Stattdessen"); [ride] is its first new ride and [countdown] when it leaves ("in 10 Min.", beyond
- * half an hour "um 11:38", then without [tight]); [where] and [cost] the facts below; [then] further new rides; [keep] what stays
+ * half an hour "um 11:38", then without [tight]); [place] and [cost] the facts below; [then] further new rides; [keep] what stays
  * as planned before it; [leaveBy] when to set off for a ride that leaves late; [take] the label of the button that takes it.
  */
 internal data class OfferView(
@@ -23,7 +23,7 @@ internal data class OfferView(
     val ride: TransitLeg?,
     val countdown: String?,
     val tight: Boolean?,
-    val where: String?,
+    val place: OfferPlace?,
     val cost: String,
     val then: List<TransitLeg>,
     val keep: String?,
@@ -36,6 +36,8 @@ internal data class OfferView(
     /** Where the offered ride leaves, for the chip at the edge of the map while that stop is out of view. */
     val chip: EdgeChipView? = null
 ) {
+    val where: String? get() = place?.text
+
     /** Tells this offer from a new one: the trip of its ride, or what taking it says where the ride has no trip. */
     val key: String get() = ride?.trip ?: take
 
@@ -49,6 +51,27 @@ internal data class OfferView(
         cost -> OfferLine.Cost
         else -> OfferLine.Where
     }
+}
+
+/**
+ * Where the offered ride [leaves] ("10:30 ab Neumarkt, Gleis 1"), how it [runs] unless on time ("5 Min. später", "ohne Live-Daten"),
+ * and the [walk] there.
+ */
+internal data class OfferPlace(val leaves: String?, val runs: String?, val walk: String?) {
+    val text: String? get() = joined(leaves, runs, walk)
+
+    /**
+     * What stands in any case once the column gave way as [giveWay] says, and what is joined on only where the line has room for it;
+     * a [button] at the line's end has that room itself.
+     */
+    fun parts(giveWay: OfferGiveWay, button: Boolean): Pair<String?, String?> = when {
+        leaves == null -> text to null
+        giveWay.stateMayGo -> leaves to joined(runs, walk).takeIf { !button }
+        giveWay.walkMayGo -> joined(leaves, runs) to walk
+        else -> text to null
+    }
+
+    private fun joined(vararg parts: String?) = listOfNotNull(*parts).joinToString(SEP).ifEmpty { null }
 }
 
 /**
@@ -130,7 +153,7 @@ internal fun offerView(
         ride = ride,
         countdown = ride?.let { if (parts.far) "um ${clock(it.departure)}" else parts.strip?.countdown },
         tight = parts.strip?.tight?.takeIf { !parts.far },
-        where = parts.where(),
+        place = parts.place(),
         cost = listOfNotNull(
             "an ${clock(connection.arrival)}",
             base.arrival?.let { compareText(Duration.between(it, connection.arrival).seconds) }
@@ -150,14 +173,10 @@ internal fun offerView(
  * "10:30 ab Neumarkt, Gleis 1 · 5 Min. später · 2 Min. Fußweg", "ohne Live-Daten" where nothing is known of the ride; far off
  * "ab Neumarkt, Gleis 1", as the countdown above already is the clock time and [leaveBy] names the walk.
  */
-private fun OfferParts.where(): String? = ride?.let { r ->
+private fun OfferParts.place(): OfferPlace? = ride?.let { r ->
     val stop = listOfNotNull(r.from?.name?.let { "ab $it" }, r.from?.platform?.let(::platformLabel)).joinToString(", ")
     val leaves = listOfNotNull(clock(r.departure).takeIf { !far }, stop.ifEmpty { null }).joinToString(" ")
-    listOfNotNull(
-        leaves.ifEmpty { null },
-        delayWords(r.departureDelay).takeIf { it != ON_TIME },
-        walkText.takeIf { !far }
-    ).joinToString(SEP).ifEmpty { null }
+    OfferPlace(leaves.ifEmpty { null }, delayWords(r.departureDelay).takeIf { it != ON_TIME }, walkText.takeIf { !far })
 }
 
 /**

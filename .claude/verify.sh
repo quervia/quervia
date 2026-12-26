@@ -463,7 +463,7 @@ fi  # stage rest
 # --- 4. Android: code style, build (stage rest); unit tests (stage android); lint (stage lint) ---
 # Three stages, as the unit tests and lint each take minutes of CI's time and all cores; style and build are the shorter part.
 if stage android || stage lint || stage rest; then
-if stage android; then ANDROID_CHECK=android; elif stage lint; then ANDROID_CHECK=lint; else ANDROID_CHECK=kotlin-style; fi
+if stage android; then ANDROID_CHECK=android; elif stage lint; then ANDROID_CHECK=lint; else ANDROID_CHECK=android-build; fi
 if [ $DO_ANDROID = 0 ]; then
   record SKIP "$ANDROID_CHECK" "the diff does not touch app/ or Gradle"
 elif [ -z "$SDK" ] && [ -n "${VERIFY_REQUIRE_ANDROID:-}" ]; then
@@ -471,14 +471,19 @@ elif [ -z "$SDK" ] && [ -n "${VERIFY_REQUIRE_ANDROID:-}" ]; then
 elif [ -z "$SDK" ]; then
   record SKIP "$ANDROID_CHECK" "no Android SDK (ANDROID_HOME/local.properties); not verified"
 else
-  # shellcheck disable=SC2086
-  stage rest && run kotlin-style ./gradlew --console=plain $KOTLIN_STYLE
-  # In one Gradle run what is asked for together.
+  # In one Gradle run what is asked for together. rest alone also takes the code style along: with the configuration cache Gradle
+  # checks it while it compiles, and --continue lets neither hide what the other finds.
   tasks=()
+  if [ $ANDROID_CHECK = android-build ]; then
+    # shellcheck disable=SC2206 # a list of tasks
+    tasks=(--continue --configuration-cache $KOTLIN_STYLE)
+  elif stage rest; then
+    # shellcheck disable=SC2086
+    run kotlin-style ./gradlew --console=plain $KOTLIN_STYLE
+  fi
   stage android && tasks+=(testDebugUnitTest)
   stage rest && tasks+=(assembleDebug assembleDebugAndroidTest)
   stage lint && tasks+=(lintDebug)
-  [ $ANDROID_CHECK != kotlin-style ] || ANDROID_CHECK=android-build
   run $ANDROID_CHECK ./gradlew --console=plain "${tasks[@]}"
 fi
 fi  # stage android, lint, rest

@@ -78,7 +78,7 @@ class Checkout:
     def parts(self, **env: str) -> set[str]:
         """The parts that --scope auto checks: whatever the diff is not said to leave alone."""
         _, results = self.verify("--scope", "auto", "--stage", "rest,web", **env)
-        named = {"backend": "backend", "kotlin-style": "android"}
+        named = {"backend": "backend", "android-build": "android"}
         found = {part for name, part in named.items() if "the diff does not touch" not in results[name]}
         return found | ({"web"} if "web-build" in results else set())
 
@@ -151,13 +151,13 @@ class VerifyScopeTest(unittest.TestCase):
         checkout = Checkout(self)
         executable(checkout.folder / "gradlew", '#!/bin/sh\necho "$@" >> "$MARKS/gradle"\n')
         calls = checkout.marks / "gradle"
-        style = "--console=plain :app:ktlintCheck :app:detekt\n"
+        style = ":app:ktlintCheck :app:detekt"
         build = "assembleDebug assembleDebugAndroidTest"
         for stages, check, before, tasks in (
             ("android", "android", "", "testDebugUnitTest"),
             ("lint", "lint", "", "lintDebug"),
-            ("rest", "android-build", style, build),
-            ("android,lint,rest", "android", style, f"testDebugUnitTest {build} lintDebug"),
+            ("rest", "android-build", "", f"--continue --configuration-cache {style} {build}"),
+            ("android,lint,rest", "android", f"--console=plain {style}\n", f"testDebugUnitTest {build} lintDebug"),
         ):
             with self.subTest(stages):
                 _, results = checkout.verify("--stage", stages, ANDROID_HOME=str(checkout.marks))

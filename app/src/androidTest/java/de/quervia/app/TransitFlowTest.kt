@@ -505,7 +505,7 @@ class TransitFlowTest {
             compose.onNodeWithText(
                 "Fußweg 2${NBSP}Min. ·${NBSP}300${NBSP}m zur Leihradstation UN Campus Nord",
                 useUnmergedTree = true
-            ).assertIsDisplayed()
+            ).scrolledToWhere(scenario.lowColumn()).assertIsDisplayed()
             compose.onNodeWithTag(
                 "rentalWhere",
                 useUnmergedTree = true
@@ -1319,7 +1319,7 @@ class TransitFlowTest {
             compose.runOnIdle { map.moveCamera(germany) }
             // Closed, the map draws the marked connection; the second one opened changes what it draws.
             compose.onAllNodesWithTag("connection")[1].performScrollTo().performClick()
-            compose.onNodeWithTag("legDetails", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithTag("legDetails", useUnmergedTree = true).scrolledToWhere(scenario.lowColumn()).assertIsDisplayed()
             assertMapShows(scenario, direct.legs.flatMap { it.points })
             assertShownLarge(scenario, map, direct.legs.flatMap { it.points })
         } finally {

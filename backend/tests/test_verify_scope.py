@@ -152,15 +152,17 @@ class VerifyScopeTest(unittest.TestCase):
         executable(checkout.folder / "gradlew", '#!/bin/sh\necho "$@" >> "$MARKS/gradle"\n')
         calls = checkout.marks / "gradle"
         style = ":app:ktlintCheck :app:detekt"
+        at_once = f"--continue --configuration-cache {style} testDebugUnitTest"
         build = "assembleDebug assembleDebugAndroidTest"
-        for stages, check, before, tasks in (
-            ("android", "android", "", "testDebugUnitTest"),
-            ("lint", "lint", "", "lintDebug"),
-            ("rest", "android-build", "", f"--continue --configuration-cache {style} {build}"),
-            ("android,lint,rest", "android", f"--console=plain {style}\n", f"testDebugUnitTest {build} lintDebug"),
+        for arguments, check, before, tasks in (
+            (("--stage", "android"), "android", "", at_once),
+            (("--stage", "lint"), "lint", "", "lintDebug"),
+            (("--stage", "rest"), "android-build", "", build),
+            (("--stage", "android,lint"), "android", "", f"{at_once} lintDebug"),
+            ((), "android", f"--console=plain {style}\n", f"testDebugUnitTest {build} lintDebug"),
         ):
-            with self.subTest(stages):
-                _, results = checkout.verify("--stage", stages, ANDROID_HOME=str(checkout.marks))
+            with self.subTest(arguments):
+                _, results = checkout.verify(*arguments, ANDROID_HOME=str(checkout.marks))
                 self.assertEqual("PASS", results[check].split()[0])
                 self.assertEqual(f"{before}--console=plain {tasks}\n", calls.read_text())
                 calls.unlink()

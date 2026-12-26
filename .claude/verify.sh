@@ -7,7 +7,7 @@
 #     --device-only                          … only the instrumented tests, without the fast stage (CI runs that separately)
 #   .claude/verify.sh --server [FLOW...]   + hosted /status and instrumented tests against the hosted service
 #   .claude/verify.sh --scope auto         fast stage, but only the parts the diff against main touches (hook)
-#   .claude/verify.sh --stage lint,web     fast stage, only these parts: android (unit tests), lint (Android lint), web
+#   .claude/verify.sh --stage lint,web     fast stage, only these parts: android (code style, unit tests), lint, web
 #                                          (website and end-to-end), rest (everything else, also the app's build); CI runs
 #                                          the four as parallel jobs
 #   .claude/verify.sh --fast               inner loop (= .claude/verify-fast.sh): only changed files, seconds to a minute
@@ -460,8 +460,8 @@ else
 fi
 fi  # stage rest
 
-# --- 4. Android: code style, build (stage rest); unit tests (stage android); lint (stage lint) ---
-# Three stages, as the unit tests and lint each take minutes of CI's time and all cores; style and build are the shorter part.
+# --- 4. Android: code style, unit tests (stage android); lint (stage lint); build (stage rest) ---
+# Three stages of about equal length, as each takes minutes of CI's time and all cores.
 if stage android || stage lint || stage rest; then
 if stage android; then ANDROID_CHECK=android; elif stage lint; then ANDROID_CHECK=lint; else ANDROID_CHECK=android-build; fi
 if [ $DO_ANDROID = 0 ]; then
@@ -471,17 +471,19 @@ elif [ -z "$SDK" ] && [ -n "${VERIFY_REQUIRE_ANDROID:-}" ]; then
 elif [ -z "$SDK" ]; then
   record SKIP "$ANDROID_CHECK" "no Android SDK (ANDROID_HOME/local.properties); not verified"
 else
-  # In one Gradle run what is asked for together. rest alone also takes the code style along: with the configuration cache Gradle
-  # checks it while it compiles, and --continue lets neither hide what the other finds.
+  # In one Gradle run what is asked for together. With --stage the code style is part of it: with the configuration cache Gradle
+  # checks it while the unit tests run, and --continue lets neither hide what the other finds. Without, it comes first and alone.
   tasks=()
-  if [ $ANDROID_CHECK = android-build ]; then
-    # shellcheck disable=SC2206 # a list of tasks
-    tasks=(--continue --configuration-cache $KOTLIN_STYLE)
-  elif stage rest; then
-    # shellcheck disable=SC2086
-    run kotlin-style ./gradlew --console=plain $KOTLIN_STYLE
+  if stage android; then
+    if [ -n "$STAGES" ]; then
+      # shellcheck disable=SC2206 # a list of tasks
+      tasks=(--continue --configuration-cache $KOTLIN_STYLE)
+    else
+      # shellcheck disable=SC2086
+      run kotlin-style ./gradlew --console=plain $KOTLIN_STYLE
+    fi
+    tasks+=(testDebugUnitTest)
   fi
-  stage android && tasks+=(testDebugUnitTest)
   stage rest && tasks+=(assembleDebug assembleDebugAndroidTest)
   stage lint && tasks+=(lintDebug)
   run $ANDROID_CHECK ./gradlew --console=plain "${tasks[@]}"

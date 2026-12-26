@@ -116,6 +116,9 @@ def check(reports: list[Path], expected: set[str], server: set[str]) -> None:
     if seen != expected:
         sys.exit(f"Missing tests: {sorted(expected - seen)}")
     print(f"Found all {len(seen)} planned tests including {len(server)} server tests")
+    unknown = sorted(name.removeprefix(PACKAGE) for name in expected - server - read_times().keys())
+    if unknown:
+        print(f"::notice::{TIMES} has no time for {', '.join(unknown)}; renew it: python3 .github/ci/device-tests.py renew-times")
 
 
 def download_times(run: str, folder: Path) -> list[tuple[str, float]]:

@@ -59,7 +59,7 @@ ruff check . && ruff format --check .                      # Python code style (
 mypy                                                       # Types of the gateway modules (mypy.ini)
 ./gradlew :app:ktlintCheck :app:detekt                     # Kotlin code style; ./gradlew :app:ktlintFormat fixes the layout
 npm --prefix web run lint                                  # website code style (Biome); npm --prefix web run format fixes it
-python3 -m unittest discover -s backend/tests
+python3 backend/tests/parallel.py
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
 ./gradlew connectedDebugAndroidTest                        # with an emulator; the tests clear the app's saved places
 npm --prefix web run test                                  # website modules in Node, no browser (web/tests/*.test.ts)

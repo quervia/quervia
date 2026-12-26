@@ -1,0 +1,7 @@
+# actionlint 1.7.12 does not know steps in the background (GitHub, June 2026) and reports the two forms android-device.yml uses.
+# Everything else about those steps stays checked, such as an action's inputs. Remove this once actionlint knows them.
+paths:
+  .github/workflows/android-device.yml:
+    ignore:
+      - '^unexpected key "background" for step to execute action\.'
+      - '^step must run script with "run" section or run action with "uses" section$'

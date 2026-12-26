@@ -28,6 +28,7 @@ case "$*" in
   *"am force-stop "*)
     echo "force-stop ${@: -1}" >> "$DEVICE/calls"
     [ "${@: -1}" != "$(cat "$DEVICE/hung")" ] || cp "$DEVICE/home" "$DEVICE/focus" ;;
+  *"su 0 sh"*) cat > /dev/null; echo "empty memory" >> "$DEVICE/calls" ;;
   *"input keyevent "*|*"setprop "*) shift; echo "$*" >> "$DEVICE/calls" ;;
 esac
 """
@@ -92,6 +93,7 @@ class EmulatorSettleTest(unittest.TestCase):
     def test_a_launcher_that_keeps_the_focus_for_a_minute_is_at_rest(self) -> None:
         code, output = self.settle(AT_HOME)
         self.assertEqual((0, True, 12), (code, self.settled(), self.looks()), output)
+        self.assertEqual(1, self.calls().count("empty memory"))
         self.assertNotIn("::warning::", output)
 
     def test_ends_the_app_a_dialog_names_and_says_so(self) -> None:
@@ -104,7 +106,7 @@ class EmulatorSettleTest(unittest.TestCase):
             with self.subTest(process):
                 code, output = self.settle(dialog(process), hung=package)
                 self.assertEqual(0, code, output)
-                ended = [f"force-stop {package}", "input keyevent KEYCODE_HOME", "setprop debug.ci.settled 1"]
+                ended = [f"force-stop {package}", "input keyevent KEYCODE_HOME", "empty memory", "setprop debug.ci.settled 1"]
                 self.assertEqual(ended, self.calls())
                 self.assertEqual(13, self.looks(), "a whole minute at rest after the dialog")
                 self.assertIn("::warning::settle: dialogs of apps that did not respond: 1", output)
@@ -145,6 +147,15 @@ class EmulatorSettleTest(unittest.TestCase):
             with self.subTest(look):
                 code, output = self.settle(AT_HOME, later={look: {"anrs": anr(LAUNCHER, "17:19:59.492")}})
                 self.assertEqual((0, look + 12), (code, self.looks()), output)
+
+    def test_a_memory_that_cannot_be_emptied_only_leaves_the_snapshot_larger(self) -> None:
+        code, output = self.settle(AT_HOME, broken="su 0 sh")
+        self.assertEqual((0, True, 12), (code, self.settled(), self.looks()), output)
+        self.assertIn("settle: the memory could not be emptied", output)
+
+    def test_an_app_that_suffers_from_the_emptied_memory_starts_the_minute_again(self) -> None:
+        code, output = self.settle(AT_HOME, later={11: {"anrs": anr(LAUNCHER, "17:19:59.492")}})
+        self.assertEqual((0, 23), (code, self.looks()), output)
 
     def test_a_new_anr_that_pushes_the_old_one_out_of_the_log_starts_the_minute_again(self) -> None:
         old, new = anr(LAUNCHER, "17:19:59.492"), anr(LAUNCHER, "17:21:10.007")

@@ -22,6 +22,10 @@ check(!providers.gradleProperty("openMapsEndpoint").isPresent) {
     "-PopenMapsEndpoint is now -PquerviaEndpoint; without it the build would quietly fall back to the local endpoint."
 }
 
+// CI's device tests set this: Android runs the code of a debuggable app a fifth slower, and testers have one that is not
+// debuggable. BuildConfig.DEBUG stays true, so the tests check the same as everywhere.
+val notDebuggable = providers.gradleProperty("querviaNotDebuggable").isPresent
+
 android {
     namespace = "de.quervia.app"
     // 37.1 for Compose 1.13+ and Lifecycle 2.11+ (AAR metadata).
@@ -63,6 +67,8 @@ android {
         // Own id and name, so a development build sits next to the tester app and device tests never clear its data.
         debug {
             applicationIdSuffix = ".dev"
+            isDebuggable = !notDebuggable
+            if (notDebuggable) buildConfigField("boolean", "DEBUG", "true")
             resValue("string", "app_name", "Quervia Dev")
         }
         release {
@@ -87,7 +93,11 @@ android {
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     // app/lint.xml switches off, with the reason, what the app does on purpose.
-    lint { warningsAsErrors = true }
+    lint {
+        warningsAsErrors = true
+        // Would run with every build of an app that is not debuggable; the check build runs all of lint.
+        checkReleaseBuilds = !notDebuggable
+    }
     // What layout tests share on the JVM and on the device. Each side brings the functions that differ, such as turnTo and
     // setFontScale, under the same names, so a test moves from one to the other as it is.
     sourceSets {

@@ -1,14 +1,16 @@
 name: Cache prune
-# When the emulator image or its settings change, or the Gradle build changes, main saves new cache entries under new keys;
-# the old ones stay until GitHub evicts them after 7 days unused. Next to main's emulator snapshot (3.5 GB) and system image
-# (1.9 GB), a superseded snapshot leaves no room for a pull request that takes its own, and GitHub then evicts entries main
-# still uses. This job deletes main's superseded entries, and the caches of closed pull requests that cache-cleanup.yml did
+# When the emulator image or its settings change, or the Gradle build changes, main saves new cache entries under new keys, and
+# every change to the app saves its build (app-build-<commit>, 0.1 GB); the old ones stay until GitHub evicts them after 7 days
+# unused. Next to main's emulator snapshot (2.9 GB) and system image (1.9 GB), a superseded snapshot leaves no room for a pull
+# request that takes its own, and GitHub then evicts entries main still uses. This job deletes main's superseded entries, and
+# the caches of closed pull requests that cache-cleanup.yml did
 # not delete (pull requests from forks or with merge conflicts, a failed run). A cache already gone at delete time (the
 # pull request's cleanup run, GitHub's eviction) counts as deleted.
 # Superseded: unused for a day and not the most recently used entry of its kind (the key without its trailing hash), so a
 # quiet weekend does not lose main's emulator snapshot.
 # Not pruned here: setup-gradle's extracted entries (gradle-dependencies-v1-<hash>, gradle-transforms-v1-<hash>, …). Their key
-# does not say which job's Gradle home refers to them, and the verify (android) job and each device shard refer to entries of their own;
+# does not say which job's Gradle home refers to them, and the verify (android) job and the device shard that saves refer to
+# entries of their own;
 # GitHub's eviction ends those that no Gradle home names any more.
 on:
   schedule:

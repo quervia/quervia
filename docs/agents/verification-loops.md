@@ -12,7 +12,7 @@ Look only at the tests: `app/src/test`, `app/src/androidTest`, `backend/tests`, 
 4. **Tests mirroring the implementation**: mocks of the code under test, call-count checks. Fakes at the boundary (planning service, location source, Docker, `chown`) are fine.
 5. **Critical flows without a test** that checks the expected result in `docs/feature-map.md`.
 6. **Loosened since the last audit**: `git log -p --since=<last audit>` on the test dirs; commits removing more assertion lines than they add or swapping a concrete check for a weaker one, and whether they explain why.
-7. **Speed**: time `python3 -m unittest discover -s backend/tests`; name tests that wait instead of compute.
+7. **Speed**: time `python3 backend/tests/parallel.py` (it prints the seconds of each module); name tests that wait instead of compute.
 
 Report: one issue `Test-Audit <Monat Jahr>`, label `needs-triage`, with a table (finding, file:line, judgement, proposal), counts checked, what was clean, and what changed since the previous audit issue. Fix nothing.
 

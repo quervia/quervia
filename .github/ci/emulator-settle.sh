@@ -38,6 +38,24 @@ newest_anr() {
   return 0
 }
 
+# Leaves the snapshot little to keep: drops the files the system holds in memory and overwrites the free memory with zeros, which
+# still held what ended processes had left there. That takes a third of a GB off the archive, and 2.7 GB off what each shard writes
+# when it unpacks it. 250 MB stay free, so that the system ends no process for it.
+empty_memory() {
+  adb shell "su 0 sh" <<'GUEST' || echo "settle: the memory could not be emptied; the snapshot stays larger"
+set -e
+sync
+echo 3 > /proc/sys/vm/drop_caches
+free=$(sed -n 's/^MemFree: *\([0-9]*\) kB/\1/p' /proc/meminfo)
+[ "$free" -gt 512000 ] || exit 0
+mkdir -p /mnt/zero
+mount -t tmpfs -o size=3500m tmpfs /mnt/zero
+dd if=/dev/zero of=/mnt/zero/zero bs=1048576 count=$((free / 1024 - 250)) 2>&1
+umount /mnt/zero
+rmdir /mnt/zero
+GUEST
+}
+
 # At rest: the launcher holds the focus for 60 s in a row, and no app stopped responding meanwhile. A dialog from before the
 # setting above keeps the focus, and Back does not always close it: the app it names is ended. The Home key then brings the
 # launcher back and makes it answer; one that does not respond counts as a new ANR. A dialog of our own app is a finding, not a
@@ -50,7 +68,10 @@ while [ "$quiet" -lt 60 ]; do
   sleep 5
   focus=$(adb shell dumpsys window 2>/dev/null | grep -m 1 'mCurrentFocus' | tr -d '\r')
   case "$focus" in
-    *NexusLauncherActivity*) quiet=$((quiet + 5)) ;;
+    *NexusLauncherActivity*)
+      quiet=$((quiet + 5))
+      # Late, as the memory fills again; two more looks follow and see whether an app suffered.
+      [ "$quiet" != 50 ] || empty_memory ;;
     *"Application Not Responding: "*)
       quiet=0
       echo "settle: $focus"

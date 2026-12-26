@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Runs COMMAND on the CI emulator; from its end on the emulator has SECONDS to end, then it is killed.
+# Runs COMMAND on the CI emulator that takes the snapshot; from its end on the emulator has SECONDS to end, then it is killed.
 #
 #   .github/ci/end-emulator.sh SECONDS COMMAND...
 #
 # The emulator runner sends "emu kill" after its script and then waits, without a limit, until every process that holds the
 # step's output has gone. The emulator normally ends within 25 s and kills itself after 20 s of a stuck shutdown, but it can hang
-# before that timer starts: the job then ran into its own limit, was cancelled and lost its uploads.
+# before that timer starts: the job then ran into its own limit and was cancelled.
 # The watch runs on in the background, so COMMAND's exit code goes to the runner at once and stays the step's result.
 # When it had to kill, it leaves the emulator's processes and what each of their threads waited for in
 # $RUNNER_TEMP/emulator-killed.txt; without that file the emulator ended by itself.

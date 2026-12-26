@@ -37,8 +37,8 @@ class Checkout:
         self.marks = temporary.folder(test)
         git(self.folder, "init", "-q")
         (self.folder / ".gitignore").write_text(".claude/verify-out/\n__pycache__/\n")
-        for name in (".claude/verify.sh", ".claude/shared.sh", "requirements-dev.txt"):
-            (self.folder / name).parent.mkdir(exist_ok=True)
+        for name in (".claude/verify.sh", ".claude/shared.sh", "requirements-dev.txt", "backend/tests/parallel.py"):
+            (self.folder / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.folder / name)
         self.write("backend/tests/test_nothing.py", "import unittest\n")
         self.commit()
@@ -147,6 +147,22 @@ class VerifyScopeTest(unittest.TestCase):
     def test_an_empty_diff_checks_everything(self) -> None:
         self.assertEqual(Checkout(self).parts(), EVERYTHING)
 
+    def test_the_stages_android_and_lint_share_what_a_run_without_stages_does_at_once(self) -> None:
+        checkout = Checkout(self)
+        executable(checkout.folder / "gradlew", '#!/bin/sh\necho "$@" >> "$MARKS/gradle"\n')
+        calls = checkout.marks / "gradle"
+        build = "testDebugUnitTest assembleDebug assembleDebugAndroidTest"
+        for stages, check, tasks in (
+            ("android", "android", build),
+            ("lint", "lint", "lintDebug"),
+            ("android,lint", "android", f"{build} lintDebug"),
+        ):
+            with self.subTest(stages):
+                _, results = checkout.verify("--stage", stages, ANDROID_HOME=str(checkout.marks))
+                self.assertEqual("PASS", results[check].split()[0])
+                self.assertEqual(f"--console=plain {tasks}\n", calls.read_text())
+                calls.unlink()
+
     def test_the_fast_stage_checks_python_outside_the_backend_and_shell(self) -> None:
         checkout = Checkout(self)
         for name in ("tools/motis_fixtures.py", "app/prepare_glyphs.py", ".github/ci/device-tests.py", "scripts/a.sh"):
@@ -237,7 +253,7 @@ class ForbiddenContentTest(unittest.TestCase):
             executable(self.checkout.bin / tool, noted)
         executable(self.checkout.bin / "git", FAILING_GIT)
         ran = self.checkout.marks / "ran"
-        every_stage = [("--fast",), ("--stage", "rest"), ("--stage", "web"), ("--stage", "android"), ("--device",)]
+        every_stage = [("--fast",), ("--stage", "rest"), ("--stage", "web"), ("--stage", "android"), ("--stage", "lint"), ("--device",)]
         self.checkout.write("scripts/a.sh")
         for arguments in every_stage[:3]:
             self.checkout.verify(*arguments, BROKEN="none")

@@ -743,23 +743,48 @@ internal fun baseNamesOnRoute(map: MapLibreMap, density: Float, clear: Float = d
                 if (length == 0f) return@zipWithNext
                 val along = (b - a) / length
                 val across = Offset(-along.y, along.x)
-                var t = 0f
-                while (t <= length) {
-                    val at = a + along * t
-                    var s = -reach
-                    while (s <= reach) {
-                        val p = at + across * s
-                        if (p.x in 0f..map.width && p.y in 0f..map.height) {
-                            found += baseNamesIn(map, androidx.compose.ui.geometry.Rect(p.x - .5f, p.y - .5f, p.x + .5f, p.y + .5f))
-                        }
-                        s += step
-                    }
-                    t += step
-                }
+                val rows = generateSequence(0f) { it + step }.takeWhile { it <= length }.toList()
+                val columns = generateSequence(-reach) { it + step }.takeWhile { it <= reach }.toList()
+                namesAtSamples(map, rows, columns, found) { t, s -> a + along * t + across * s }
             }
         }
     return found
 }
+
+/**
+ * Adds to [found] the names of what the base map draws at the samples [at] gives for each of [rows] and [columns], on the part of
+ * the map in view. Tens of thousands of samples lie on a route, and nothing at nearly all of them: the rectangle around a block of
+ * samples is asked first, and only a block with something new in it is halved, down to the single sample.
+ */
+private fun namesAtSamples(
+    map: MapLibreMap,
+    rows: List<Float>,
+    columns: List<Float>,
+    found: MutableSet<String>,
+    at: (Float, Float) -> Offset
+) {
+    if (rows.isEmpty() || columns.isEmpty()) return
+    val corners = rows.ends().flatMap { t -> columns.ends().map { s -> at(t, s) } }
+    val around = androidx.compose.ui.geometry.Rect(
+        corners.minOf { it.x } - .5f,
+        corners.minOf { it.y } - .5f,
+        corners.maxOf { it.x } + .5f,
+        corners.maxOf { it.y } + .5f
+    )
+    val names = baseNamesIn(map, around)
+    val byRow = rows.size >= columns.size
+    val halves = if (byRow) rows.halves() else columns.halves()
+    when {
+        found.containsAll(names) -> Unit
+        rows.size == 1 && columns.size == 1 ->
+            if (corners[0].x in 0f..map.width && corners[0].y in 0f..map.height) found += names
+        else -> halves.forEach { half -> namesAtSamples(map, if (byRow) half else rows, if (byRow) columns else half, found, at) }
+    }
+}
+
+private fun List<Float>.ends() = listOf(first(), last())
+
+private fun List<Float>.halves() = listOf(subList(0, size / 2), subList(size / 2, size))
 
 /**
  * The base map with the streets from [start] to [corner] and on to [end] and towns on and beside that way, whose names would lie
@@ -777,7 +802,6 @@ internal fun namesOnTheWay(start: MapPoint, corner: MapPoint, end: MapPoint) = b
 internal fun ComposeTestRule.assertNoBaseNamesOnTheRoute(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, where: String) {
     val found = AtomicReference<Set<String>>(emptySet())
     val clear = runCatching {
-        // Each look samples the whole route: under load one takes seconds.
         waitUntilHolds(30_000) {
             scenario.onActivity { activity -> found.set(baseNamesOnRoute(map, activity.resources.displayMetrics.density)) }
             found.get().isEmpty()

@@ -107,7 +107,7 @@ jobs:
     # Room for a miss (build up to 20 minutes, settle and save about 6) before VERIFY_VARIANT_LIMIT's 30 minutes of tests,
     # so a hung test is still named instead of the job ending without a trace.
     timeout-minutes: 60
-    # Only main saves the system image and the snapshot (4.8 GB together). Saved by every pull request, they took the
+    # Only main saves the system image and the snapshot (5 GB together). Saved by every pull request, they took the
     # repository over its 10 GB cache limit and GitHub evicted main's entries, and a pull request's own snapshot within
     # minutes, before its shards restored it. A pull request restores main's; on a miss its shards take the snapshot
     # without saving it.
@@ -148,7 +148,7 @@ jobs:
       # a hung test: this shard's exclusions never name its own tests.
       - name: Select this shard
         run: python3 .github/ci/device-tests.py '${{ matrix.variant }}' '${{ matrix.shard }}' '${{ needs.changes.outputs.shard-count }}' >> ~/.gradle/gradle.properties
-      # What main's last run built, about 100 MB: a pull request then compiles only what it changed, in 40 s instead of 2 minutes.
+      # What main's last run built, about 100 MB: a pull request then compiles only what it changed.
       # main itself always builds from nothing, and so does the check build (android.yml).
       - if: github.event_name != 'push' && github.event_name != 'schedule'
         uses: actions/cache/restore@v4
@@ -176,7 +176,7 @@ jobs:
           echo "settings: $settings"
           echo "key=emulator-snapshot-api35-google_apis-x86_64-$(echo "$settings" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       # Unpacking writes 8 GB, and by default the system slows down who writes once 20 % of the free memory waits for the disk. The
-      # runner has the memory to let more wait. That, and both archives at once, halves the time.
+      # runner has the memory to let more wait. That, and both archives at once, takes 30 to 45 s instead of 60 to 110.
       - run: sudo sysctl vm.dirty_ratio=80
       # One system image for all variants, together with the emulator. A hit skips the ~1 GB download, and any newer version of the
       # two: the snapshot loads only in the versions it was taken with.
@@ -238,7 +238,7 @@ jobs:
         run: &start |
           # shellcheck disable=SC2086 # one argument per option
           .github/ci/start-emulator.sh $EMULATOR_OPTIONS
-      # Shows the build's log as it grows and ends with the build. A build takes 1.5 to 4 minutes; one still running after
+      # Shows the build's log as it grows and ends with the build. A build takes 1 to 4 minutes; one still running after
       # 20 ends here with its log so far, instead of running into the job's limit.
       - name: Wait for the build
         run: |
@@ -274,7 +274,7 @@ jobs:
           script: .github/ci/end-emulator.sh 180 .github/ci/emulator-settle.sh
       # Saved before the tests touch the AVD, and only when the emulator wrote its snapshot. The cache keeps one entry per
       # key and commits it only once the upload is complete: the first shard to save it wins, a later one finds it here and
-      # skips the 3.5 GB archive, and one that saves at the same moment only warns.
+      # skips the 3 GB archive, and one that saves at the same moment only warns.
       - if: steps.ready.outputs.snapshot != 'true'
         name: Check the snapshot was written
         env:

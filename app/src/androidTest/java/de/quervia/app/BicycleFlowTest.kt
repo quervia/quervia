@@ -462,6 +462,16 @@ internal fun ComposeTestRule.waitForStillCamera(scenario: ActivityScenario<MainA
 }
 
 /**
+ * Waits until the map draws what [drawn] looks for, and asks [drawn] again once the camera has come to rest there. A camera also
+ * stands still before its flight, and on the way what it flies to comes into view near the edge.
+ */
+internal fun ComposeTestRule.waitUntilAtRest(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, drawn: () -> Boolean) {
+    waitUntil(5_000, drawn)
+    waitForStillCamera(scenario, map)
+    assertTrue("nur auf dem Flug der Karte gezeichnet, nicht an ihrem Ende", drawn())
+}
+
+/**
  * Start and destination, each with its symbol, lie on free map: below the header (or the fields and their chips), above the panel
  * and clear of the map attribution and the button to the own position. Across the map stands beside the column: they lie
  * right of the column, below the status bar and left of navigation buttons at the far side. Read in window pixels once the camera

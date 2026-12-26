@@ -1,5 +1,5 @@
 name: Cache cleanup
-# A pull request's caches (emulator snapshot ~2.9 GB, system image ~2 GB, Gradle) serve only that pull request. Left behind,
+# A pull request's caches (emulator snapshot ~3 GB, system image ~2 GB, Gradle) serve only that pull request. Left behind,
 # they push the repository over its 10 GB cache limit, and GitHub then evicts main's emulator snapshot, which every pull
 # request loads: the next run takes a new one, about 5 minutes longer.
 # pull_request, not pull_request_target: GitHub blocks pull_request_target in public repositories unless an Actions policy

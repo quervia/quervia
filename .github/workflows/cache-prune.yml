@@ -1,7 +1,7 @@
 name: Cache prune
 # When the emulator image or its settings change, or the Gradle build changes, main saves new cache entries under new keys, and
 # every change to the app saves its build (app-build-<commit>, 0.1 GB); the old ones stay until GitHub evicts them after 7 days
-# unused. Next to main's emulator snapshot (2.9 GB) and system image (1.9 GB), a superseded snapshot leaves no room for a pull
+# unused. Next to main's emulator snapshot (3 GB) and system image (1.9 GB), a superseded snapshot leaves no room for a pull
 # request that takes its own, and GitHub then evicts entries main still uses. This job deletes main's superseded entries, and
 # the caches of closed pull requests that cache-cleanup.yml did
 # not delete (pull requests from forks or with merge conflicts, a failed run). A cache already gone at delete time (the

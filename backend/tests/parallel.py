@@ -1,4 +1,4 @@
-"""Runs the backend tests, each test module in a process of its own and several at once.
+"""Runs what "unittest discover -s backend/tests" finds, each test module in a process of its own and several at once.
 
 Most of the time goes to tests that wait for a script's clock, one after another in a single process."""
 
@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -14,10 +15,22 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
 
-def run(module: Path) -> tuple[Path, float, int, str]:
+def discovered() -> list[str]:
+    """The file names of the modules unittest discovery finds: test*.py here and in packages below. One name stands for all modules
+    called so, as discovery by name runs them together. The largest first: they tend to run longest, and a long one started last
+    would hold up the end alone."""
+    sizes: Counter[str] = Counter()
+    for module in HERE.rglob("test*.py"):
+        folders = module.relative_to(HERE).parents
+        if all((HERE / folder / "__init__.py").is_file() for folder in folders if folder != Path()):
+            sizes[module.name] += module.stat().st_size
+    return [name for name, _ in sizes.most_common()]
+
+
+def run(module: str) -> tuple[str, float, int, str]:
     """The module, its seconds, how many tests passed or were skipped (0 when anything went wrong) and its output."""
     start = time.monotonic()
-    command = [sys.executable, "-m", "unittest", "discover", "-s", str(HERE), "-p", module.name]
+    command = [sys.executable, "-m", "unittest", "discover", "-s", str(HERE), "-p", module]
     result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     ran = re.findall(r"^Ran (\d+) tests? in ", result.stdout, re.MULTILINE)
     count = int(ran[-1]) if result.returncode == 0 and ran else 0
@@ -25,8 +38,7 @@ def run(module: Path) -> tuple[Path, float, int, str]:
 
 
 def main() -> int:
-    # The largest files first: they tend to run longest, and a long one started last would hold up the end alone.
-    modules = sorted(HERE.glob("test_*.py"), key=lambda module: module.stat().st_size, reverse=True)
+    modules = discovered()
     if not modules:
         print("no test module found")
         return 1
@@ -34,10 +46,10 @@ def main() -> int:
     tests = 0
     with ThreadPoolExecutor(max(2, os.cpu_count() or 2)) as pool:
         for module, seconds, count, output in pool.map(run, modules):
-            print(f"{module.name}: {count or 'FAILED or empty'} ({seconds:.0f} s)", flush=True)
+            print(f"{module}: {count or 'FAILED or empty'} ({seconds:.0f} s)", flush=True)
             tests += count
             if not count:
-                failed.append(module.name)
+                failed.append(module)
                 print(output, flush=True)
     print(f"{tests} tests in {len(modules)} modules" + (f"; not green: {', '.join(failed)}" if failed else ""))
     return 1 if failed else 0

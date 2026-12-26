@@ -24,7 +24,7 @@ check(!providers.gradleProperty("openMapsEndpoint").isPresent) {
 
 // CI's device tests set this: Android runs the code of a debuggable app a fifth slower, and testers have one that is not
 // debuggable. BuildConfig.DEBUG stays true, so the tests check the same as everywhere.
-val notDebuggable = providers.gradleProperty("querviaNotDebuggable").isPresent
+val notDebuggable = providers.gradleProperty("querviaNotDebuggable").orNull == "true"
 
 android {
     namespace = "de.quervia.app"
@@ -93,11 +93,7 @@ android {
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     // app/lint.xml switches off, with the reason, what the app does on purpose.
-    lint {
-        warningsAsErrors = true
-        // Would run with every build of an app that is not debuggable; the check build runs all of lint.
-        checkReleaseBuilds = !notDebuggable
-    }
+    lint { warningsAsErrors = true }
     // What layout tests share on the JVM and on the device. Each side brings the functions that differ, such as turnTo and
     // setFontScale, under the same names, so a test moves from one to the other as it is.
     sourceSets {
@@ -159,6 +155,9 @@ kotlin {
         jvmTarget.set(JvmTarget.JVM_17)
     }
 }
+
+// Lint's short check for releases would also run with every build of a debug app that is not debuggable; lintDebug checks that app.
+tasks.configureEach { if (name.contains("lintVital", ignoreCase = true) && name.contains("Debug")) enabled = false }
 
 detekt {
     buildUponDefaultConfig = true

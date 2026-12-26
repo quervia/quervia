@@ -22,6 +22,10 @@ check(!providers.gradleProperty("openMapsEndpoint").isPresent) {
     "-PopenMapsEndpoint is now -PquerviaEndpoint; without it the build would quietly fall back to the local endpoint."
 }
 
+// CI's device tests set this: Android runs the code of a debuggable app a fifth slower, and testers have one that is not
+// debuggable. BuildConfig.DEBUG stays true, so the tests check the same as everywhere.
+val notDebuggable = providers.gradleProperty("querviaNotDebuggable").orNull == "true"
+
 android {
     namespace = "de.quervia.app"
     // 37.1 for Compose 1.13+ and Lifecycle 2.11+ (AAR metadata).
@@ -63,6 +67,8 @@ android {
         // Own id and name, so a development build sits next to the tester app and device tests never clear its data.
         debug {
             applicationIdSuffix = ".dev"
+            isDebuggable = !notDebuggable
+            if (notDebuggable) buildConfigField("boolean", "DEBUG", "true")
             resValue("string", "app_name", "Quervia Dev")
         }
         release {
@@ -149,6 +155,9 @@ kotlin {
         jvmTarget.set(JvmTarget.JVM_17)
     }
 }
+
+// Lint's short check for releases would also run with every build of a debug app that is not debuggable; lintDebug checks that app.
+tasks.configureEach { if (name.contains("lintVital", ignoreCase = true) && name.contains("Debug")) enabled = false }
 
 detekt {
     buildUponDefaultConfig = true

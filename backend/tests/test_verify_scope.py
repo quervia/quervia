@@ -37,8 +37,8 @@ class Checkout:
         self.marks = temporary.folder(test)
         git(self.folder, "init", "-q")
         (self.folder / ".gitignore").write_text(".claude/verify-out/\n__pycache__/\n")
-        for name in (".claude/verify.sh", ".claude/shared.sh", "requirements-dev.txt"):
-            (self.folder / name).parent.mkdir(exist_ok=True)
+        for name in (".claude/verify.sh", ".claude/shared.sh", "requirements-dev.txt", "backend/tests/parallel.py"):
+            (self.folder / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.folder / name)
         self.write("backend/tests/test_nothing.py", "import unittest\n")
         self.commit()
@@ -78,7 +78,7 @@ class Checkout:
     def parts(self, **env: str) -> set[str]:
         """The parts that --scope auto checks: whatever the diff is not said to leave alone."""
         _, results = self.verify("--scope", "auto", "--stage", "rest,web", **env)
-        named = {"backend": "backend", "kotlin-style": "android"}
+        named = {"backend": "backend", "android-build": "android"}
         found = {part for name, part in named.items() if "the diff does not touch" not in results[name]}
         return found | ({"web"} if "web-build" in results else set())
 
@@ -146,6 +146,26 @@ class VerifyScopeTest(unittest.TestCase):
 
     def test_an_empty_diff_checks_everything(self) -> None:
         self.assertEqual(Checkout(self).parts(), EVERYTHING)
+
+    def test_the_stages_share_what_a_run_without_stages_builds_at_once(self) -> None:
+        checkout = Checkout(self)
+        executable(checkout.folder / "gradlew", '#!/bin/sh\necho "$@" >> "$MARKS/gradle"\n')
+        calls = checkout.marks / "gradle"
+        style = ":app:ktlintCheck :app:detekt"
+        at_once = f"--continue --configuration-cache {style} testDebugUnitTest"
+        build = "assembleDebug assembleDebugAndroidTest"
+        for arguments, check, before, tasks in (
+            (("--stage", "android"), "android", "", at_once),
+            (("--stage", "lint"), "lint", "", "lintDebug"),
+            (("--stage", "rest"), "android-build", "", build),
+            (("--stage", "android,lint"), "android", "", f"{at_once} lintDebug"),
+            ((), "android", f"--console=plain {style}\n", f"testDebugUnitTest {build} lintDebug"),
+        ):
+            with self.subTest(arguments):
+                _, results = checkout.verify(*arguments, ANDROID_HOME=str(checkout.marks))
+                self.assertEqual("PASS", results[check].split()[0])
+                self.assertEqual(f"{before}--console=plain {tasks}\n", calls.read_text())
+                calls.unlink()
 
     def test_the_fast_stage_checks_python_outside_the_backend_and_shell(self) -> None:
         checkout = Checkout(self)
@@ -237,7 +257,7 @@ class ForbiddenContentTest(unittest.TestCase):
             executable(self.checkout.bin / tool, noted)
         executable(self.checkout.bin / "git", FAILING_GIT)
         ran = self.checkout.marks / "ran"
-        every_stage = [("--fast",), ("--stage", "rest"), ("--stage", "web"), ("--stage", "android"), ("--device",)]
+        every_stage = [("--fast",), ("--stage", "rest"), ("--stage", "web"), ("--stage", "android"), ("--stage", "lint"), ("--device",)]
         self.checkout.write("scripts/a.sh")
         for arguments in every_stage[:3]:
             self.checkout.verify(*arguments, BROKEN="none")

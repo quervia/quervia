@@ -745,7 +745,7 @@ class SearchFlowTest {
         val drawn = AtomicBoolean(false)
         val inWindow = AtomicReference<Float>()
         val radius = AtomicReference<Float>()
-        waitUntil(5_000) {
+        waitUntilAtRest(scenario, map) {
             scenario.onActivity { activity ->
                 val view = findMapView(activity.window.decorView)!!
                 val origin = IntArray(2).also(view::getLocationInWindow)
@@ -771,7 +771,7 @@ class SearchFlowTest {
         point: MapPoint
     ): android.graphics.PointF {
         waitForStillCamera(scenario, map)
-        waitUntil(5_000) { renderedPlaces(scenario, map) == 1 }
+        waitUntilAtRest(scenario, map) { renderedPlaces(scenario, map) == 1 }
         // Across bar and sheet stand in the column beside the map: the map's own top is the status bar, its bottom the controls.
         val across = besideColumn() != null
         val barEnd = if (across) statusBarBottom(scenario) else onNodeWithTag("startSearchBar").fetchSemanticsNode().boundsInWindow.bottom

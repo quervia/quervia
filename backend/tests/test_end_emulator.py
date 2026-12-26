@@ -80,10 +80,10 @@ class EndEmulatorTest(unittest.TestCase):
             with self.subTest(arguments):
                 self.assertEqual(subprocess.run([str(SCRIPT), *arguments], env=self.env, capture_output=True, timeout=50).returncode, 2)
 
-    def test_every_emulator_of_the_workflow_has_the_limit(self) -> None:
+    def test_the_emulator_that_takes_the_snapshot_has_the_limit(self) -> None:
         steps = re.split(r"\n      - ", WORKFLOW.read_text())
         emulators = [step for step in steps if "uses: reactivecircus/android-emulator-runner@" in step]
-        self.assertEqual(len(emulators), 2)
+        self.assertEqual(len(emulators), 1)
         for step in emulators:
             self.assertRegex(step, r"\n          script: \.github/ci/end-emulator\.sh \d+ \.github/ci/\S+\.sh")
             self.assertRegex(step, r"(^|\n        )timeout-minutes: \d+\n")

@@ -178,6 +178,15 @@ class DeviceTests(unittest.TestCase):
         self.report(1, "other", attempt=11)
         self.assertNotEqual(0, self.invoke("hoch", "results").returncode)
 
+    def test_the_check_names_the_tests_without_a_time(self) -> None:
+        self.report(0, "everywhere")
+        self.report(1, "once")
+        self.times.write_text("ExampleTest#everywhere 5\n")
+        self.assertIn("::notice::.github/ci/device-times.txt has no time for ExampleTest#once;", self.invoke("hoch", "results").stdout)
+        self.times.write_text("ExampleTest#everywhere 5\nExampleTest#once 5\n")
+        run = self.invoke("hoch", "results")
+        self.assertEqual((0, False), (run.returncode, "::notice::" in run.stdout), run.stdout)
+
     def test_only_server_tests_may_be_skipped_and_they_cannot_be_restricted(self) -> None:
         for flag in ("realBackend", "worldTiles"):
             with self.subTest(flag):

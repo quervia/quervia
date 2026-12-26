@@ -7,8 +7,9 @@
 #     --device-only                          … only the instrumented tests, without the fast stage (CI runs that separately)
 #   .claude/verify.sh --server [FLOW...]   + hosted /status and instrumented tests against the hosted service
 #   .claude/verify.sh --scope auto         fast stage, but only the parts the diff against main touches (hook)
-#   .claude/verify.sh --stage android,web  fast stage, only these parts: android (unit tests, lint, build), web (website
-#                                          and end-to-end), rest (everything else); CI runs the three as parallel jobs
+#   .claude/verify.sh --stage lint,web     fast stage, only these parts: android (code style, unit tests), lint, web
+#                                          (website and end-to-end), rest (everything else, also the app's build); CI runs
+#                                          the four as parallel jobs
 #   .claude/verify.sh --fast               inner loop (= .claude/verify-fast.sh): only changed files, seconds to a minute
 #   .claude/verify.sh --list-flows         flow keys and their test classes
 #
@@ -68,9 +69,9 @@ while [ $# -gt 0 ]; do
          grep -qE '^(hoch|quer)(13|20)?$' <<< "$v" || { echo "Unknown variant: $v (hoch, quer, hoch13, quer13, hoch20, quer20)" >&2; exit 2; }
        done ;;
     --stage) shift; STAGES=$(echo "${1:-}" | tr ',' ' ' | xargs)   # xargs trims, so "," counts as empty
-       [ -n "$STAGES" ] || { echo "--stage needs a list of android, web, rest" >&2; exit 2; }
+       [ -n "$STAGES" ] || { echo "--stage needs a list of android, lint, web, rest" >&2; exit 2; }
        for st in $STAGES; do
-         case "$st" in android|web|rest) ;; *) echo "Unknown stage: $st (android, web, rest)" >&2; exit 2 ;; esac
+         case "$st" in android|lint|web|rest) ;; *) echo "Unknown stage: $st (android, lint, web, rest)" >&2; exit 2 ;; esac
        done ;;
     --device-only) DEVICE_ONLY=1 ;;
     --list-flows) for f in $FLOWS; do printf '%-17s %s\n' "$f" "$(flow_classes "$f")"; done; exit 0 ;;
@@ -453,16 +454,16 @@ run shell-style shell_style
 if [ $DO_BACKEND = 1 ]; then
   run python-style python_style
   run python-types python_types
-  run backend python3 -m unittest discover -s backend/tests
+  run backend python3 backend/tests/parallel.py
 else
   record SKIP backend "the diff does not touch backend/ or a script"
 fi
 fi  # stage rest
 
-# --- 4. Android: code style (stage rest); unit tests, lint, build (stage android) -------------
-# Code style sits in rest, not android: the android stage is CI's longest job, and ktlint/detekt would lengthen it.
-if stage android || stage rest; then
-ANDROID_CHECK=android; stage android || ANDROID_CHECK=kotlin-style
+# --- 4. Android: code style, unit tests (stage android); lint (stage lint); build (stage rest) ---
+# Three stages of about equal length, as each takes minutes of CI's time and all cores.
+if stage android || stage lint || stage rest; then
+if stage android; then ANDROID_CHECK=android; elif stage lint; then ANDROID_CHECK=lint; else ANDROID_CHECK=android-build; fi
 if [ $DO_ANDROID = 0 ]; then
   record SKIP "$ANDROID_CHECK" "the diff does not touch app/ or Gradle"
 elif [ -z "$SDK" ] && [ -n "${VERIFY_REQUIRE_ANDROID:-}" ]; then
@@ -470,11 +471,24 @@ elif [ -z "$SDK" ] && [ -n "${VERIFY_REQUIRE_ANDROID:-}" ]; then
 elif [ -z "$SDK" ]; then
   record SKIP "$ANDROID_CHECK" "no Android SDK (ANDROID_HOME/local.properties); not verified"
 else
-  # shellcheck disable=SC2086
-  stage rest && run kotlin-style ./gradlew --console=plain $KOTLIN_STYLE
-  stage android && run android ./gradlew --console=plain testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+  # In one Gradle run what is asked for together. With --stage the code style is part of it: with the configuration cache Gradle
+  # checks it while the unit tests run, and --continue lets neither hide what the other finds. Without, it comes first and alone.
+  tasks=()
+  if stage android; then
+    if [ -n "$STAGES" ]; then
+      # shellcheck disable=SC2206 # a list of tasks
+      tasks=(--continue --configuration-cache $KOTLIN_STYLE)
+    else
+      # shellcheck disable=SC2086
+      run kotlin-style ./gradlew --console=plain $KOTLIN_STYLE
+    fi
+    tasks+=(testDebugUnitTest)
+  fi
+  stage rest && tasks+=(assembleDebug assembleDebugAndroidTest)
+  stage lint && tasks+=(lintDebug)
+  run $ANDROID_CHECK ./gradlew --console=plain "${tasks[@]}"
 fi
-fi  # stage android, rest
+fi  # stage android, lint, rest
 
 # --- 4b. Website: types, build, and the real proxy configuration in Docker -------------------
 # The e2e checks start backend/Caddyfile with compose.proxy.yaml and a stub gateway, so they also guard the app's endpoint.

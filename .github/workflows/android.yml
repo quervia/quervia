@@ -41,7 +41,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: .github/ci/changed-code.sh
 
-  # The checks of verify.sh in three parallel jobs, one per --stage; android (unit tests, lint, build, ~4 min) is the longest.
+  # The checks of verify.sh in four parallel jobs, one per --stage, cut to about equal times.
   verify:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -54,28 +54,24 @@ jobs:
       # One red stage must not cancel the others: the run shows every failure at once.
       fail-fast: false
       matrix:
-        stage: [android, web, rest]
+        stage: [android, lint, web, rest]
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # Gradle for android, and for rest's Kotlin code style (ktlint, detekt).
+      # Gradle for android (Kotlin code style, unit tests), lint and rest (the app's build). The runner image brings the Android SDK;
+      # a part it lacks is installed by the build itself.
       - if: &gradle matrix.stage != 'web'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - if: *gradle
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-37.1 build-tools;36.0.0'
-          log-accepted-android-sdk-licenses: false
-      - if: *gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          # Only android saves its Gradle home on main (the default: read-only elsewhere). rest restores the newest verify entry
-          # and fetches the few ktlint/detekt jars it lacks, instead of keeping a second dependency set in the 10 GB cache.
-          cache-read-only: ${{ matrix.stage == 'rest' || github.ref_name != github.event.repository.default_branch }}
+          # Only android saves its Gradle home on main (the default: read-only elsewhere). lint and rest restore the newest verify
+          # entry and fetch the few jars they lack, instead of keeping more dependency sets in the 10 GB cache.
+          cache-read-only: ${{ matrix.stage != 'android' || github.ref_name != github.event.repository.default_branch }}
       # As in android-device.yml: when the Gradle cache was evicted, this job resolves every jar while the device shards do
       # the same, and repo.maven.apache.org answers 429. The mirror has no such limit; the retries cover dropped connections.
       - if: *gradle
@@ -106,7 +102,7 @@ jobs:
           VERIFY_REQUIRE_WEB: '1'
 
   # The check the main ruleset requires. It runs after every other job, also when one of them failed: green only if the
-  # three verify jobs passed, or if only documentation changed and none of them had to run. A skipped job would count as
+  # four verify jobs passed, or if only documentation changed and none of them had to run. A skipped job would count as
   # passed, so this one never skips (also when changes itself failed).
   build:
     needs: [changes, verify]
@@ -123,5 +119,5 @@ jobs:
           # Only the answer "false" lets the check pass without the jobs, never a missing one.
           if [ "$CODE" = false ]; then echo 'Only documentation changed, build not needed.'; exit 0; fi
           if [ "$CODE" != true ]; then echo "Job changes did not say whether code changed: '$CODE'"; exit 1; fi
-          if [ "$VERIFY" != success ]; then echo "verify (android, web, rest): $VERIFY"; exit 1; fi
-          echo 'verify (android, web, rest) passed.'
+          if [ "$VERIFY" != success ]; then echo "verify (android, lint, web, rest): $VERIFY"; exit 1; fi
+          echo 'verify (android, lint, web, rest) passed.'

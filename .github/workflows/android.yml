@@ -41,7 +41,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: .github/ci/changed-code.sh
 
-  # The checks of verify.sh in four parallel jobs, one per --stage; android (unit tests, build) and lint are the longest.
+  # The checks of verify.sh in four parallel jobs, one per --stage, cut to about equal times.
   verify:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -59,7 +59,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # Gradle for android and lint, and for rest's Kotlin code style (ktlint, detekt).
+      # Gradle for android and lint, and for rest's Kotlin code style (ktlint, detekt) and build.
       - if: &gradle matrix.stage != 'web'
         uses: actions/setup-java@v4
         with:

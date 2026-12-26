@@ -147,20 +147,22 @@ class VerifyScopeTest(unittest.TestCase):
     def test_an_empty_diff_checks_everything(self) -> None:
         self.assertEqual(Checkout(self).parts(), EVERYTHING)
 
-    def test_the_stages_android_and_lint_share_what_a_run_without_stages_does_at_once(self) -> None:
+    def test_the_stages_share_what_a_run_without_stages_builds_at_once(self) -> None:
         checkout = Checkout(self)
         executable(checkout.folder / "gradlew", '#!/bin/sh\necho "$@" >> "$MARKS/gradle"\n')
         calls = checkout.marks / "gradle"
-        build = "testDebugUnitTest assembleDebug assembleDebugAndroidTest"
-        for stages, check, tasks in (
-            ("android", "android", build),
-            ("lint", "lint", "lintDebug"),
-            ("android,lint", "android", f"{build} lintDebug"),
+        style = "--console=plain :app:ktlintCheck :app:detekt\n"
+        build = "assembleDebug assembleDebugAndroidTest"
+        for stages, check, before, tasks in (
+            ("android", "android", "", "testDebugUnitTest"),
+            ("lint", "lint", "", "lintDebug"),
+            ("rest", "android-build", style, build),
+            ("android,lint,rest", "android", style, f"testDebugUnitTest {build} lintDebug"),
         ):
             with self.subTest(stages):
                 _, results = checkout.verify("--stage", stages, ANDROID_HOME=str(checkout.marks))
                 self.assertEqual("PASS", results[check].split()[0])
-                self.assertEqual(f"--console=plain {tasks}\n", calls.read_text())
+                self.assertEqual(f"{before}--console=plain {tasks}\n", calls.read_text())
                 calls.unlink()
 
     def test_the_fast_stage_checks_python_outside_the_backend_and_shell(self) -> None:

@@ -7,8 +7,9 @@
 #     --device-only                          … only the instrumented tests, without the fast stage (CI runs that separately)
 #   .claude/verify.sh --server [FLOW...]   + hosted /status and instrumented tests against the hosted service
 #   .claude/verify.sh --scope auto         fast stage, but only the parts the diff against main touches (hook)
-#   .claude/verify.sh --stage lint,web     fast stage, only these parts: android (unit tests, build), lint (Android lint), web
-#                                          (website and end-to-end), rest (everything else); CI runs the four as parallel jobs
+#   .claude/verify.sh --stage lint,web     fast stage, only these parts: android (unit tests), lint (Android lint), web
+#                                          (website and end-to-end), rest (everything else, also the app's build); CI runs
+#                                          the four as parallel jobs
 #   .claude/verify.sh --fast               inner loop (= .claude/verify-fast.sh): only changed files, seconds to a minute
 #   .claude/verify.sh --list-flows         flow keys and their test classes
 #
@@ -459,8 +460,8 @@ else
 fi
 fi  # stage rest
 
-# --- 4. Android: code style (stage rest); unit tests, build (stage android); lint (stage lint) ---
-# Three stages, as each takes minutes of CI's time: lint alone keeps three cores busy, and ktlint/detekt fit beside the backend tests.
+# --- 4. Android: code style, build (stage rest); unit tests (stage android); lint (stage lint) ---
+# Three stages, as the unit tests and lint each take minutes of CI's time and all cores; style and build are the shorter part.
 if stage android || stage lint || stage rest; then
 if stage android; then ANDROID_CHECK=android; elif stage lint; then ANDROID_CHECK=lint; else ANDROID_CHECK=kotlin-style; fi
 if [ $DO_ANDROID = 0 ]; then
@@ -472,11 +473,13 @@ elif [ -z "$SDK" ]; then
 else
   # shellcheck disable=SC2086
   stage rest && run kotlin-style ./gradlew --console=plain $KOTLIN_STYLE
-  # In one Gradle run where both are asked for.
+  # In one Gradle run what is asked for together.
   tasks=()
-  stage android && tasks+=(testDebugUnitTest assembleDebug assembleDebugAndroidTest)
+  stage android && tasks+=(testDebugUnitTest)
+  stage rest && tasks+=(assembleDebug assembleDebugAndroidTest)
   stage lint && tasks+=(lintDebug)
-  [ ${#tasks[@]} = 0 ] || run "$ANDROID_CHECK" ./gradlew --console=plain "${tasks[@]}"
+  [ $ANDROID_CHECK != kotlin-style ] || ANDROID_CHECK=android-build
+  run $ANDROID_CHECK ./gradlew --console=plain "${tasks[@]}"
 fi
 fi  # stage android, lint, rest
 

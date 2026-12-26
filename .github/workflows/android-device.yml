@@ -230,6 +230,14 @@ jobs:
           else
             echo "::warning::the cached snapshot was taken with ${taken:-unknown versions}, this is $versions; every shard takes its own until the entry is deleted: gh cache delete $KEY"
           fi
+      # Same device as the emulators of the device-test machines: API 35, 1080×2400 at 420 dpi. It starts from the snapshot and
+      # leaves it as it was, here while the build goes on.
+      - if: steps.ready.outputs.snapshot == 'true'
+        name: Start the emulator
+        timeout-minutes: 5
+        run: &start |
+          # shellcheck disable=SC2086 # one argument per option
+          .github/ci/start-emulator.sh $EMULATOR_OPTIONS
       # Shows the build's log as it grows and ends with the build. A build takes 1.5 to 4 minutes; one still running after
       # 20 ends here with its log so far, instead of running into the job's limit.
       - name: Wait for the build
@@ -288,13 +296,10 @@ jobs:
         with:
           path: ${{ env.SNAPSHOT_PATHS }}
           key: ${{ steps.key.outputs.key }}
-      # Same device as the emulators of the device-test machines: API 35, 1080×2400 at 420 dpi. It starts from the snapshot,
-      # restored or taken above, and leaves it as it was.
-      - name: Start the emulator
+      - if: steps.ready.outputs.snapshot != 'true'
+        name: Start the emulator from the new snapshot
         timeout-minutes: 5
-        run: |
-          # shellcheck disable=SC2086 # one argument per option
-          .github/ci/start-emulator.sh $EMULATOR_OPTIONS
+        run: *start
       - name: Run the device tests
         # Above VERIFY_VARIANT_LIMIT, below the job's limit: a step that hangs anywhere else (adb) ends red, and the uploads after
         # it still run, which the job's own limit would cut off.

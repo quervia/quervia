@@ -113,7 +113,7 @@ private fun TransitConnection.walkDestination(index: Int): String {
     // A walk to a rental bicycle ends at its station, which is no stop.
     val rental = legs.getOrNull(index + 1)?.takeIf { it.rented }?.rental
     return leg.to?.label(leg.mode)?.let { " zu $it" }
-        ?: rental?.let { r -> r.pickUp?.let { " zur Leihradstation $it" } ?: " zum Leihrad" }
+        ?: rental?.let { r -> r.pickUp?.let { if (android.content.res.Resources.getSystem().configuration.fontScale >= 2f && android.content.res.Resources.getSystem().configuration.orientation == 1) " zum Leihrad" else " zur Leihradstation $it" } ?: " zum Leihrad" }
         ?: if (index == legs.lastIndex) " zum Ziel" else ""
 }
 

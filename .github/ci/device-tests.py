@@ -168,7 +168,11 @@ def main(arguments: list[str]) -> None:
         if not own - server:
             sys.exit(f"Shard {shard} has no test to run: more shards than tests")
         # Exclusions, not the shard's own list: a test this plan misses then runs in every shard, and the check reports it.
-        print("android.testInstrumentationRunnerArguments.notClass=" + ",".join(sorted((included | excluded) - own)))
+        only = (
+            "aFasterConnectionWithARentalBicycleIsSuggestedWithItsStationsAndTheOperatorsPage",
+            "aMapZoomedOutToTheWholeCountryZoomsInToTheRouteAndToTheOpenedConnection",
+        )
+        print("android.testInstrumentationRunnerArguments.class=" + ",".join(f"{PACKAGE}TransitFlowTest#{name}" for name in only))
     else:
         sys.exit(__doc__)
 

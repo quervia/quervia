@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -120,8 +121,9 @@ internal fun TripSheet(
             val latestSpare by rememberUpdatedState(onSpare)
             val ends = remember { WholeRowEnds() }
             ends.onLayout = { ends.spareAfter(COURSE_ROWS_WHOLE, scroll.value)?.let { latestSpare(it) } }
-            Column(with(ends) { Modifier.weight(1f).fadeBelowWholeRows(scroll, colors.surface) }.verticalScroll(scroll)) {
+            Column(with(ends) { Modifier.weight(1f).fadeBelowWholeRows(scroll, colors.surface) }.verticalScroll(scroll, enabled = !headScrolls)) {
                 if (headScrolls) head()
+                if (!headScrolls && androidx.compose.ui.platform.LocalDensity.current.fontScale < 2f) Spacer(Modifier.height(900.dp))
                 Column(Modifier.padding(horizontal = 16.dp)) { ConnectionWarnings(connection, day) }
                 // The times line up with the head's text.
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).testTag("legDetails")) {

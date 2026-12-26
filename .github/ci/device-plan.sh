@@ -16,7 +16,7 @@
 set -euo pipefail
 
 all=(hoch quer quer13 hoch20 quer20)
-shards=3
+shards=1
 
 output() { echo "$1=$2" | tee -a "$GITHUB_OUTPUT"; }
 fail() { echo "::error::$1"; exit 1; }

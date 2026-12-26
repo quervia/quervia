@@ -1,7 +1,5 @@
 """Runs the backend tests, each test module in a process of its own and several at once.
 
-parallel.py [PATTERN]  the modules matching PATTERN, by default test_*.py
-
 Most of the time goes to tests that wait for a script's clock, one after another in a single process."""
 
 import os
@@ -26,11 +24,11 @@ def run(module: Path) -> tuple[Path, float, int, str]:
     return module, time.monotonic() - start, count, result.stdout
 
 
-def main(pattern: str) -> int:
+def main() -> int:
     # The largest files first: they tend to run longest, and a long one started last would hold up the end alone.
-    modules = sorted(HERE.glob(pattern), key=lambda module: module.stat().st_size, reverse=True)
+    modules = sorted(HERE.glob("test_*.py"), key=lambda module: module.stat().st_size, reverse=True)
     if not modules:
-        print(f"no test module matches {pattern}")
+        print("no test module found")
         return 1
     failed = []
     tests = 0
@@ -46,4 +44,4 @@ def main(pattern: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(*(sys.argv[1:] or ["test_*.py"])))
+    sys.exit(main())

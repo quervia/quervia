@@ -128,7 +128,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: .github/ci/android-sdk.sh
+      # The runner image brings the Android SDK, without adb on the PATH; a part it lacks is installed by the build itself.
+      - run: echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       # One Gradle home for all shards: saved by each shard of main, twelve nearly equal ones took 3.5 GB of the cache limit.
       - uses: gradle/actions/setup-gradle@v4
         with:

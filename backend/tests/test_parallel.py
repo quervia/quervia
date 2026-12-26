@@ -18,7 +18,7 @@ class ParallelTest(unittest.TestCase):
             (folder / f"{name}.py").write_text(source)
         output = io.StringIO()
         with mock.patch.object(parallel, "HERE", folder), contextlib.redirect_stdout(output):
-            return parallel.main("test_*.py"), output.getvalue()
+            return parallel.main(), output.getvalue()
 
     def test_counts_the_tests_of_all_modules(self) -> None:
         code, output = self.run_modules(test_one=GREEN, test_two=GREEN)

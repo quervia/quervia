@@ -1,5 +1,4 @@
-"""How .github/ci/start-emulator.sh starts the CI emulator, and .github/ci/android-sdk.sh provides the SDK: what the next steps
-find, and that both end red when they cannot provide it."""
+"""How .github/ci/start-emulator.sh starts the CI emulator: what the next steps find, and that it ends red when it cannot."""
 
 import os
 import subprocess
@@ -12,7 +11,6 @@ from test_hang_guard import executable
 
 ROOT = Path(__file__).resolve().parents[2]
 START = ROOT / ".github" / "ci" / "start-emulator.sh"
-SDK = ROOT / ".github" / "ci" / "android-sdk.sh"
 
 # Answers from the look on that $FOLDER/answers names, and notes every setting it is told.
 FAKE_ADB = """#!/usr/bin/env bash
@@ -28,11 +26,6 @@ echo "$*" > "$FOLDER/options"
 echo 'INFO | Loading snapshot'
 [ ! -e "$FOLDER/ends" ] || { echo 'no KVM'; exit 1; }
 exec sleep 20
-"""
-FAKE_SDKMANAGER = """#!/usr/bin/env bash
-shift
-echo "$*" >> "$FOLDER/installed"
-[ ! -e "$FOLDER/broken" ]
 """
 
 
@@ -82,47 +75,6 @@ class StartEmulatorTest(unittest.TestCase):
     def test_a_setting_that_fails_ends_red(self) -> None:
         (self.folder / "broken").touch()
         self.assertEqual(1, self.start()[0])
-
-
-class AndroidSdkTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.folder = temporary.folder(self)
-        self.sdk = self.folder / "sdk"
-        executable(self.folder / "sleep", "#!/bin/sh\n")
-        manager = self.sdk / "cmdline-tools" / "latest" / "bin" / "sdkmanager"
-        manager.parent.mkdir(parents=True)
-        executable(manager, FAKE_SDKMANAGER)
-        for part in ("platform-tools", "platforms/android-37.1", "build-tools/36.0.0"):
-            (self.sdk / part).mkdir(parents=True)
-            (self.sdk / part / "source.properties").touch()
-
-    def provide(self) -> tuple[int, list[str]]:
-        """Runs the script; returns its exit code and what it had installed, one line per attempt."""
-        env = os.environ | {
-            "PATH": f"{self.folder}{os.pathsep}{os.environ['PATH']}",
-            "FOLDER": str(self.folder),
-            "ANDROID_HOME": str(self.sdk),
-            "GITHUB_PATH": str(self.folder / "path"),
-            "GITHUB_ENV": str(self.folder / "env"),
-        }
-        run = subprocess.run([str(SDK)], env=env, capture_output=True, text=True, timeout=50)
-        installed = self.folder / "installed"
-        return run.returncode, installed.read_text().splitlines() if installed.exists() else []
-
-    def test_downloads_nothing_that_the_image_brings(self) -> None:
-        self.assertEqual((0, []), self.provide())
-        self.assertEqual(f"{self.sdk}/platform-tools\n", (self.folder / "path").read_text())
-        self.assertEqual(f"ANDROID_HOME={self.sdk}\n", (self.folder / "env").read_text())
-
-    def test_installs_only_what_is_missing(self) -> None:
-        (self.sdk / "platforms/android-37.1/source.properties").unlink()
-        self.assertEqual((0, ["platforms;android-37.1"]), self.provide())
-
-    def test_ends_red_when_a_part_cannot_be_installed(self) -> None:
-        (self.sdk / "build-tools/36.0.0/source.properties").unlink()
-        (self.folder / "broken").touch()
-        self.assertEqual((1, ["build-tools;36.0.0"] * 3), self.provide())
-        self.assertFalse((self.folder / "path").exists())
 
 
 if __name__ == "__main__":

@@ -59,14 +59,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # Gradle for android (Kotlin code style, unit tests), lint and rest (the app's build).
+      # Gradle for android (Kotlin code style, unit tests), lint and rest (the app's build). The runner image brings the Android SDK;
+      # a part it lacks is installed by the build itself.
       - if: &gradle matrix.stage != 'web'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - if: *gradle
-        run: .github/ci/android-sdk.sh
       - if: *gradle
         uses: gradle/actions/setup-gradle@v4
         with:

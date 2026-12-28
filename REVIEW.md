@@ -23,11 +23,17 @@ What a review in Quervia looks for. Reviews always read this file from `main`, n
 - State lives in the ViewModel and survives an activity recreation (rotation); the camera position stays.
 - What is chosen or typed in an open dialog is held by `rememberSaveable`, not `remember`: switching light/dark also recreates the activity.
 - Errors name the cause and the next step; inputs stay; a general server or network error is never presented as missing coverage; never a stale result as a new one.
+- A notice, refusal or wish kept beside the answers it belongs to (a mode the server refused, the mode a link asked for) ends with them: after a change of mode, a new or swapped start or destination, closing, a newer answer or its failure. Only filling in a point that was missing keeps it. Tests show each case that applies.
+
+## Guidance
+
+- A change to where guidance places the user or to when it speaks, moves on or ends (`Navigator`, `RoutePlace`, the announcers, `TransitGuide`, `GettingOff`) is compared with `main` on the same simulated rides (`RandomRide`, `RideArrivalTest`, `WalkArrivalTest`, `LiveGuidanceTest`), not only on the case it fixes: every mode it touches, with good positions, single stray ones, a steady drift and none for a while, and in transit also with live data that grows old or flickers. The PR gives the turns, arrivals and calls to get off that are lost, early or repeated on both sides. A missing comparison is an **Important** finding: the faults are in ordinary rides beside the fixed case, and green tests do not show them.
 
 ## Time
 
 - All times in Europe/Berlin; mind the clock change (missing and doubled times) and midnight.
 - Logic gets the clock injected; no `System.currentTimeMillis()` or `LocalDateTime.now()` directly in testable logic.
+- An age or a waiting time (how old live data is, when to ask or search again) goes by a clock that only moves forward and counts sleep (`SystemClock.elapsedRealtime()`, `Clock.elapsed()` in `web/src/clock.ts`), or takes a device clock set back as "time is up". On the wall clock alone, setting it back keeps old data current or blocks the next try.
 
 ## Compose and interaction
 
@@ -61,6 +67,7 @@ What a review in Quervia looks for. Reviews always read this file from `main`, n
 - New test classes are assigned to a flow in `.claude/verify.sh`.
 - Device tests wait for the end state and check that it holds before they measure (pixel, colour, camera, bounds, request sent), never the first moment a condition is true: a camera still for a moment can be mid-flight, a plain pixel can be before the ripple reaches it, the last request can be the one before the debounced one. The first wait after a step waits for something only that step produces (new label, one more request) and that appears no earlier than the state the next assertions read; a condition that already held before the step returns at once, and the next assertion reads the old screen.
 - Device tests that count lines or compare heights and widths of text hold at every font scale CI runs (1.0, 1.3, 2.0, upright and across): they compare against what the same screen measures (a row's own height, the line the text really takes, nothing clipped, inside the window) or branch on the running font scale with the case for each scale named. A count or height worked out at 1.0 ("two lines", "as high as one row") is an **Important** finding: larger type wraps by design (`DESIGN.md`), and a pull request runs none of those variants (`quer13` and `hoch20` run on main, `quer20` nightly).
+- Device tests that look at something in the column beside the map (a leg, note, fact, button) scroll to it where the column is low, across above font scale 1.3 (`scrolledToWhere(scenario.lowColumn())`, or `inView` where it must stand clear of the fade), and require it in view without scrolling everywhere else. Content that just fits at `quer20` is pushed out of view by one more line above it, and only the nightly run shows it.
 - Device tests check visible things with `assertIsDisplayed`, not just nodes in the tree (`assertExists`, `fetchSemanticsNodes`): a sheet pushed below the screen keeps all its nodes.
 - No new `@Ignore`, `assumeTrue`, `Thread.sleep` or retries to get a test green.
 - Test changes are **Important** unless the PR justifies them: removed or loosened assertions (value → `assertNotNull`, `assertIsDisplayed` → `assertExists`, `assertEquals` → `contains`), skipped tests (`@Ignore`, `assumeTrue`, `skipTest`, `test.skip`, `test.fixme`, `.only`), placeholders (`assertTrue(true)`, `toBeDefined()`, `toBeTruthy()`).

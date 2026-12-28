@@ -32,7 +32,8 @@ Formatters decide layout; `verify.sh` and CI run ktlint, detekt, Biome (`web/`),
 - Never skip, `@Ignore`, `assumeTrue` away, sleep around, retry until green, or loosen/remove an assertion; find the cause or report it (a really wrong test: say why in PR and report). Only exception (maintainer, 14 Dec 2026): `verify.sh` runs a device test that `.claude/hang-guard.sh` had to end once more on its own; green then is a WARN naming it, never a PASS.
 - Tests check behaviour (what the user sees, what is stored, what reaches the server). No hard-coded expected values, special cases for test inputs, or fakes where the behaviour is checked. In doubt, ask.
 - Before a PR, go through each `.claude/reliability.md` entry whose trigger matches the diff.
-- Before merging a PR that changes code (anything besides Markdown): `/simplify`, then `/code-review` (reads `REVIEW.md`) in a fresh subagent/session given only PR or branch and `REVIEW.md`. Fix findings or say why not; one `Review: …` line per review in the PR.
+- Before merging a PR that changes code (anything besides Markdown): `/simplify` unless the PR is small, then always `/code-review` (reads `REVIEW.md`) in a fresh subagent/session given only PR or branch and `REVIEW.md`. Fix findings or say why not; one `Review: …` line per review in the PR.
+- Small is at most 50 changed lines outside tests and at most 250 in all: added plus deleted lines of `git diff --numstat origin/main...HEAD`, counted once, before the code review. Tests are `app/src/test/`, `app/src/androidTest/`, `backend/tests/` and the `.ts` files in `web/tests/`. Markdown, `fixtures/`, `app/src/test/resources/`, `web/package-lock.json`, `config/detekt-baseline.xml` and `.github/ci/device-times.txt` do not count. Instead of the `/simplify` line the PR says `Review: no /simplify, small PR (<n> lines outside tests, <m> in all)`.
 - Every bug that slipped through becomes a test, a `REVIEW.md` rule or a `reliability.md` entry.
 
 ## Who merges

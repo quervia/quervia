@@ -1093,6 +1093,7 @@ class MotisRouter:
         try:
             found = motis_walk(self.direct_walk(start, destination, detailed, deadline))
             if found is None or walk_gap(found, *chosen) > WALK_BESIDE_METERS:
+                # Without this second look a walk found is no answer either: it may be a far-off piece of path.
                 start, destination = self.footing(start, deadline), self.footing(destination, deadline)
                 if (start, destination) != chosen:
                     found = motis_walk(self.direct_walk(start, destination, detailed, deadline))
@@ -1121,11 +1122,12 @@ class MotisRouter:
 
     def leads_away(self, point: Location, deadline: float) -> bool:
         """Whether MOTIS finds a way on foot from a point to any place around it."""
+        places = places_around(point, WALK_AWAY_METERS)
         status, answer = self.get(
             "/api/v1/one-to-many",
             {
                 "one": semicolon_point(point),
-                "many": ",".join(map(semicolon_point, places_around(point, WALK_AWAY_METERS))),
+                "many": ",".join(map(semicolon_point, places)),
                 "mode": "WALK",
                 "max": str(WALK_AWAY_SECONDS),
                 "maxMatchingDistance": str(WALK_AWAY_MATCH_METERS),
@@ -1134,9 +1136,14 @@ class MotisRouter:
             timeout=deadline - time.monotonic(),
         )
         # One entry per place, empty where no way leads.
-        if status != 200 or not isinstance(answer, list) or not all(isinstance(way, dict) for way in answer):
+        if (
+            status != 200
+            or not isinstance(answer, list)
+            or len(answer) != len(places)
+            or not all(way == {} or (isinstance(way, dict) and finite_non_negative(way.get("duration"))) for way in answer)
+        ):
             raise Unavailable("transit")
-        return any("duration" in way for way in answer)
+        return any(answer)
 
     def direct_walk(self, start: Location, destination: Location, params: dict[str, str], deadline: float) -> list[Any]:
         """MOTIS' ways on foot between two points; with transitModes empty it leaves the timetable alone, which takes milliseconds."""

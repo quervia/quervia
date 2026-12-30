@@ -20,6 +20,20 @@ from test_planning import FIXTURES, GatewayTestCase, motis_line, recorded
 NOTHING_FOUND = {"itineraries": [], "direct": []}
 ONE_TO_MANY = "/api/v1/one-to-many"
 BONN_HBF = {"lat": 50.7320436, "lon": 7.0967647}
+AWAY = {"duration": 200.0}
+# Answers to whether a way leads away from a point (to eight places) that say nothing about it.
+UNREADABLE_AWAY = {
+    "an error": (500, {}),
+    "an unknown path": (404, {}),
+    "no list": (200, {"error": "x"}),
+    "no entries": (200, []),
+    "an entry too few": (200, [AWAY] * 7),
+    "an entry too many": (200, [AWAY] * 9),
+    "an entry that is none": (200, [AWAY] * 7 + [None]),
+    "an entry without its duration": (200, [AWAY] * 7 + [{"distance": 200.0}]),
+    **{f"the duration {bad!r}": (200, [AWAY] * 7 + [{"duration": bad}]) for bad in (None, "200", True, -1, math.nan, math.inf)},
+    "no duration at all": (200, [{"duration": None}] * 8),
+}
 
 
 def exchange(name):
@@ -201,6 +215,22 @@ class DeadPointTest(WalkingTestCase):
         self.assertGreater(route["meters"], 305)
         self.assertLess(max(gaps), 25)
 
+    def test_a_walk_off_its_points_that_cannot_be_looked_into_is_a_failure(self):
+        """The 16 m on the car park again: only the second look tells such a piece from the nearest way to a point in a field."""
+        for name, away in UNREADABLE_AWAY.items():
+            with self.subTest(name):
+                self.motis_answer = lambda path, params, away=away: away if path == ONE_TO_MANY else self.from_recording(path, params)
+                self.assertEqual((502, {"error": "routing_unavailable"}, None), self.replay("near_bonn_hbf"))
+
+        def slow(path, params):
+            if path == ONE_TO_MANY:
+                time.sleep(0.6)
+            return self.from_recording(path, params)
+
+        self.motis_answer = slow
+        with patch.object(motis, "WALK_BUDGET_SECONDS", 0.5):
+            self.assertEqual((502, {"error": "routing_unavailable"}, None), self.replay("near_bonn_hbf"))
+
     def test_a_dead_station_further_than_six_hours_is_too_far(self):
         self.assertEqual((422, {"error": "too_far"}, None), self.replay("koeln_bonn_hbf"))
 
@@ -294,10 +324,12 @@ class NoWalkTest(WalkingTestCase):
                 self.motis_answer = lambda path, params, answer=answer: answer
                 self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body))
         # Nothing found and no readable answer to whether a way leads away from the points: the reason is unknown.
-        for away in ((500, {}), (404, {}), (200, {"error": "x"}), (200, [None])):
-            with self.subTest(away=away):
+        for name, away in UNREADABLE_AWAY.items():
+            with self.subTest(away=name):
+                self.motis_requests.clear()
                 self.motis_answer = lambda path, params, away=away: away if path == ONE_TO_MANY else (200, NOTHING_FOUND)
                 self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body))
+                self.assertEqual(2, len(self.motis_requests))
         # Nothing found and then no readable answer to the second question: the reason is unknown.
         for second in ((500, {}), (200, {"direct": [{}]}), (200, {"direct": [{"duration": 60, "legs": []}]})):
             with self.subTest(second=second):

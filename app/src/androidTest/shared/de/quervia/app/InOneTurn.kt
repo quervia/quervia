@@ -20,6 +20,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot as libraryGetUnclippedB
 import androidx.compose.ui.test.isDisplayed as libraryIsDisplayed
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.performClick as libraryPerformClick
+import androidx.compose.ui.test.performScrollTo as libraryPerformScrollTo
 import androidx.compose.ui.test.performSemanticsAction as libraryPerformSemanticsAction
 import androidx.compose.ui.test.performTextInput as libraryPerformTextInput
 import androidx.compose.ui.test.performTextReplacement as libraryPerformTextReplacement
@@ -75,15 +76,23 @@ internal fun SemanticsNodeInteraction.performTextClearance() = performTextReplac
 /** The focus in a turn of its own: the library, too, lets the app answer it (the search opens) before the text comes. */
 private fun SemanticsNodeInteraction.focusForText() {
     inOneTurn {
-        libraryAssert(isEnabled()) { "Failed to perform text input." }
+        // All before the focus, as in the library: a node that only the focus turns into a text field is refused.
+        for (required in listOf(isEnabled(), hasRequestFocusAction(), hasSetTextAction(), hasInsertTextAtCursorAction())) {
+            libraryAssert(required) { "Failed to perform text input." }
+        }
         if (!isFocused().matches(fetchSemanticsNode())) requestFocus()
     }
 }
 
-/** Not the library's, which scrolls and looks again until the node is in view: the scrolling needs frames, so turns, in between. */
+/**
+ * On the device not the library's, which scrolls and looks again until the node is in view: the scrolling needs frames, so turns, in
+ * between.
+ */
 internal fun SemanticsNodeInteraction.performScrollTo(): SemanticsNodeInteraction {
+    if (!::composeRule.isInitialized) return libraryPerformScrollTo()
     do {
         val scrolled = inOneTurn { fetchSemanticsNode("Action performScrollTo() failed.").scrollTowardsView() }
+        if (scrolled && !composeRule.mainClock.autoAdvance) throw AssertionError("performScrollTo() needs mainClock.autoAdvance")
     } while (scrolled)
     return this
 }

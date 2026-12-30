@@ -1,3 +1,5 @@
+import functools
+import gc
 import gzip
 import io
 import json
@@ -349,15 +351,35 @@ class IncidentsTest(unittest.TestCase):
         self.assertEqual([[], ["short"]], seen)
 
     def test_a_broken_delivery_is_not_held_until_the_next_one(self):
-        broken = b"<broken" + b" " * 1000
         down = OSError("down")
-        source = Mobilithek([broken, down, down], 0)
-        held = [sys.getrefcount(broken)]
-        source.run(
-            lambda stopped, clock: traffic.keep_fetching(str(temporary.folder(self) / "nrw.json"), {}, stopped, clock),
-            lambda: held.append(sys.getrefcount(broken)),
-        )
-        self.assertEqual(held[:1] * 4, held)
+        folder = temporary.folder(self)
+        # Released at once, not when the garbage collector happens to run.
+        gc.disable()
+        self.addCleanup(gc.enable)
+        whole = publication(self.closure("a", -5, 30))
+        packed = gzip.compress(whole)
+        for read, broken in (
+            (traffic.snapshot, whole[:-9]),
+            (traffic.read_incidents, whole[:-9]),
+            (traffic.read_incidents, whole.replace(b"</situation>", b"</x>")),
+            (traffic.read_incidents, packed[:-9]),
+            (traffic.read_incidents, packed),
+        ):
+            # The last one can be read, but would take too much.
+            bound = 1 if broken is packed else traffic.MAX_KEPT
+            with self.subTest(read=read.__name__, broken=broken[-9:]), mock.patch.object(traffic, "MAX_KEPT", bound):
+                source, held = Mobilithek([broken, down, down], self.ARRIVED.timestamp()), []
+                error = folder / "nrw.json.error"
+                fetcher = functools.partial(traffic.keep_fetching, str(folder / "nrw.json"), {}, read=read)
+
+                def look(source=source, held=held, error=error):
+                    held.append((sys.getrefcount(source.deliveries[0]), error.exists() and error.read_text()))
+
+                error.unlink(missing_ok=True)
+                look()
+                source.run(lambda *of, run=fetcher: run(*of), look)
+                self.assertEqual(held[0][0:1] * 3, tuple(count for count, _ in held[1:]))
+                self.assertNotIn("down", held[1][1])
 
     def test_a_city_closure_wins_over_its_notice_under_the_same_id(self):
         closed = self.SAMPLE.decode()

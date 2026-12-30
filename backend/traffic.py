@@ -480,16 +480,24 @@ def read_incidents(body, points, now, national=False):
 
 def situations(body):
     """The publication's situation elements, one at a time: what is read is dropped before the next."""
-    stream, parents = Unpacked(body, MAX_TREE), []
-    for event, element in ET.iterparse(stream, ("start", "end")):
-        if event == "start":
-            parents.append(element)
-            continue
-        parents.pop()
-        if siri.local(element.tag) == "situation":
-            yield element
-            (parents[-1] if parents else element).clear()
-            stream.restart()
+    # Not iterparse: it holds its source in a reference cycle, so a delivery would stay until the garbage collector runs.
+    stream, parser, parents = Unpacked(body, MAX_TREE), ET.XMLPullParser(("start", "end")), []
+    piece = True
+    while piece:
+        piece = stream.read(16 * 1024)
+        if piece:
+            parser.feed(piece)
+        else:
+            parser.close()
+        for event, element in parser.read_events():
+            if event == "start":
+                parents.append(element)
+                continue
+            parents.pop()
+            if siri.local(element.tag) == "situation":
+                yield element
+                (parents[-1] if parents else element).clear()
+                stream.restart()
 
 
 def reports(situation, points, now, national):
@@ -630,8 +638,8 @@ def poll(url, stopped, read, publish, error_path, clock=time.time):
             publish(reading, now)
             realtime.discard_snapshot(error_path)
         except Exception as error:
-            # A broken delivery must not stay in memory until the next one arrives.
-            etag = body = None
+            # A broken delivery must not stay in memory until the next one arrives; a parser's error refers to itself by its traceback.
+            etag = body = error.__traceback__ = None
             with contextlib.suppress(OSError):
                 realtime.write_atomically(error_path, f"{type(error).__name__}: {error}"[:300].encode())
         stopped.wait(max(1, INTERVAL - (clock() - started)))

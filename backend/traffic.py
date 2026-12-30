@@ -754,7 +754,8 @@ def incidents_snapshot(national, now, cities=(), works=()):
             if listed:
                 item = {**json.loads(report.entry), "id": report.id, "text": report.text}
                 published[key].append(as_json(item))
-                if works and in_nrw(item):
+                # The points of location codes lie at the junctions around, not on the road.
+                if works and in_nrw(item) and ("line" in item or item["placed"] == "ends"):
                     listed_lines[key].append(Listed.of(item))
             # A national report covers a city's under each of its ids.
             if listed or reading is national:
@@ -810,18 +811,25 @@ class Listed(NamedTuple):
     def repeats(self, other, rank):
         """Whether the other already tells what this one would. A closure is only told by one for its directions."""
         (west, south, east, north), box = self.box, other.box
-        if west > box[2] or east < box[0] or south > box[3] or north < box[1]:
+        if west > box[2] or east < box[0] or south > box[3] or north < box[1] or (rank == CLOSURE and self.both and not other.both):
             return False
-        if rank == CLOSURE and not other.both and (self.both or heading(self.line, other.line) <= 0):
-            return False
-        places = [
-            [a[0] + (b[0] - a[0]) * step / steps, a[1] + (b[1] - a[1]) * step / steps]
-            for a, b in itertools.pairwise(self.line)
-            for steps in [math.ceil(metres(a, b) / ALONG) or 1]
-            for step in range(steps)
-        ]
-        near = sum(any(beside(place, a, b) for a, b in itertools.pairwise(other.line)) for place in places)
-        return near >= REPEATED * len(places)
+        directed = rank == CLOSURE and not other.both
+        count = near = 0
+        for a, b in itertools.pairwise(self.line):
+            steps = math.ceil(metres(a, b) / ALONG)
+            for step in range(steps):
+                place = [a[0] + (b[0] - a[0]) * step / steps, a[1] + (b[1] - a[1]) * step / steps]
+                count += 1
+                near += any(alike((a, b), way, directed) and beside(place, *way) for way in itertools.pairwise(other.line))
+        return near >= REPEATED * count
+
+
+def alike(way, other, directed):
+    """Whether two stretches run at most 45 degrees apart, directed: the same way. A road that crosses is another road."""
+    across = math.cos(math.radians(way[0][1]))
+    (ax, ay), (bx, by) = (((b[0] - a[0]) * across, b[1] - a[1]) for a, b in (way, other))
+    along = ax * bx + ay * by
+    return (along if directed else abs(along)) >= math.hypot(ax, ay) * math.hypot(bx, by) * math.sqrt(0.5)
 
 
 def beside(place, a, b):

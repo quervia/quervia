@@ -820,6 +820,12 @@ class RoadworksTest(unittest.TestCase):
             ("only a notice there", closed, self.elsewhere(longer, closed=False, both=True), (["NRW/1"], ["viz"])),
             ("notice on a closed road", notice, self.elsewhere(longer), (["viz"], [])),
             ("notice told", notice, self.elsewhere(longer, closed=False), ([], ["viz"])),
+            (
+                "a short site across",
+                site(line=[[8.0801, 51.55195], [8.08, 51.55205]]),
+                self.elsewhere(longer, both=True),
+                (["viz", "NRW/1"], []),
+            ),
             ("only half of it told", closed, self.elsewhere(ROUTE[:2], both=True), (["viz", "NRW/1"], [])),
         ):
             with self.subTest(case):

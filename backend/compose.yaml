@@ -91,7 +91,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     # The location table (38,000 points) and what is kept of each delivery; deliveries are unpacked and read one situation and one
-    # delivery at a time. 71 MiB at the peak with VIZ.NRW (21 MB unpacked), the jams and ten cities, 88 MiB with Bavaria (52 MB),
+    # delivery at a time. 91 MiB at the peak with VIZ.NRW (21 MB unpacked), the jams and ten cities, 101 MiB with Bavaria (52 MB),
     # NRW's secondary roads, Saxony and Mecklenburg-Vorpommern on top, each new in every round, measured 30.12.2026.
     mem_limit: 256m
     logging:

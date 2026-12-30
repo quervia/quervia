@@ -1,3 +1,4 @@
+import gzip
 import io
 import json
 import re
@@ -5,7 +6,7 @@ import sys
 import threading
 import unittest
 import zipfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -58,6 +59,49 @@ POINTS = {
     "54384": [10.08755, 53.2533, 12362, 54385, "A7", "Utspann"],
     "54385": [10.0772, 53.29135, 54384, 12363, "A7", "Eichberg"],
 }
+
+
+def incidents(body, points, now, cities=()):
+    """What is published at now (epoch seconds) of deliveries that arrive just then; cities as (fetched, body)."""
+    national = traffic.read_incidents(body, points, now, national=True)
+    return traffic.incidents_snapshot(national, now, [(fetched, traffic.read_incidents(city, points, now)) for fetched, city in cities])
+
+
+class Mobilithek:
+    """Stands in for realtime.fetch: one delivery per call until they run out, unchanged for a matching ETag; an exception is
+    raised, and None is an unchanged one whatever was asked. The clock moves on by step after each round
+    and stops the fetcher at the end."""
+
+    def __init__(self, deliveries, start, step=60, rounds=None):
+        self.deliveries, self.now, self.step = list(deliveries), start, step
+        self.rounds = rounds or len(self.deliveries)
+        self.asked, self.full, self.stopped = [], 0, threading.Event()
+
+    def fetch(self, etag, url, *_, **__):
+        self.asked.append(etag)
+        index = min(len(self.asked), len(self.deliveries)) - 1
+        delivery = self.deliveries[index]
+        if isinstance(delivery, Exception):
+            raise delivery
+        if delivery is None:
+            return None, etag
+        # The same object again is the same delivery, whatever its place in the list.
+        name = f'"{next(i for i, value in enumerate(self.deliveries) if value is delivery)}"'
+        if etag == name:
+            return None, etag
+        self.full += 1
+        return delivery, name
+
+    def wait(self, _):
+        self.each()
+        self.now += self.step
+        if len(self.asked) >= self.rounds:
+            self.stopped.set()
+
+    def run(self, fetcher, each=lambda: None):
+        self.each = each
+        with mock.patch.object(traffic.realtime, "fetch", self.fetch), mock.patch.object(self.stopped, "wait", self.wait):
+            fetcher(self.stopped, lambda: self.now)
 
 
 class JamsTest(unittest.TestCase):
@@ -148,15 +192,17 @@ class IncidentsTest(unittest.TestCase):
 
         national = report("national", "51 8 51 8.01")
         city = report("city", "52 8 52 8.01")
-        feeds = [report("national", "53 8 53 8.01"), report("local", "51.0001 8 51 8.01"), b"<broken", city, report("copy", "52 8 52 8.01")]
-        result = traffic.incidents_snapshot(national, {}, now, [(now, body) for body in feeds])
+        feeds = [report("national", "53 8 53 8.01"), report("local", "51.0001 8 51 8.01"), city, report("copy", "52 8 52 8.01")]
+        result = incidents(national, {}, now, [(now, body) for body in feeds])
         self.assertEqual(["national", "city"], [item["text"] for item in result["notices"]])
         self.assertEqual([[8, 52], [8.01, 52]], result["notices"][1]["points"])
         reverse = report("reverse", "51 8.0005 51 8")
-        both = traffic.incidents_snapshot(report("forward", "51 8 51 8.0005"), {}, now, [(now, reverse)])
+        both = incidents(report("forward", "51 8 51 8.0005"), {}, now, [(now, reverse)])
         self.assertEqual(["forward", "reverse"], [item["id"] for item in both["notices"]])
-        expired = traffic.incidents_snapshot(national, {}, now, [(now - 300, city)])
+        expired = incidents(national, {}, now, [(now - 300, city)])
         self.assertEqual(["national"], [item["text"] for item in expired["notices"]])
+        last = incidents(national, {}, now, [(now - 299, city)])
+        self.assertEqual(["national", "city"], [item["text"] for item in last["notices"]])
 
     def test_extended_linear_preserves_intermediate_points(self):
         body = b"""<situation id="works"><situationRecord><validity><validityStatus>active</validityStatus></validity>
@@ -168,7 +214,7 @@ class IncidentsTest(unittest.TestCase):
             <endPointOfLinearElement><pointCoordinates><latitude>51</latitude><longitude>8.2</longitude></pointCoordinates></endPointOfLinearElement>
             </linearElement></linearWithinLinearElement></extendedLinear></linearExtension></groupOfLocations>
             </situationRecord></situation>"""
-        [notice] = traffic.incidents_snapshot(body, {}, 0)["notices"]
+        [notice] = incidents(body, {}, 0)["notices"]
         self.assertEqual([[8, 51], [8.1, 51.1], [8.2, 51]], notice["points"])
 
     def test_a_linear_element_is_cut_to_the_section_its_report_names(self):
@@ -188,7 +234,7 @@ class IncidentsTest(unittest.TestCase):
                 </situationRecord></situation>""".encode()
 
         def points(body):
-            [notice] = traffic.incidents_snapshot(body, {}, 0)["notices"]
+            [notice] = incidents(body, {}, 0)["notices"]
             return [[round(lon, 6), round(lat, 6)] for lon, lat in notice["points"]]
 
         # 111.2 m between the element's points, northwards.
@@ -201,31 +247,113 @@ class IncidentsTest(unittest.TestCase):
 
     def test_a_broken_city_delivery_is_noted_and_the_last_readable_one_kept(self):
         folder = temporary.folder(self)
-        stopped = threading.Event()
-        good = b"<d2LogicalModel/>"
-        answers = iter([(good, "e1"), (b"<html><body>Wartung", "e2"), (None, "e2")])
-        asked = []
-
-        def fetch(etag, url, *_, **__):
-            asked.append((etag, url))
-            answer = next(answers)
-            if answer[0] is None:
-                stopped.set()
-            return answer
-
-        latest = {"city": None}
-        clock = iter(range(10, 100))
-        with (
-            mock.patch.object(traffic, "INCIDENTS_FILE", str(folder / "nrw.json")),
-            mock.patch.object(traffic.realtime, "fetch", fetch),
-            mock.patch.object(stopped, "wait", lambda _: stopped.is_set()),
+        whole = gzip.compress(self.SAMPLE)
+        start = datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp()
+        down = OSError("down")
+        for case, broken, then, reason in (
+            ("no XML", b"<html><body>Wartung", b"<html><body>Wartung", "ParseError"),
+            ("no change named after it", b"<html><body>Wartung", None, "ValueError: unchanged before"),
+            ("empty", b"", b"", "ParseError"),
+            ("cut off", whole[: len(whole) // 2], whole[: len(whole) // 2], "EOFError"),
+            ("no answer", down, down, "OSError: down"),
         ):
-            traffic.keep_fetching_city("city", latest, stopped, clock=lambda: next(clock))
-        self.assertEqual(good, latest["city"][1])
-        self.assertTrue((folder / "nrw.json.city.error").read_text().startswith("ParseError"))
-        # After a broken delivery the next request asks for the whole publication again.
-        self.assertEqual([None, "e1", None], [etag for etag, _ in asked])
-        self.assertTrue(all(url.endswith("city") for _, url in asked))
+            with self.subTest(case):
+                latest = {"city": None}
+                source = Mobilithek([whole, broken, then], start)
+                with mock.patch.object(traffic, "INCIDENTS_FILE", str(folder / "nrw.json")):
+                    source.run(lambda stopped, clock, latest=latest: traffic.keep_fetching_city("city", self.A4, latest, stopped, clock))
+                fetched, reading = latest["city"]
+                self.assertEqual(start, fetched)
+                self.assertEqual(2, len(traffic.incidents_snapshot(reading, start)["closures"]))
+                self.assertTrue((folder / "nrw.json.city.error").read_text().startswith(reason))
+                # After a broken delivery the next request asks for the whole publication again.
+                self.assertEqual([None, '"0"', None], source.asked)
+
+    def national(self, path, points, stopped, clock):
+        """The fetcher of the national publication, without cities."""
+        with (
+            mock.patch.object(traffic.threading, "Thread") as thread,
+            mock.patch.dict(traffic.os.environ, {"CITY_SUBSCRIPTIONS": ""}),
+            mock.patch.object(traffic, "INCIDENTS_FILE", path),
+        ):
+            traffic.start_incidents(points, stopped)
+        started = thread.call_args.kwargs
+        started["target"](*started["args"], clock=clock, **started["kwargs"])
+
+    def test_a_broken_national_delivery_leaves_the_file_as_it_was_until_the_next_good_one(self):
+        path = temporary.folder(self) / "nrw.json"
+        start = datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp()
+        written = []
+        source = Mobilithek([self.SAMPLE, b"<broken", b"", OSError("down"), self.SAMPLE], start)
+        source.run(
+            lambda stopped, clock: self.national(str(path), self.A4, stopped, clock),
+            lambda: written.append((json.loads(path.read_text())["fetched"] - start, Path(f"{path}.error").exists())),
+        )
+        self.assertEqual([(0, False), (0, True), (0, True), (0, True), (240, False)], written)
+
+    def test_an_unchanged_delivery_still_brings_what_begins_and_drops_what_ends(self):
+        """Read once a day at most: a closure that begins 15 days after the delivery arrived was not kept from its first reading."""
+        arrived = datetime.fromisoformat("2026-12-07T20:30:00+00:00")
+
+        def closure(name, start, end):
+            return f"""<situation id="{name}"><situationRecord><validity><validityStatus>definedByValidityTimeSpec</validityStatus>
+                <validityTimeSpecification><overallStartTime>{(arrived + timedelta(hours=start)).isoformat()}</overallStartTime>
+                <overallEndTime>{(arrived + timedelta(hours=end)).isoformat()}</overallEndTime></validityTimeSpecification></validity>
+                <generalPublicComment><comment><values><value>{name}</value></values></comment></generalPublicComment>
+                <groupOfLocations><linearExtension><linearLineStringExtension><gmlLineString><coordinates>8,51 8.001,51
+                </coordinates></gmlLineString></linearLineStringExtension></linearExtension></groupOfLocations>
+                <roadOrCarriagewayOrLaneManagementType>roadClosed</roadOrCarriagewayOrLaneManagementType></situationRecord></situation>"""
+
+        names = {"now": (-5, 30), "soon": (50, 60), "later": (15 * 24, 16 * 24)}
+        body = gzip.compress(publication(*(closure(name, *times) for name, times in names.items())))
+        path = temporary.folder(self) / "nrw.json"
+        seen = []
+        source = Mobilithek([body], arrived.timestamp(), step=3600, rounds=17 * 24)
+        source.run(
+            lambda stopped, clock: self.national(str(path), {}, stopped, clock),
+            lambda: seen.append([item["text"] for item in json.loads(path.read_text())["closures"]]),
+        )
+        self.assertEqual([[name for name, (start, end) in names.items() if start <= hour < end] for hour in range(17 * 24)], seen)
+        self.assertEqual(17, source.full)
+
+    def test_a_reading_gives_what_reading_the_delivery_anew_at_any_time_within_the_horizon_gives(self):
+        arrived = datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp()
+        kept = traffic.read_incidents(gzip.compress(self.SAMPLE), self.A4, arrived, national=True)
+        found = set()
+        for hour in range(14 * 24):
+            now = arrived + hour * 3600
+            value = traffic.incidents_snapshot(kept, now)
+            self.assertEqual(incidents(self.SAMPLE, self.A4, now), value)
+            found.add((len(value["closures"]), len(value["notices"]), value["unplaced"]))
+        self.assertGreater(len(found), 3)
+
+    def test_only_what_can_be_published_before_the_next_reading_is_kept(self):
+        def kept(moment):
+            return traffic.read_incidents(self.SAMPLE, self.A4, datetime.fromisoformat(moment).timestamp())
+
+        # Years later only the accident is left: it is active and names no end.
+        [[ramp, _]] = kept("2030-01-01T00:00:00+00:00")
+        self.assertEqual([traffic.ALWAYS], list(ramp.windows))
+        self.assertLess(len(kept("2026-10-01T00:00:00+00:00")), len(kept("2026-12-07T20:30:00+00:00")))
+
+    def test_a_delivery_is_unpacked_while_it_is_read_up_to_the_limit_and_one_at_a_time(self):
+        body = publication(record("a", (11575, 0), (11574, 0)))
+        self.assertEqual(["a"], [jam["id"] for jam in traffic.jams(gzip.compress(body))])
+        with mock.patch.object(traffic.realtime, "MAX_BYTES", len(body) - 1), self.assertRaisesRegex(ValueError, "too large"):
+            traffic.read_incidents(gzip.compress(body), {}, 0)
+        alone = []
+        source = Mobilithek([body], 0)
+        source.run(
+            lambda stopped, clock: traffic.poll(
+                "",
+                stopped,
+                lambda *_: alone.append(traffic.READING.locked()),
+                lambda *_: None,
+                str(temporary.folder(self) / "error"),
+                clock,
+            )
+        )
+        self.assertEqual([True], alone)
 
     SAMPLE = (Path(__file__).parent / "data" / "nrw_sample.xml").read_bytes()
     # The A4 between Reichshof/Bergneustadt and Gummersbach, westbound the negative direction.
@@ -235,7 +363,7 @@ class IncidentsTest(unittest.TestCase):
     }
 
     def at(self, moment):
-        return traffic.incidents(self.SAMPLE, self.A4, datetime.fromisoformat(moment))
+        return incidents(self.SAMPLE, self.A4, datetime.fromisoformat(moment).timestamp())
 
     def test_the_drawn_line_places_a_closure_with_its_directions_and_carriageway(self):
         """VIZ.NRW draws the closed road itself; codes and ends only name the junctions around it."""
@@ -257,7 +385,7 @@ class IncidentsTest(unittest.TestCase):
                 {ends.format(direction)}{places}<linearExtension><linearLineStringExtension><gmlLineString><coordinates>{line}</coordinates>
                 </gmlLineString></linearLineStringExtension></linearExtension></groupOfLocations>
                 <roadOrCarriagewayOrLaneManagementType>roadClosed</roadOrCarriagewayOrLaneManagementType></situationRecord></situation>"""
-            [found] = traffic.incidents(body.encode(), table, datetime.fromisoformat("2026-12-07T20:30:00+00:00"))["closures"]
+            [found] = incidents(body.encode(), table, datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp())["closures"]
             return found
 
         drawn = "8.0,51.0 8.001,51.001\n 8.03,51.02"
@@ -315,15 +443,15 @@ class IncidentsTest(unittest.TestCase):
         self.assertNotIn("Stau", json.dumps(found))
 
     def test_construction_and_non_motorway_queues_reach_the_route_as_notices(self):
-        now = datetime.fromisoformat("2026-12-07T20:30:00+00:00")
+        now = datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp()
         works = self.SAMPLE.replace(b"roadMaintenanceType", b"constructionWorkType").replace(b"resurfacingWork", b"constructionWork")
-        [notice] = traffic.incidents(works, {}, now)["notices"]
+        [notice] = incidents(works, {}, now)["notices"]
         self.assertEqual("constructionWork", notice["kind"])
         queue = works.replace(b"constructionWorkType", b"abnormalTrafficType").replace(b"constructionWork", b"queuingTraffic")
-        self.assertEqual([], traffic.incidents(queue, {}, now)["notices"])
-        [notice] = traffic.incidents(queue.replace(b"A1 ", b"B1 "), {}, now)["notices"]
+        self.assertEqual([], incidents(queue, {}, now)["notices"])
+        [notice] = incidents(queue.replace(b"A1 ", b"B1 "), {}, now)["notices"]
         self.assertEqual(("B1", "queuingTraffic"), (notice["road"], notice["kind"]))
-        [notice] = traffic.incidents(queue.replace(b"A1 ", b"B 56n "), {}, now)["notices"]
+        [notice] = incidents(queue.replace(b"A1 ", b"B 56n "), {}, now)["notices"]
         self.assertEqual("queuingTraffic", notice["kind"])
 
     def test_a_report_published_under_several_situations_is_listed_once(self):
@@ -332,9 +460,16 @@ class IncidentsTest(unittest.TestCase):
         end = body.index("</situation>", start) + len("</situation>")
         copy = re.sub(r'id="[^"]*"', 'id="copy"', body[start:end], count=1)
         doubled = (body[:end] + copy + body[end:]).encode()
-        once = traffic.incidents(self.SAMPLE, self.A4, datetime.fromisoformat("2026-12-07T20:30:00+00:00"))
-        twice = traffic.incidents(doubled, self.A4, datetime.fromisoformat("2026-12-07T20:30:00+00:00"))
+        once = incidents(self.SAMPLE, self.A4, datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp())
+        twice = incidents(doubled, self.A4, datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp())
         self.assertEqual(once, twice)
+        # A city's report under the copy's id is the same report, wherever the city places it.
+        now = datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp()
+        moved = re.sub(r"<(latitude|longitude)>(\d+)", r"<\1>1", copy)
+        city = (body[:start] + moved + body[body.rindex("</situation>") + len("</situation>") :]).encode()
+        once = incidents(self.SAMPLE, {}, now)
+        self.assertEqual(once, incidents(doubled, {}, now, [(now, city)]))
+        self.assertEqual(len(once["closures"]) + 1, len(incidents(self.SAMPLE, {}, now, [(now, city)])["closures"]))
 
     def test_a_closure_planned_for_later_holds_in_its_time_and_one_over_is_gone(self):
         found = self.at("2026-12-08T19:30:00+00:00")
@@ -351,14 +486,18 @@ class IncidentsTest(unittest.TestCase):
                 f"</validityTimeSpecification></validity></situationRecord>"
             )
 
-        now = datetime.fromisoformat("2026-12-07T20:30:00+00:00")
-        self.assertTrue(traffic.holds(record("<startOfPeriod>2026-12-07T19:00:00</startOfPeriod>"), now))
-        self.assertFalse(traffic.holds(record("<startOfPeriod>2026-12-07T21:00:00</startOfPeriod>"), now))
+        now = datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp()
+
+        def holds(record):
+            return any(since <= now < until for since, until in traffic.windows(record))
+
+        self.assertTrue(holds(record("<startOfPeriod>2026-12-07T19:00:00</startOfPeriod>")))
+        self.assertFalse(holds(record("<startOfPeriod>2026-12-07T21:00:00</startOfPeriod>")))
         nightly = "<recurringTimePeriodOfDay><startTimeOfPeriod>20:00:00</startTimeOfPeriod></recurringTimePeriodOfDay>"
-        self.assertFalse(traffic.holds(record(nightly), now))
+        self.assertFalse(holds(record(nightly)))
 
     def test_the_fetcher_writes_them_with_the_time_of_the_publication(self):
-        value = traffic.incidents_snapshot(self.SAMPLE, self.A4, datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp())
+        value = incidents(self.SAMPLE, self.A4, datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp())
         self.assertEqual((2, 1), (len(value["closures"]), len(value["notices"])))
         self.assertEqual(datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp(), value["fetched"])
 

@@ -519,6 +519,7 @@ class FetchTest(unittest.TestCase):
         body, etag = realtime.fetch(None)
         self.assertEqual(self.payload, body)
         self.assertEqual((None, '"v1"'), realtime.fetch(etag))
+        self.assertEqual(self.payload, gzip.decompress(realtime.fetch(None, unpack=False)[0]))
         sent = {key.lower(): value for key, value in self.requests[0].items()}
         self.assertEqual({"accept-encoding", "user-agent", "host", "connection"}, set(sent))
         self.assertEqual(realtime.USER_AGENT, sent["user-agent"])

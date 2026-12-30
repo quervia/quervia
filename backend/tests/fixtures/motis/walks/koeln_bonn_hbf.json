@@ -1,0 +1,257 @@
+[
+ {
+  "request": {
+   "path": "/api/v6/plan",
+   "params": {
+    "fromPlace": "50.9356,6.9472",
+    "toPlace": "50.7320436,7.0967647",
+    "transitModes": "",
+    "directModes": "WALK",
+    "maxDirectTime": "21600",
+    "detailedLegs": "true"
+   }
+  },
+  "status": 200,
+  "ms": 610,
+  "body": {
+   "requestParameters": {},
+   "debugOutput": {},
+   "from": {
+    "name": "",
+    "lat": 50.9356,
+    "lon": 6.9472,
+    "vertexType": "NORMAL"
+   },
+   "to": {
+    "name": "",
+    "lat": 50.7320436,
+    "lon": 7.0967647,
+    "vertexType": "NORMAL"
+   },
+   "direct": [],
+   "itineraries": [],
+   "previousPageCursor": "",
+   "nextPageCursor": ""
+  }
+ },
+ {
+  "request": {
+   "path": "/api/v1/one-to-many",
+   "params": {
+    "one": "50.9356;6.9472",
+    "many": "50.9369566;6.9472,50.9365592;6.9487119,50.9356;6.9493382,50.9346408;6.9487119,50.9342434;6.9472,50.9346408;6.9456881,50.9356;6.9450618,50.9365592;6.9456881",
+    "mode": "WALK",
+    "max": "900",
+    "maxMatchingDistance": "25",
+    "arriveBy": "false"
+   }
+  },
+  "status": 200,
+  "ms": 63,
+  "body": [
+   {
+    "duration": 234.0
+   },
+   {
+    "duration": 189.0
+   },
+   {
+    "duration": 141.0
+   },
+   {
+    "duration": 195.0
+   },
+   {
+    "duration": 186.0
+   },
+   {
+    "duration": 198.0
+   },
+   {
+    "duration": 166.0
+   },
+   {
+    "duration": 191.0
+   }
+  ]
+ },
+ {
+  "request": {
+   "path": "/api/v1/one-to-many",
+   "params": {
+    "one": "50.7320436;7.0967647",
+    "many": "50.7334002;7.0967647,50.7330028;7.09827,50.7320436;7.0988936,50.7310844;7.09827,50.730687;7.0967647,50.7310844;7.0952594,50.7320436;7.0946358,50.7330028;7.0952594",
+    "mode": "WALK",
+    "max": "900",
+    "maxMatchingDistance": "25",
+    "arriveBy": "false"
+   }
+  },
+  "status": 200,
+  "ms": 60,
+  "body": [
+   {},
+   {},
+   {},
+   {},
+   {},
+   {},
+   {},
+   {}
+  ]
+ },
+ {
+  "request": {
+   "path": "/api/v1/one-to-many",
+   "params": {
+    "one": "50.7320888;7.0967647",
+    "many": "50.7334454;7.0967647,50.733048;7.09827,50.7320888;7.0988936,50.7311296;7.09827,50.7307322;7.0967647,50.7311296;7.0952594,50.7320888;7.0946358,50.733048;7.0952594",
+    "mode": "WALK",
+    "max": "900",
+    "maxMatchingDistance": "25",
+    "arriveBy": "false"
+   }
+  },
+  "status": 200,
+  "ms": 62,
+  "body": [
+   {
+    "duration": 361.0
+   },
+   {
+    "duration": 384.0
+   },
+   {
+    "duration": 370.0
+   },
+   {
+    "duration": 298.0
+   },
+   {
+    "duration": 369.0
+   },
+   {
+    "duration": 417.0
+   },
+   {
+    "duration": 346.0
+   },
+   {
+    "duration": 362.0
+   }
+  ]
+ },
+ {
+  "request": {
+   "path": "/api/v6/plan",
+   "params": {
+    "fromPlace": "50.9356,6.9472",
+    "toPlace": "50.7320888,7.0967647",
+    "transitModes": "",
+    "directModes": "WALK",
+    "maxDirectTime": "21600",
+    "detailedLegs": "true"
+   }
+  },
+  "status": 200,
+  "ms": 198,
+  "body": {
+   "requestParameters": {},
+   "debugOutput": {},
+   "from": {
+    "name": "",
+    "lat": 50.9356,
+    "lon": 6.9472,
+    "vertexType": "NORMAL"
+   },
+   "to": {
+    "name": "",
+    "lat": 50.7320888,
+    "lon": 7.0967647,
+    "vertexType": "NORMAL"
+   },
+   "direct": [],
+   "itineraries": [],
+   "previousPageCursor": "",
+   "nextPageCursor": ""
+  }
+ },
+ {
+  "request": {
+   "path": "/api/v6/plan",
+   "params": {
+    "fromPlace": "50.9356,6.9472",
+    "toPlace": "50.7320888,7.0967647",
+    "transitModes": "",
+    "directModes": "WALK",
+    "maxDirectTime": "21600",
+    "detailedLegs": "false",
+    "pedestrianSpeed": "3"
+   }
+  },
+  "status": 200,
+  "ms": 182,
+  "body": {
+   "requestParameters": {},
+   "debugOutput": {},
+   "from": {
+    "name": "",
+    "lat": 50.9356,
+    "lon": 6.9472,
+    "vertexType": "NORMAL"
+   },
+   "to": {
+    "name": "",
+    "lat": 50.7320888,
+    "lon": 7.0967647,
+    "vertexType": "NORMAL"
+   },
+   "direct": [
+    {
+     "duration": 9575,
+     "startTime": "2026-12-30T15:36:00Z",
+     "endTime": "2026-12-30T18:15:00Z",
+     "transfers": 0,
+     "id": "",
+     "legs": [
+      {
+       "mode": "WALK",
+       "from": {
+        "name": "START",
+        "lat": 50.9356,
+        "lon": 6.9472,
+        "departure": "2026-12-30T15:36:00Z",
+        "scheduledDeparture": "2026-12-30T15:36:00Z",
+        "vertexType": "NORMAL"
+       },
+       "to": {
+        "name": "END",
+        "lat": 50.7320888,
+        "lon": 7.0967647,
+        "arrival": "2026-12-30T18:15:00Z",
+        "scheduledArrival": "2026-12-30T18:15:00Z",
+        "vertexType": "NORMAL"
+       },
+       "duration": 9575,
+       "startTime": "2026-12-30T15:36:00Z",
+       "endTime": "2026-12-30T18:15:00Z",
+       "scheduledStartTime": "2026-12-30T15:36:00Z",
+       "scheduledEndTime": "2026-12-30T18:15:00Z",
+       "realTime": false,
+       "scheduled": false,
+       "distance": 28472.0,
+       "legGeometry": {
+        "points": "",
+        "precision": 6,
+        "length": 0
+       }
+      }
+     ]
+    }
+   ],
+   "itineraries": [],
+   "previousPageCursor": "",
+   "nextPageCursor": ""
+  }
+ }
+]

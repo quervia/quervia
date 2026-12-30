@@ -275,8 +275,20 @@ WALK_LIMIT_METERS = 26_000
 # MOTIS answers a walk over its limit like one that does not exist: with nothing. At this speed (m/s) the same time reaches 65 km,
 # enough for any likely detour within WALK_LIMIT_METERS; a longer one counts as no route. MOTIS 2.11.4 ignores 10 m/s and more.
 WALK_PROBE_SPEED = "3"
-# Shared by both questions to MOTIS about one walk, well below the 25 s the app waits.
+# Shared by all questions to MOTIS about one walk, well below the 25 s the app waits.
 WALK_BUDGET_SECONDS = 10.0
+# A walk that starts and ends this close to the chosen points needs no second look: it is the way beside them, a building's width off.
+WALK_BESIDE_METERS = 50
+# MOTIS looks for ways this far around a point, and only further when there is none. A walk that starts or ends further away is none
+# from there: at Berlin's airport it led 0 m along a path 800 m away.
+WALK_APART_METERS = 250
+# How far to step aside from a point no way leads away from, nearest first; see MotisRouter.footing.
+WALK_ASIDE_METERS = (5, 10, 20)
+# Whether a way leads away from a point: to any place this far around it, on foot within this time (s), from ways within this distance
+# unless there is none. Takes MOTIS about 7 ms.
+WALK_AWAY_METERS = 150
+WALK_AWAY_SECONDS = 900
+WALK_AWAY_MATCH_METERS = 25
 # How far MOTIS' steps, in whole metres, may be from joining up into the whole way. On 424 recorded legs they do so exactly.
 WALK_GAP_METERS = 0.5
 # Flights of stairs with at most this much level way between them, all of it straight on, are one: a landing is no way of its own.
@@ -684,6 +696,12 @@ def motis_walk(direct: Any) -> JSON | None:
     return {"coordinates": coordinates, "meters": meters, "seconds": seconds, "steps": steps}
 
 
+def walk_gap(walk: JSON, start: Location, destination: Location) -> float:
+    """How far the walk starts from the start or ends from the destination, whichever is more."""
+    ends = zip((start, destination), (walk["coordinates"][0], walk["coordinates"][-1]), strict=True)
+    return max(distance(chosen, {"lat": lat, "lon": lon}) for chosen, (lon, lat) in ends)
+
+
 # gtfs.de names stops "<town> <stop>", so a stop named like its town reads "Wesseling Wesseling", and headsigns copy that.
 # Only whole words of three letters or more count: "L ü b b e c k e" is spaced out, not doubled.
 DOUBLED_WORD = re.compile(r"(?<![^\s/])(\w[\w.-]{2,})\s+\1(?=[\s,/]|$)")
@@ -1070,15 +1088,62 @@ class MotisRouter:
         if distance(start, destination) > WALK_LIMIT_METERS:
             raise NotPlannable({"error": "too_far"})
         deadline = time.monotonic() + WALK_BUDGET_SECONDS
+        chosen = start, destination
+        detailed = {"detailedLegs": "true"}
         try:
-            found = motis_walk(self.direct_walk(start, destination, {"detailedLegs": "true"}, deadline))
+            found = motis_walk(self.direct_walk(start, destination, detailed, deadline))
+            if found is None or walk_gap(found, *chosen) > WALK_BESIDE_METERS:
+                # Without this second look a walk found is no answer either: it may be a far-off piece of path.
+                start, destination = self.footing(start, deadline), self.footing(destination, deadline)
+                if (start, destination) != chosen:
+                    found = motis_walk(self.direct_walk(start, destination, detailed, deadline))
             if found:
-                return found
+                if walk_gap(found, *chosen) <= WALK_APART_METERS:
+                    return found
+                raise NotPlannable({"error": "no_route"})
             quicker = {"detailedLegs": "false", "pedestrianSpeed": WALK_PROBE_SPEED}
             too_far = walk_legs(self.direct_walk(start, destination, quicker, deadline))
         except UNREADABLE as error:
             raise Unavailable("transit") from error
         raise NotPlannable({"error": "too_far" if too_far else "no_route"})
+
+    def footing(self, point: Location, deadline: float) -> Location:
+        """The point itself, or the nearest place beside it when no way leads away from it. MOTIS mixes up the levels of stairs drawn
+        from the top down, so a walk cannot start or end on them, nor behind a closed gate, and next to such a way it leaves out every
+        other as the same network further off (Bonn Hbf's point lies beside such an escalator). A few metres aside another way is
+        the nearest one."""
+        if self.leads_away(point, deadline):
+            return point
+        for meters in WALK_ASIDE_METERS:
+            for aside in places_around(point, meters):
+                if self.leads_away(aside, deadline):
+                    return aside
+        return point
+
+    def leads_away(self, point: Location, deadline: float) -> bool:
+        """Whether MOTIS finds a way on foot from a point to any place around it."""
+        places = places_around(point, WALK_AWAY_METERS)
+        status, answer = self.get(
+            "/api/v1/one-to-many",
+            {
+                "one": semicolon_point(point),
+                "many": ",".join(map(semicolon_point, places)),
+                "mode": "WALK",
+                "max": str(WALK_AWAY_SECONDS),
+                "maxMatchingDistance": str(WALK_AWAY_MATCH_METERS),
+                "arriveBy": "false",
+            },
+            timeout=deadline - time.monotonic(),
+        )
+        # One entry per place, empty where no way leads.
+        if (
+            status != 200
+            or not isinstance(answer, list)
+            or len(answer) != len(places)
+            or not all(way == {} or (isinstance(way, dict) and finite_non_negative(way.get("duration"))) for way in answer)
+        ):
+            raise Unavailable("transit")
+        return any(answer)
 
     def direct_walk(self, start: Location, destination: Location, params: dict[str, str], deadline: float) -> list[Any]:
         """MOTIS' ways on foot between two points; with transitModes empty it leaves the timetable alone, which takes milliseconds."""
@@ -1208,14 +1273,33 @@ class MotisRouter:
             raise Unavailable("transit") from error
 
 
+def degrees_spanned(lat: float, meters: float) -> tuple[float, float]:
+    """How many degrees of latitude and of longitude meters are at this latitude."""
+    return meters / 110_574, meters / (111_320 * max(MIN_COS_LAT, math.cos(math.radians(lat))))
+
+
 def around(location: Location, meters: float) -> dict[str, str]:
     """MOTIS' map box reaching meters to each side of location, clamped to valid geographic bounds."""
     lat, lon = location["lat"], location["lon"]
-    dlat = meters / 110_574
-    dlon = meters / (111_320 * max(MIN_COS_LAT, math.cos(math.radians(lat))))
+    dlat, dlon = degrees_spanned(lat, meters)
     south, north = max(-90.0, lat - dlat), min(90.0, lat + dlat)
     west, east = max(-180.0, lon - dlon), min(180.0, lon + dlon)
     return {"min": f"{south},{west}", "max": f"{north},{east}"}
+
+
+def places_around(location: Location, meters: float) -> list[Location]:
+    """The eight places this far from location, from the north clockwise."""
+    lat, lon = location["lat"], location["lon"]
+    dlat, dlon = degrees_spanned(lat, meters)
+    return [
+        {"lat": round(lat + dlat * math.cos(angle), 7), "lon": round(lon + dlon * math.sin(angle), 7)}
+        for angle in (math.radians(degrees) for degrees in range(0, 360, 45))
+    ]
+
+
+def semicolon_point(location: Location) -> str:
+    """A point as MOTIS' one-to-many reads it, where commas separate the points."""
+    return f"{location['lat']};{location['lon']}"
 
 
 def motis_place(place: Place, named: bool = True) -> str:

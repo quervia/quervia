@@ -36,16 +36,16 @@ internal abstract class GuidanceMeasures {
     }
 
     protected fun lineCount(tag: String) = mutableListOf<TextLayoutResult>().also {
-        compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+        compose.onNodeWithTag(tag).fetchNode().readConfig()[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
     }.single().lineCount
 
     /**
      * How the text tagged [tag] inside a merged row is cut short, ellipsized or running out of its box, for the failure message;
      * null when it stands whole.
      */
-    protected fun cutShort(tag: String) = cutShort(compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode())
+    protected fun cutShort(tag: String) = cutShort(compose.onNodeWithTag(tag, useUnmergedTree = true).fetchNode())
     protected fun cutShort(node: androidx.compose.ui.semantics.SemanticsNode) = mutableListOf<TextLayoutResult>().also {
-        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+        node.readConfig()[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
     }.single().let(::cutShort)
 
     protected fun fontScaleOf(scenario: ActivityScenario<MainActivity>): Float {
@@ -66,15 +66,12 @@ internal abstract class GuidanceMeasures {
     /** The stops ahead in the vehicle: upright the short band, across the stops one below the other. */
     protected fun stops() = compose.onNodeWithTag(if (across()) "stopColumn" else "nextStops")
 
-    protected fun shownFontScale() = compose.onRoot().fetchSemanticsNode().layoutInfo.density.fontScale
+    protected fun shownFontScale() = compose.onRoot().fetchNode().layoutInfo.density.fontScale
 
     /** Across, the rows between head and foot scroll in the column: the node is scrolled into view there; upright nothing scrolls. */
     protected fun SemanticsNodeInteraction.inColumn(): SemanticsNodeInteraction {
         if (!across()) return this
-        val scrolls = inOneTurn {
-            generateSequence(fetchSemanticsNode().parent) { it.parent }.any { SemanticsActions.ScrollBy in it.config }
-        }
-        return if (scrolls) performScrollTo() else this
+        return if (fetchNode().ancestor(hasScrollAction()::matches) != null) performScrollTo() else this
     }
 
     /**
@@ -86,21 +83,20 @@ internal abstract class GuidanceMeasures {
      */
     protected fun rowsArea(): Pair<Float, Float> {
         val head = compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().firstOrNull()
-        var parent = head?.parent
-        while (parent != null && parent.config.getOrNull(SemanticsProperties.TestTag) != "guidanceRows") parent = parent.parent
+        val rows = head?.ancestor(hasTestTag("guidanceRows")::matches)
         val from = if (head == null) {
-            compose.onNodeWithTag("timelineSheet").fetchSemanticsNode().boundsInRoot.top
-        } else if (parent != null) {
+            compose.onNodeWithTag("timelineSheet").fetchNode().boundsInRoot.top
+        } else if (rows != null) {
             compose.onNodeWithTag(
                 "guidanceColumn"
-            ).fetchSemanticsNode().boundsInRoot.top
+            ).fetchNode().boundsInRoot.top
         } else {
             head.boundsInRoot.bottom
         }
         // Across the open course covers the foot as well: it reaches down to the column's lower edge.
         val foot = compose.onAllNodesWithTag("guidanceBand").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top
             ?: compose.onAllNodesWithTag("navigationArrival").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top
-            ?: compose.onNodeWithTag("timelineSheet").fetchSemanticsNode().boundsInRoot.bottom
+            ?: compose.onNodeWithTag("timelineSheet").fetchNode().boundsInRoot.bottom
         val message = compose.onAllNodesWithTag("guidanceMessage").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top
         return from to listOfNotNull(foot, message).min()
     }
@@ -119,21 +115,17 @@ internal abstract class GuidanceMeasures {
         return "$tag[$index] $top..$bottom, zu sehen $from..$to".takeIf { top < from - 1 || bottom > to + 1 }
     }
 
-    protected fun SemanticsNode.scrolls() = (config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f) > 0f
+    protected fun SemanticsNode.scrolls() = (readConfig().getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f) > 0f
 
     /** Where [node] lies in the foot: the foot, which always stands whole at the bottom. */
     protected fun footArea(node: SemanticsNode): Pair<Float, Float>? {
-        var parent = node.parent
-        while (parent != null && parent.config.getOrNull(SemanticsProperties.TestTag) != "guidanceFoot") parent = parent.parent
-        val foot = parent?.boundsInRoot ?: return null
+        val foot = node.ancestor(hasTestTag("guidanceFoot")::matches)?.boundsInRoot ?: return null
         return foot.top to foot.bottom
     }
 
     /** Across, where [node] lies in the message below the rows: the part of the screen the message shows, down to the foot. */
     protected fun messageArea(node: SemanticsNode): Pair<Float, Float>? {
-        var parent = node.parent
-        while (parent != null && parent.config.getOrNull(SemanticsProperties.TestTag) != "guidanceMessage") parent = parent.parent
-        val message = parent?.boundsInRoot ?: return null
+        val message = node.ancestor(hasTestTag("guidanceMessage")::matches)?.boundsInRoot ?: return null
         val foot = compose.onAllNodesWithTag("guidanceBand").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top ?: message.bottom
         return message.top to minOf(message.bottom, foot)
     }
@@ -146,21 +138,17 @@ internal abstract class GuidanceMeasures {
         val shown = listOf("offerWhere", "offerCost", "offerKeep", "offerLeaveBy", "dismissReplan")
             .filter { compose.onAllNodesWithTag(it).fetchSemanticsNodes().isNotEmpty() }
         val scroll = compose.onAllNodesWithTag("guidanceMessage").fetchSemanticsNodes().firstOrNull()
-            ?.config?.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue()
+            ?.readConfig()?.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue()
         return listOf("guidanceColumn", "maneuver", "guidanceRows", "guidanceMessage", "guidanceFoot", "guidanceBand")
             .joinToString { bounds(it) } + ", Meldung scrollt um $scroll, Zeilen $shown"
     }
 
     /** Fails where [tag] does not lie whole between the top of the column, below the status bar, and the bottom of the window. */
     protected fun assertWholeOnScreen(tag: String, what: String = "") {
-        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
-        val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
+        val node = compose.onNodeWithTag(tag).fetchNode()
+        val column = compose.onNodeWithTag("guidanceColumn").fetchNode().boundsInRoot
         // A head that scrolls by nothing stands whole, though in a scroll container.
-        val bar = compose.onNodeWithTag("maneuver").fetchSemanticsNode().let { head ->
-            var parent = head.parent
-            while (parent != null && !parent.scrolls()) parent = parent.parent
-            parent
-        }
+        val bar = compose.onNodeWithTag("maneuver").fetchNode().ancestor { it.scrolls() }
         val top = node.positionInRoot.y
         assertTrue(
             "$what$tag bei $top..${top + node.size.height} nicht ganz in der Spalte $column " +
@@ -189,7 +177,7 @@ internal abstract class GuidanceMeasures {
             compose.onNodeWithTag(tag).inColumn().assertIsDisplayed()
             val label = compose.onNode(hasText(word) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
             label.assertIsDisplayed()
-            cutShort(label.fetchSemanticsNode())?.let { fail("$word gekürzt: $it") }
+            cutShort(label.fetchNode())?.let { fail("$word gekürzt: $it") }
         }
     }
 

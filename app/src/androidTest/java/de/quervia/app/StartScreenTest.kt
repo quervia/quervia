@@ -133,7 +133,7 @@ class StartScreenTest {
         ) and hasText(name) and hasAnyAncestor(hasTestTag(if (kind == "Favorit") "savedFavorites" else "savedRecents"))
     }
 
-    private fun texts(node: SemanticsNode) = node.config[SemanticsProperties.Text].map { it.text }
+    private fun texts(node: SemanticsNode) = node.readConfig()[SemanticsProperties.Text].map { it.text }
 
     private fun waitForMap() = compose.waitUntil(15_000) {
         compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty()
@@ -195,8 +195,8 @@ class StartScreenTest {
             waitForMap()
             assertSearchOnly(saved = true)
             val fields = compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes()
-            val density = compose.onRoot().fetchSemanticsNode().layoutInfo.density.density
-            val row = compose.onNodeWithTag("savedRow").fetchSemanticsNode().boundsInWindow
+            val density = compose.onRoot().fetchNode().layoutInfo.density.density
+            val row = compose.onNodeWithTag("savedRow").fetchNode().boundsInWindow
             if (compose.besideColumn() == null) {
                 assertEquals(
                     listOf(
@@ -214,9 +214,9 @@ class StartScreenTest {
                     compose.assertWidenedOnlyForAWord(field, density)
                 }
                 // The map and its controls end above the row.
-                assertTrue(compose.onNodeWithTag("map").fetchSemanticsNode().boundsInWindow.bottom <= row.top + 1)
-                assertTrue(compose.onNodeWithTag("centerOnPosition").fetchSemanticsNode().boundsInWindow.bottom <= row.top)
-                assertTrue(compose.onNodeWithText(MAP_ATTRIBUTION).fetchSemanticsNode().boundsInWindow.bottom <= row.top)
+                assertTrue(compose.onNodeWithTag("map").fetchNode().boundsInWindow.bottom <= row.top + 1)
+                assertTrue(compose.onNodeWithTag("centerOnPosition").fetchNode().boundsInWindow.bottom <= row.top)
+                assertTrue(compose.onNodeWithText(MAP_ATTRIBUTION).fetchNode().boundsInWindow.bottom <= row.top)
             } else {
                 // Across the saved destinations stand as rows in the column below the search, under "Favoriten" and
                 // "Zuletzt", top to bottom; the map with its controls stands beside them.
@@ -235,10 +235,10 @@ class StartScreenTest {
                     }.map { texts(it).first() }
                 )
                 for (field in fields) assertTrue("${texts(field)} ist niedriger als 48 dp", field.size.height >= 48 * density - 1)
-                val map = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInWindow
+                val map = compose.onNodeWithTag("map").fetchNode().boundsInWindow
                 assertTrue("Karte beginnt bei ${map.left}, Ziele enden bei ${row.right}", map.left >= row.right - 1)
                 for (control in listOf(compose.onNodeWithTag("centerOnPosition"), compose.onNodeWithText(MAP_ATTRIBUTION))) {
-                    assertTrue(map.contains(control.fetchSemanticsNode().boundsInWindow.center))
+                    assertTrue(map.contains(control.fetchNode().boundsInWindow.center))
                 }
             }
 
@@ -482,7 +482,7 @@ class StartScreenTest {
             for (k in 0..1) {
                 val bounds = rows[k].scrolledToWhere(headScrolls).assertIsDisplayed().getUnclippedBoundsInRoot()
                 assertTrue("Abfahrt $k nicht ganz zu sehen: $bounds über $button", bounds.bottom <= button.top)
-                val node = rows[k].fetchSemanticsNode()
+                val node = rows[k].fetchNode()
                 assertEquals("Abfahrt $k beschnitten", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
             }
             // The long direction stands whole on at most two lines.
@@ -490,7 +490,7 @@ class StartScreenTest {
                 .assert(
                     SemanticsMatcher("ganz, ohne Auslassung") { node ->
                         val result = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-                        node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(result)
+                        node.readConfig()[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(result)
                         result.first().let { it.lineCount <= 2 && !it.isLineEllipsized(it.lineCount - 1) }
                     }
                 )
@@ -772,14 +772,16 @@ private fun ComposeTestRule.assertWidenedOnlyForAWord(field: SemanticsNode, dens
     val name = onAllNodesWithTag("quickDestination", useUnmergedTree = true).fetchSemanticsNodes()
         .single { it.id == field.id }.descendantTexts()
     val widest = name.maxOf { layout -> (0 until layout.lineCount).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) } }
-    val texts = field.config[SemanticsProperties.Text].map { it.text }
+    val texts = field.readConfig()[SemanticsProperties.Text].map { it.text }
     assertTrue("$texts ist breiter als sein längstes Wort ($widest px)", field.size.width <= widest + 28 * density + 3)
     val screen = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics
     assertTrue("$texts ist breiter als die Zeile", field.size.width <= screen.widthPixels - 32 * density)
 }
 
-private fun SemanticsNode.descendantTexts(): List<TextLayoutResult> = children.flatMap { child ->
-    val own = mutableListOf<TextLayoutResult>().also { child.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(it) }
+private fun SemanticsNode.descendantTexts(): List<TextLayoutResult> = readChildren().flatMap { child ->
+    val own = mutableListOf<TextLayoutResult>().also {
+        child.readConfig().getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(it)
+    }
     own + child.descendantTexts()
 }
 
@@ -921,9 +923,9 @@ private const val H_ZOOM = 16.5
  * their lines; the row does not scroll.
  */
 private fun ComposeTestRule.assertWholePillsThenMore(all: List<StopLine>) {
-    val row = onNodeWithTag("stopLines").fetchSemanticsNode()
+    val row = onNodeWithTag("stopLines").fetchNode()
     val shown = row.boundsInRoot
-    assertFalse("Reihe der Linien scrollt quer", row.config.contains(SemanticsActions.ScrollBy))
+    assertFalse("Reihe der Linien scrollt quer", row.readConfig().contains(SemanticsActions.ScrollBy))
     val pills = onAllNodes(hasTestTag("lineBadge") and hasAnyAncestor(hasTestTag("stopLines")), useUnmergedTree = true)
         .fetchSemanticsNodes().map { Rect(it.positionInRoot, it.size.toSize()) }
     assertTrue("keine Pille in der Reihe", pills.isNotEmpty())
@@ -931,12 +933,12 @@ private fun ComposeTestRule.assertWholePillsThenMore(all: List<StopLine>) {
     for (pill in pills) {
         assertTrue("Pille $pill nicht ganz in der Reihe $shown", pill.left >= shown.left - 0.5f && pill.right <= shown.right + 0.5f)
     }
-    val more = onNodeWithTag("stopLinesMore", useUnmergedTree = true).fetchSemanticsNode()
+    val more = onNodeWithTag("stopLinesMore", useUnmergedTree = true).fetchNode()
     val rest = all.size - pills.size
-    assertEquals(listOf("+$rest"), more.config[SemanticsProperties.Text].map { it.text })
+    assertEquals(listOf("+$rest"), more.readConfig()[SemanticsProperties.Text].map { it.text })
     val moreBounds = Rect(more.positionInRoot, more.size.toSize())
     assertTrue("„+$rest“ $moreBounds nicht nach der letzten Pille", moreBounds.left >= pills.maxOf { it.right })
     assertTrue("„+$rest“ $moreBounds nicht ganz in der Reihe $shown", moreBounds.right <= shown.right + 0.5f)
-    val spoken = more.config[SemanticsProperties.ContentDescription].joinToString()
+    val spoken = more.readConfig()[SemanticsProperties.ContentDescription].joinToString()
     for (line in all.takeLast(rest)) assertTrue("„+$rest“ nennt Linie ${line.label} nicht: $spoken", "Linie ${line.label}" in spoken)
 }

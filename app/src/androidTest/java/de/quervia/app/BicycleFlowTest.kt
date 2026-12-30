@@ -131,10 +131,10 @@ class BicycleFlowTest {
         compose.onNodeWithTag("routeDistance").assertIsDisplayed().assertTextEquals("3,2 km")
         compose.onNodeWithTag("routeArrival").assertIsDisplayed()
         // Whole above the fade, not only partly displayed: assertIsDisplayed passes for a line cut in half.
-        val panel = compose.onNodeWithTag("routePanel").fetchSemanticsNode().boundsInRoot
+        val panel = compose.onNodeWithTag("routePanel").fetchNode().boundsInRoot
         val fade = with(compose.density) { MORE_BELOW.toPx() }
         for (tag in listOf("routeDistance", "routeArrival")) {
-            val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+            val node = compose.onNodeWithTag(tag).fetchNode()
             val line = node.boundsInRoot
             assertEquals("$tag height", node.size.height.toFloat(), line.height, .5f)
             assertTrue("$tag whole above the fade: $line in $panel", line.bottom <= panel.bottom - fade)
@@ -225,11 +225,11 @@ class BicycleFlowTest {
  */
 internal fun ComposeTestRule.assertControlWholeOrAbsent(scenario: ActivityScenario<MainActivity>, tag: String, panel: String) {
     waitForIdle()
-    val area = onNodeWithTag(panel).fetchSemanticsNode().boundsInRoot
-    val control = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val area = onNodeWithTag(panel).fetchNode().boundsInRoot
+    val control = onNodeWithTag(tag, useUnmergedTree = true).fetchNode().boundsInRoot
     val fade = with(density) { MORE_BELOW.toPx() }
     // Without more below, no fade is drawn and the control stands whole as it should.
-    val range = onNodeWithTag(panel).fetchSemanticsNode().config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+    val range = onNodeWithTag(panel).fetchNode().readConfig().getOrNull(SemanticsProperties.VerticalScrollAxisRange)
     val more = range != null && range.value() < range.maxValue() - 1
     if (!more || control.bottom <= area.bottom - fade + 1 || control.top >= area.bottom) return
     val surface = paletteOf(scenario).surface.toArgb()
@@ -261,8 +261,8 @@ internal fun ComposeTestRule.viewCentre(scenario: ActivityScenario<MainActivity>
  */
 internal fun ComposeTestRule.assertMapAttributionShown() {
     waitForIdle()
-    val sign = onNodeWithTag("mapAttribution").assertIsDisplayed().fetchSemanticsNode()
-        .config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Quellen der Karte")
+    val sign = onNodeWithTag("mapAttribution").assertIsDisplayed().fetchNode()
+        .readConfig().getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Quellen der Karte")
     // The line grows with the system font up to 1.3; at the usual font it fits the maps of these flows.
     val fontScale = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.fontScale
     assertFalse("„i“ statt der Quellenzeile bei Schrift $fontScale", sign && fontScale <= 1f)
@@ -312,7 +312,7 @@ internal fun ComposeTestRule.confirmTime() = tapWhereItStands(onNodeWithTag("con
 internal fun ComposeTestRule.tapWhereItStands(target: SemanticsNodeInteraction, name: String, taken: () -> Boolean) {
     var tapped: String? = null
     waitUntil(5_000) {
-        val node = inOneTurn { target.fetchSemanticsNode() }
+        val node = target.fetchNode()
         val root = node.root as? ViewRootForTest ?: return@waitUntil false
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             root.measureAndLayoutForTest()
@@ -327,7 +327,7 @@ internal fun ComposeTestRule.tapWhereItStands(target: SemanticsNodeInteraction, 
     try {
         waitUntil(5_000, taken)
     } catch (timeout: ComposeTimeoutException) {
-        val now = runCatching { target.fetchSemanticsNode().run { "$boundsInRoot, ${(root as? ViewRootForTest)?.view?.surroundings()}" } }
+        val now = runCatching { target.fetchNode().run { "$boundsInRoot, ${(root as? ViewRootForTest)?.view?.surroundings()}" } }
         throw AssertionError("$name did not take the tap at $tapped. Now: ${now.getOrElse { "gone: $it" }}", timeout)
     }
 }
@@ -484,7 +484,7 @@ internal fun ComposeTestRule.assertEndpointsClearOfTheControls(
     own: LocationOutcome.Fix? = null
 ) {
     waitForStillCamera(scenario, map)
-    fun bounds(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInWindow
+    fun bounds(node: SemanticsNodeInteraction) = node.fetchNode().boundsInWindow
     val column = besideColumn()
     val bars = AtomicReference<androidx.core.graphics.Insets>()
     val windowWidth = AtomicReference<Float>()
@@ -566,12 +566,12 @@ internal fun ComposeTestRule.assertPanelRestsOnTheSwitch(scenario: ActivityScena
             .getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom
         barTop.set((root.height - bar).toFloat())
     }
-    fun bounds(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
+    fun bounds(tag: String) = onNodeWithTag(tag).fetchNode().boundsInWindow
     val map = bounds("map")
     val panel = bounds("routePanel")
     val switch = bounds("modeSwitch")
     val controls = mapOf(
-        "Kartenhinweis" to onNodeWithText(MAP_ATTRIBUTION).fetchSemanticsNode().boundsInWindow,
+        "Kartenhinweis" to onNodeWithText(MAP_ATTRIBUTION).fetchNode().boundsInWindow,
         "Standortknopf" to bounds("centerOnPosition")
     )
     val column = besideColumn()

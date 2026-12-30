@@ -141,8 +141,8 @@ class SavedDestinationsFlowTest {
             }
             compose.onNodeWithTag("startField").assertIsDisplayed()
             compose.onNodeWithTag("favorite").performScrollTo().assertIsDisplayed()
-            val list = inOneTurn { compose.onNodeWithTag("searchList").fetchSemanticsNode().boundsInRoot }
-            val row = inOneTurn { compose.onNodeWithTag("favorite").fetchSemanticsNode().boundsInRoot }
+            val list = inOneTurn { compose.onNodeWithTag("searchList").fetchNode().boundsInRoot }
+            val row = inOneTurn { compose.onNodeWithTag("favorite").fetchNode().boundsInRoot }
             assertTrue(
                 "row $row not whole in list $list above keyboard $keyboard",
                 row.top >= list.top - 1 && row.bottom <= minOf(list.bottom, keyboard.toFloat()) + 1
@@ -235,7 +235,7 @@ class SavedDestinationsFlowTest {
         val flora = Endpoint(zoo.point, zoo.name, station = true)
         PreferencesDestinationStore(application).save(SavedDestinations(favorites = listOf(hbf), recents = listOf(hbf, flora)))
         fun titles(tag: String) =
-            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].first().text }
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().map { it.readConfig()[SemanticsProperties.Text].first().text }
         val scenario = launch()
         try {
             compose.onNodeWithTag("destinationField").performClick()

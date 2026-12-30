@@ -333,8 +333,8 @@ internal class ModeSwitchFlowTest : ModeSwitchTestBase() {
             // The chosen trip stays open with its connection when the phone turns, and back returns to the list where it was.
             compose.onAllNodesWithTag("connection")[shown.last()].performClick()
             val times = inOneTurn {
-                compose.onNodeWithTag("tripTimes", useUnmergedTree = true).fetchSemanticsNode()
-                    .config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString()
+                compose.onNodeWithTag("tripTimes", useUnmergedTree = true).fetchNode()
+                    .readConfig()[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString()
             }
             for (across in listOf(true, false)) {
                 turn(scenario, across)
@@ -361,7 +361,7 @@ internal class ModeSwitchFlowTest : ModeSwitchTestBase() {
 
     private fun assertWithin(outer: String, inner: String) {
         val o = bounds(outer)
-        val i = compose.onNodeWithTag(inner).fetchSemanticsNode().boundsInWindow
+        val i = compose.onNodeWithTag(inner).fetchNode().boundsInWindow
         assertTrue("$inner $i liegt nicht in $outer $o", i.left >= o.left - 1f && i.right <= o.right + 1f)
     }
 

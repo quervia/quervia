@@ -196,7 +196,7 @@ internal abstract class ModeSwitchTestBase {
 
     protected fun choose(field: String, query: String) = compose.searchAndPick(field, query)
 
-    protected fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
+    protected fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchNode().boundsInWindow
 
     protected fun density(scenario: ActivityScenario<MainActivity>): Float {
         val density = AtomicReference<Float>()

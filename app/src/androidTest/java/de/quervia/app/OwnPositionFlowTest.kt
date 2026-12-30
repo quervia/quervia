@@ -323,7 +323,7 @@ class OwnPositionFlowTest {
             compose.assertEndpointsClearOfTheControls(scenario, map, listOf(neumarkt, bonn.point), own = fix)
             val framed = camera(scenario, map)
             val shown = onScreen(scenario, map, neumarkt, bonn.point)
-            val duration = compose.onNodeWithTag("routeDuration").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
+            val duration = compose.onNodeWithTag("routeDuration").fetchNode().readConfig()[SemanticsProperties.Text].joinToString()
             // Both directions: into the other design and back.
             for (round in 1..2) {
                 val dark = paletteOf(scenario).dark
@@ -629,7 +629,7 @@ class OwnPositionFlowTest {
     }
 
     private fun walkMisfit(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint): String? {
-        val button = compose.onNodeWithTag("centerOnPosition").fetchSemanticsNode().boundsInWindow
+        val button = compose.onNodeWithTag("centerOnPosition").fetchNode().boundsInWindow
         val misfit = AtomicReference<String?>()
         scenario.onActivity { activity ->
             val decor = activity.window.decorView

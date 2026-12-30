@@ -21,8 +21,8 @@ internal fun onRoad(road: String?) = road?.let { " auf der $it" }.orEmpty()
 internal fun onRoads(roads: List<String?>) =
     roads.filterNotNull().distinct().let { if (it.isEmpty()) "" else " auf der " + it.joinToString(" und ") }
 
-/** " in 4,2 km" while it is still ahead, nothing once there. */
-internal fun inDistance(meters: Double) = if (meters > 0) " in ${distanceLabel(meters)}" else ""
+/** " in 4,2 km" while it is still ahead, nothing once there or where that would read "0 m". */
+internal fun inDistance(meters: Double) = stepDistanceLabel(meters)?.let { " in $it" }.orEmpty()
 
 /** The minutes it costs, rounded up as durations are. */
 internal fun Jam.minutes() = ceil(delaySeconds / SECONDS_PER_MINUTE).toInt()

@@ -20,6 +20,8 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
@@ -403,6 +405,30 @@ class GuidanceColumnTest {
         assertTrue("$where: the name cut by the foot", name.boundsInRoot.bottom <= node("guidanceFoot").boundsInRoot.top + 1)
         val minutes = node("transferWalk").boundsInRoot
         assertTrue("$where: the walk $minutes not below the name", minutes.top >= name.boundsInRoot.bottom - 1)
+    }
+
+    @Test fun aWalkTooShortForMetresSaysOnlyItsMinutesBeforeGettingOff() {
+        val legs = connection.legs
+        val short = connection.copy(legs = legs.take(2) + legs[2].copy(meters = 3.0) + legs.drop(3))
+        val stage = TransitStage.Ride(1, tram12, 1, at(17, 22), exitSoon = true)
+        showAcross(plain(stage, at(17, 21)).copy(connection = short), 1f)
+        assertEquals("1 Min.", textOf("transferWalk").layoutInput.text.text)
+    }
+
+    @Test fun beforeTheFirstPositionTheStepsSayNoDistanceOfZero() {
+        val route = BicycleRoute(
+            listOf(a, b),
+            103.957,
+            90.0,
+            listOf(
+                RouteStep(Turn.DEPART, "Gottesweg", a, 3.957),
+                RouteStep(Turn.RIGHT, "Venloer Straße", a, 100.0),
+                RouteStep(Turn.ARRIVE, null, b, 0.0)
+            )
+        )
+        showAcross(Navigation(route, "Slabystr."), 1f, timelineOpen = true)
+        compose.onNodeWithText("100 m").assertIsDisplayed()
+        compose.onAllNodesWithText("0 m").assertCountEquals(0)
     }
 
     @Test fun ridingTheHeadKeepsItsFirstLineAtTwiceTheFont() =

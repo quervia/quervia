@@ -515,6 +515,12 @@ class FetchTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "too large"):
                 realtime.fetch(None)
 
+    def test_the_limit_on_a_response_as_sent(self):
+        sent = realtime.fetch(None, unpack=False)[0]
+        self.assertEqual(sent, realtime.fetch(None, unpack=False, limit=len(sent))[0])
+        with self.assertRaisesRegex(ValueError, "too large"):
+            realtime.fetch(None, unpack=False, limit=len(sent) - 1)
+
     def test_fixed_request_without_user_data_and_unchanged_files_are_not_sent_again(self):
         body, etag = realtime.fetch(None)
         self.assertEqual(self.payload, body)

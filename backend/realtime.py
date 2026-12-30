@@ -481,10 +481,12 @@ def fetch(
     authority: str | None = None,
     timeout: int = 30,
     unpack: bool = True,
+    limit: int | None = None,
 ) -> tuple[bytes | None, str | None]:
     """The whole file, or None when it has not changed since the given ETag. With certificate, the request shows that client
     certificate (a PEM file with its key); nothing else about the server or its users is sent. With authority, the server must
-    prove itself with a chain to that root alone. Without unpack the file comes as it was sent, gzipped or not."""
+    prove itself with a chain to that root alone. Without unpack the file comes as it was sent, gzipped or not. One of more than
+    limit bytes, else MAX_BYTES, is an error."""
     headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "gzip", **({"If-None-Match": etag} if etag else {})}
     context = None
     if certificate or authority:
@@ -493,8 +495,8 @@ def fetch(
             context.load_cert_chain(certificate)
     try:
         with urllib.request.urlopen(urllib.request.Request(url or FEED_URL, headers=headers), timeout=timeout, context=context) as response:
-            body = response.read(MAX_BYTES + 1)
-            if len(body) > MAX_BYTES:
+            body = response.read((limit or MAX_BYTES) + 1)
+            if len(body) > (limit or MAX_BYTES):
                 raise ValueError("too large")
             if unpack and response.headers.get("Content-Encoding") == "gzip":
                 body = unpack_gzip(body)

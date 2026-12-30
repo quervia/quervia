@@ -307,7 +307,7 @@ private fun ThenRow(step: ThenStep, lead: Boolean = true) {
     GuidanceRow(Modifier.then(if (lead) Modifier.testTag("thenManeuver") else Modifier).semantics(mergeDescendants = true) {}) {
         if (lead) Text("Dann", style = Quervia.type.body, color = Quervia.colors.muted)
         Icon(Glyphs.turn(step.turn), contentDescription = null, modifier = Modifier.size(20.dp))
-        Text(step.after, style = Quervia.type.body, fontWeight = FontWeight.Bold)
+        step.after?.let { Text(it, style = Quervia.type.body, fontWeight = FontWeight.Bold) }
         Text(step.text, style = Quervia.type.body, modifier = Modifier.weight(1f).testTag("thenText"))
     }
 }

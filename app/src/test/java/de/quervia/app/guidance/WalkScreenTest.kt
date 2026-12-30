@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -102,6 +103,28 @@ class WalkScreenTest {
     @Config(qualifiers = "w914dp-h411dp-land-420dpi")
     @Test
     fun acrossTheHeadNamesThemToo() = assertStairsAheadAreNamed(wide = true, fontScale = 1.3f)
+
+    @Config(qualifiers = "w914dp-h411dp-land-420dpi")
+    @Test
+    fun aStepRightBehindTheNextOneIsPreviewedWithoutADistance() {
+        val route = RecordedWalk.KOELN.route
+        fun step(turn: Turn, street: String?, way: Way? = null) = RouteStep(turn, street, route.points.first(), 2.0, way = way)
+        val progress = NavigationProgress(
+            position = route.points.first(),
+            bearing = 0.0,
+            offRouteMeters = 0.0,
+            next = step(Turn.CONTINUE, null, Way.STAIRS),
+            metersToNext = 100.0,
+            then = null,
+            thenAfterMeters = null,
+            remainingMeters = 250.0,
+            remainingSeconds = 240.0,
+            arrived = false,
+            upcoming = listOf(step(Turn.CONTINUE, "Domplatte") to 2.0, step(Turn.LEFT, "Domplatte") to 4.0)
+        )
+        showGuidance(Navigation(route, "Kölner Dom", progress, pace = Pace.WALK), wide = true, fontScale = 1f)
+        compose.onNodeWithTag("thenManeuver").assertTextEquals("Dann", "weiter auf Domplatte")
+    }
 
     @Test fun thePlannedWalkSaysZuFussAndStartsWithLosgehen() {
         val route = RecordedWalk.KOELN.route

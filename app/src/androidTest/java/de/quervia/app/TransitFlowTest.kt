@@ -345,7 +345,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("laterConnections").performScrollTo().performClick()
             compose.waitUntil(5_000) { cards.fetchSemanticsNodes().size == 5 }
             compose.onNodeWithTag("planRoute").performScrollTo()
-            val top = whole(cards[4].fetchSemanticsNode()).top
+            val top = inOneTurn { whole(cards[4].fetchSemanticsNode()).top }
             gate.complete(Unit)
             compose.waitUntil(5_000) { cards.fetchSemanticsNodes().size == 6 }
             cards[5].assertTextContains("11:00 – 12:20", substring = true)
@@ -458,7 +458,7 @@ class TransitFlowTest {
             val last = compose.onAllNodesWithTag("connection")[rows.size - 1]
             last.performScrollTo()
             compose.waitForIdle()
-            val shown = whole(last.fetchSemanticsNode())
+            val shown = inOneTurn { whole(last.fetchSemanticsNode()) }
             val shownIn = list()
             assertTrue("letzte Zeile $shown ganz in der Liste $shownIn", shown.top >= shownIn.top && shown.bottom <= shownIn.bottom)
         }
@@ -785,7 +785,7 @@ class TransitFlowTest {
             // A tapped row opens the chosen trip in place of the list and the mode switch; back returns to the list where it was.
             compose.onNodeWithTag("planRoute").performScrollTo()
             compose.onNodeWithTag("mapConnection").assertIsDisplayed().assertTextContains("08:30 – 09:30", substring = true)
-            val listed = cards[2].fetchSemanticsNode().boundsInRoot
+            val listed = inOneTurn { cards[2].fetchSemanticsNode().boundsInRoot }
             cards[2].performClick()
             compose.onNodeWithTag("tripView").assertIsDisplayed()
             compose.onNodeWithTag("connection").assertDoesNotExist()
@@ -793,7 +793,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("tripTitle", useUnmergedTree = true).assertTextContains("Köln Zoo/Flora")
             settleMap(scenario) { compose.onNodeWithTag("closeConnection").performClick() }
             compose.onAllNodesWithTag("connection").assertCountEquals(3)
-            assertEquals(listed, cards[2].fetchSemanticsNode().boundsInRoot)
+            assertEquals(listed, inOneTurn { cards[2].fetchSemanticsNode().boundsInRoot })
             settleMap(scenario) {
                 cards[1].performScrollTo().performClick()
                 compose.onNodeWithTag("tripTimes", useUnmergedTree = true).assertTextEquals("08:20 – 09:21")
@@ -1741,17 +1741,17 @@ class TransitFlowTest {
             compose.onNodeWithTag("timeArrive").assertIsSelected()
             assertTimeChoicesReachable()
             val fields = compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(hasTestTag("timeInput")))
-            val anyFocused = { fields.fetchSemanticsNodes().any { it.config[SemanticsProperties.Focused] } }
+            val anyFocused = { inOneTurn { fields.fetchSemanticsNodes().any { it.config[SemanticsProperties.Focused] } } }
             val hour = fields[0].performScrollTo().assertIsDisplayed()
             compose.tapWhereItStands(hour, "hour", anyFocused)
             compose.waitForIdle()
             hour.assertIsFocused()
             // The other way round the taps still switch: to the minutes and back.
             compose.tapWhereItStands(compose.onNodeWithContentDescription("Select minutes"), "minutes") {
-                fields[1].fetchSemanticsNode().config[SemanticsProperties.Focused]
+                inOneTurn { fields[1].fetchSemanticsNode().config[SemanticsProperties.Focused] }
             }
             compose.tapWhereItStands(compose.onNodeWithContentDescription("Select hour"), "hour chip") {
-                fields[0].fetchSemanticsNode().config[SemanticsProperties.Focused]
+                inOneTurn { fields[0].fetchSemanticsNode().config[SemanticsProperties.Focused] }
             }
         } finally {
             scenario.close()
@@ -1764,7 +1764,7 @@ class TransitFlowTest {
         for (tag in listOf("timeNow", "timeDepart", "timeArrive", "dayTomorrow", "confirmTime")) {
             val choice = compose.onNodeWithTag(tag)
             if (tag != "confirmTime") choice.performScrollTo()
-            val node = choice.assertIsDisplayed().fetchSemanticsNode()
+            val node = inOneTurn { choice.assertIsDisplayed().fetchSemanticsNode() }
             val view = (node.root as ViewRootForTest).view
             compose.runOnIdle {
                 val frame = android.graphics.Rect().also(view::getWindowVisibleDisplayFrame)

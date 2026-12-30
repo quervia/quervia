@@ -2,6 +2,7 @@ package de.quervia.app
 
 import android.graphics.RectF
 import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -407,8 +408,8 @@ class SearchFlowTest {
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
                 BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         }
-        fun field() = compose.onNodeWithTag("destinationField").fetchSemanticsNode()
-            .config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
+        val node = compose.onNodeWithTag("destinationField")
+        fun field() = inOneTurn { node.fetchSemanticsNode().config[SemanticsProperties.EditableText].text }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }

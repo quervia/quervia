@@ -86,7 +86,7 @@ internal object FailureEvidence {
 }
 
 /** A compose rule for activities the test launches itself; when its `waitUntil` runs out of time, [FailureEvidence] looks at once. */
-internal fun emptyComposeRule(): ComposeTestRule = WatchedComposeRule(createEmptyComposeRule())
+internal fun emptyComposeRule(): ComposeTestRule = WatchedComposeRule(createEmptyComposeRule()).also { composeRule = it }
 
 private class WatchedComposeRule(private val rule: ComposeTestRule) : ComposeTestRule by rule {
     override fun waitUntil(timeoutMillis: Long, condition: () -> Boolean) = watched { rule.waitUntil(timeoutMillis, condition) }

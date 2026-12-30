@@ -37,13 +37,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -1244,15 +1242,15 @@ internal fun ComposeTestRule.inView(node: SemanticsNodeInteraction): SemanticsNo
  * no list stays as it is.
  */
 internal fun ComposeTestRule.scrolledBy(node: SemanticsNodeInteraction, distance: (SemanticsNode) -> Float): SemanticsNodeInteraction {
-    var parent = node.fetchSemanticsNode().parent
-    while (parent != null && SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
-    val scroller = parent ?: return node
+    val scroller = inOneTurn {
+        generateSequence(node.fetchSemanticsNode().parent) { it.parent }.firstOrNull { SemanticsActions.ScrollBy in it.config }
+    } ?: return node
     node.performScrollTo()
-    val by = distance(scroller)
-    if (by > 0) {
-        runOnUiThread { scroller.config[SemanticsActions.ScrollBy].action?.invoke(0f, by) }
-        waitForIdle()
+    inOneTurn {
+        val by = distance(scroller)
+        if (by > 0) scroller.config[SemanticsActions.ScrollBy].action?.invoke(0f, by)
     }
+    waitForIdle()
     return node
 }
 
@@ -1449,10 +1447,9 @@ private fun ComposeTestRule.assertScrollableLines(text: SemanticsNodeInteraction
     for (line in 0 until layout.lineCount) {
         val by = text.fetchSemanticsNode().positionInWindow.y + layout.getLineTop(line) - top
         rows.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by) }
-        val node = text.fetchSemanticsNode()
+        val node = inOneTurn { text.fetchSemanticsNode() }
         val visible = node.boundsInWindow
-        val list = rows.fetchSemanticsNode()
-        val scroll = list.config[SemanticsProperties.VerticalScrollAxisRange]
+        val (list, scroll) = inOneTurn { rows.fetchSemanticsNode().let { it to it.config[SemanticsProperties.VerticalScrollAxisRange] } }
         val end = list.boundsInWindow.bottom - if (scroll.value() < scroll.maxValue()) fade else 0f
         assertEquals("thenText width", node.size.width.toFloat(), visible.width, .5f)
         assertTrue("line $line starts above $visible", node.positionInWindow.y + layout.getLineTop(line) >= visible.top - 1)

@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -1775,8 +1774,10 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
         try {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             compose.waitUntil(5_000) {
-                compose.onAllNodesWithTag("navigationRemaining").fetchSemanticsNodes().any {
-                    it.config[SemanticsProperties.Text].joinToString().contains("5\u00A0Min. später")
+                inOneTurn {
+                    compose.onAllNodesWithTag("navigationRemaining").fetchSemanticsNodes().any {
+                        it.config[SemanticsProperties.Text].joinToString().contains("5\u00A0Min. später")
+                    }
                 }
             }
             compose.onAllNodesWithTag("transitDelay").assertCountEquals(0)

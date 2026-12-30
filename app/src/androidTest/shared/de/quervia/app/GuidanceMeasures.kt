@@ -71,9 +71,10 @@ internal abstract class GuidanceMeasures {
     /** Across, the rows between head and foot scroll in the column: the node is scrolled into view there; upright nothing scrolls. */
     protected fun SemanticsNodeInteraction.inColumn(): SemanticsNodeInteraction {
         if (!across()) return this
-        var parent = fetchSemanticsNode().parent
-        while (parent != null && SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
-        return if (parent != null) performScrollTo() else this
+        val scrolls = inOneTurn {
+            generateSequence(fetchSemanticsNode().parent) { it.parent }.any { SemanticsActions.ScrollBy in it.config }
+        }
+        return if (scrolls) performScrollTo() else this
     }
 
     /**

@@ -75,7 +75,7 @@ internal fun SemanticsNodeInteraction.performTextClearance() = performTextReplac
 /** The focus in a turn of its own: the library, too, lets the app answer it (the search opens) before the text comes. */
 private fun SemanticsNodeInteraction.focusForText() {
     inOneTurn {
-        libraryAssert(isEnabled())
+        libraryAssert(isEnabled()) { "Failed to perform text input." }
         if (!isFocused().matches(fetchSemanticsNode())) requestFocus()
     }
 }

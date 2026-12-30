@@ -34,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.LARGE_FONT
-import de.quervia.app.guidance.distanceLabel
+import de.quervia.app.guidance.stepDistanceLabel
 import de.quervia.app.ui.LocalCutRows
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.cutRowKey
@@ -66,8 +66,8 @@ private val MARK_WIDTH = 4.dp
 /** What the band shows, in words for screen readers: transfers, cycling and walking. */
 private fun TransitConnection.bandSummary() = buildList {
     if (rides.isNotEmpty()) add(if (transfers == 1) "1 Umstieg" else "$transfers Umstiege")
-    if (cycleMeters > 0) add("${distanceLabel(cycleMeters)} ${if (rented) "Leihrad" else "Rad"} (${spokenMinutes(cycleSeconds)})")
-    if (walkMeters > 0) add("${distanceLabel(walkMeters)} Fußweg (${spokenMinutes(walkSeconds)})")
+    stepDistanceLabel(cycleMeters)?.let { add("$it ${if (rented) "Leihrad" else "Rad"} (${spokenMinutes(cycleSeconds)})") }
+    stepDistanceLabel(walkMeters)?.let { add("$it Fußweg (${spokenMinutes(walkSeconds)})") }
 }.joinToString(" · ")
 
 /**

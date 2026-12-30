@@ -18,7 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.FirstLine
 import de.quervia.app.guidance.LegTimes
-import de.quervia.app.guidance.distanceLabel
+import de.quervia.app.guidance.stepDistanceLabel
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
@@ -131,10 +131,9 @@ internal fun StreetRow(connection: TransitConnection, index: Int, rides: List<In
         rental != null -> RentalLegRow(leg, rental, last, here, rail)
         leg.cycling -> BandRow(rail, railTag = "streetRail") {
             val to = leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
+            val length = stepDistanceLabel(leg.meters)?.let { "$SEP${unbroken(it)}" }.orEmpty()
             JoinedText(
-                "Rad ${unbroken(
-                    minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))
-                )}$SEP${unbroken(distanceLabel(leg.meters))}$to",
+                "Rad ${unbroken(minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS)))}$length$to",
                 style = SmallStyle,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.text,
@@ -184,10 +183,11 @@ private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: T
     val to = rental.dropOff?.let { " zur Station $it" } ?: leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
     BandRow(rail, railTag = "streetRail") {
         Column(Modifier.testTag("rentalLeg")) {
+            val length = stepDistanceLabel(leg.meters)?.let { "$SEP$it" }.orEmpty()
             JoinedText(
                 "${if (rental.electric) "Leih-E-Bike" else "Leihrad"} ${minutes(
                     leg.departure.until(leg.arrival, ChronoUnit.SECONDS)
-                )}$SEP${distanceLabel(leg.meters)}$to",
+                )}$length$to",
                 style = SmallStyle,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.text
@@ -218,6 +218,11 @@ private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: T
     }
 }
 
-/** "Fußweg 5 Min. · 110 m zu Zollstockgürtel": the length in the steps of [distanceLabel]; a number never breaks from its unit. */
-internal fun walkLine(seconds: Long, meters: Double, to: String) =
-    "Fußweg ${unbroken(minutes(seconds))}$SEP${unbroken(distanceLabel(meters))}$to"
+/**
+ * "Fußweg 5 Min. · 110 m zu Zollstockgürtel": the length as [stepDistanceLabel] gives it, so none for a way too short for metres;
+ * a number never breaks from its unit.
+ */
+internal fun walkLine(seconds: Long, meters: Double, to: String): String {
+    val length = stepDistanceLabel(meters)?.let { "$SEP${unbroken(it)}" }.orEmpty()
+    return "Fußweg ${unbroken(minutes(seconds))}$length$to"
+}

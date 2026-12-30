@@ -551,58 +551,112 @@ WORKS_ROAD = re.compile(r"\b[BLK] ?\d+\b")
 
 
 def roadworks(situation, now):
-    """The sites of NRW's situation: each main record, with the records that name it as their cause."""
+    """The sites of NRW's situation: each main record, with the records that name it as their cause. One that cannot be read is
+    counted as unplaced and never takes the others along."""
     sites, caused = [], {}
     for record in situation:
         if siri.local(record.tag) == "situationRecord":
             cause = child(record, "cause", "managedCause")
             (sites if cause is None else caused.setdefault(cause.get("id"), [])).append(record)
     overall = child(situation, "situationExtension", "situationExtended", "overallSituation")
-    whole = remark(overall, "roadworksName") if overall is not None else None
     for record in sites:
-        soon = tuple((since, until) for since, until in windows(record) if since < until and since <= now + HORIZON and until > now)
-        others = caused.get(record.get("id"), [])
-        shut = [other for other in others if text(other, "roadOrCarriagewayOrLaneManagementType") == "roadClosed"]
-        spec = child(record, "validity", "validityTimeSpecification")
-        site = nrw_works.Site(
-            own=remark(record, "roadworksName"),
-            whole=whole,
-            only=len(sites) == 1,
-            sort=remark(record, "roadworksType"),
-            layout=text(record, "roadworksExtension", "roadworksExtended", "roadworksLayout") or "",
-            lanes=text(record, "impact", "impactExtension", "impactExtended", "laneStatusCoded") or "",
-            shut=bool(shut),
-            start=epoch(text(spec, "overallStartTime"), -math.inf),
-            end=epoch(text(spec, "overallEndTime"), math.inf),
-            written=epoch(text(record, "situationRecordVersionTime"), -math.inf),
-        )
-        if not soon or not site.for_cars():
-            continue
-        closed = site.closes(now)
-        report = Report(CLOSURE if closed else NOTICE, soon, record.get("id"), site.text(closed))
-        with contextlib.suppress(ValueError, TypeError, KeyError, IndexError):
-            report = placed_works(report, record, shut if closed else others)
-        yield report
+        try:
+            siblings = [other for other in sites if other is not record]
+            others = caused.get(record.get("id"), []) if record.get("id") else []
+            report = site_report(record, siblings, others, overall, now)
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError):
+            report = Report(NOTICE, (ALWAYS,), record.get("id"))
+        if report:
+            yield report
 
 
-def placed_works(report, record, others):
-    """The report with its line and directions. The record's own line runs in one direction; others, the records it causes, stand
-    for the directions affected, each with a line of its own."""
+def site_report(record, siblings, others, overall, now):
+    """The report of one site; None when it does not hold within HORIZON or does not concern cars."""
+    times = works_windows(record)
+    soon = tuple((since, until) for since, until in times if since < until and since <= now + HORIZON and until > now)
+    if not soon:
+        return None
+    given = [other for other in others if text(other, "roadOrCarriagewayOrLaneManagementType") == "roadClosed"]
+    # Each speaks only for the time it holds itself.
+    lines = {id(other): way_of(other) for other in others if throughout(other, soon)}
+    shut = [lines[id(other)] for other in given if lines.get(id(other))]
+    whole = remark(overall, "roadworksName") if overall is not None else None
+    if whole and child(overall, "validity") is not None and not throughout(overall, soon):
+        whole = None
+    spec = child(record, "validity", "validityTimeSpecification")
+    site = nrw_works.Site(
+        own=remark(record, "roadworksName"),
+        whole=whole,
+        only=not siblings,
+        sort=remark(record, "roadworksType"),
+        layout=text(record, "roadworksExtension", "roadworksExtended", "roadworksLayout") or "",
+        lanes=text(record, "impact", "impactExtension", "impactExtended", "laneStatusCoded") or "",
+        shut=bool(shut),
+        disputed=bool(given) and not shut,
+        siblings=" ".join(f"{remark(other, 'roadworksName') or ''} {road_number(other) or ''}" for other in siblings),
+        number=road_number(record),
+        start=epoch(text(spec, "overallStartTime"), -math.inf),
+        end=epoch(text(spec, "overallEndTime"), math.inf),
+        written=epoch(text(record, "situationRecordVersionTime"), -math.inf),
+    )
+    if not site.for_cars():
+        return None
+    closed = site.closes(now)
+    report = Report(CLOSURE if closed else NOTICE, soon, record.get("id"), site.text(closed))
+    if report.text is None or way_of(record) is None:
+        return report
+    marked = text(child(record, "groupOfLocations"), *RELATIVE) == "both" and len(shut) == len(given)
+    return placed_works(report, record, shut if closed else [line for line in lines.values() if line], marked, site.number)
+
+
+def works_windows(record):
+    """windows() without the exceptions NRW names; one it does not name by a start and an end leaves no time at all."""
+    times = windows(record)
+    spec = child(record, "validity", "validityTimeSpecification")
+    for exception in [part for part in spec if siri.local(part.tag) == "exceptionPeriod"] if spec is not None else ():
+        if any(siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") for part in exception):
+            return []
+        start, end = epoch(text(exception, "startOfPeriod"), -math.inf), epoch(text(exception, "endOfPeriod"), math.inf)
+        cut = [part for since, until in times for part in ((since, min(until, start)), (max(since, end), until))]
+        times = [(since, until) for since, until in cut if since < until]
+    return times
+
+
+def throughout(record, times):
+    """Whether the record holds for all of these times."""
+    own = works_windows(record)
+    return all(any(since <= start and end <= until for since, until in own) for start, end in times)
+
+
+def way_of(record):
+    """The line the record is drawn along, or None."""
     places = child(record, "groupOfLocations")
-    line, offsets, _ = extended_line(places)
-    drawn_too = [extended_line(child(other, "groupOfLocations")) for other in others]
-    ways = {heading(line, found[0]) > 0 for found in drawn_too if found}
-    closed = report.rank == CLOSURE
-    both = text(places, *RELATIVE) == "both" or (len(ways) == 2 if closed else False in ways)
-    if closed and nrw_works.ONE_WAY.search(report.text or ""):
-        both = False
+    with contextlib.suppress(ValueError, TypeError):
+        found = extended_line(places) if places is not None else None
+        return found[0] if found else None
+    return None
+
+
+def road_number(record):
+    """The road of the record. A motorway given for works off the motorways is only the nearest."""
+    places = child(record, "groupOfLocations")
+    informed = (element for element in places.iter() if siri.local(element.tag) == "roadInformation") if places is not None else ()
+    found = WORKS_ROAD.match(next((text(element, "roadNumber") for element in informed), None) or "")
+    return found.group().replace(" ", "") if found else None
+
+
+def placed_works(report, record, affected, marked, number):
+    """The report with its line and directions. The record's own line runs in one direction; affected are the lines of the records it
+    causes, one for each direction affected, and marked tells that the record itself names both."""
+    line = way_of(record)
+    ways = {heading(line, other) > 0 for other in affected}
+    both = marked or (len(ways) == 2 if report.rank == CLOSURE else False in ways)
     if not both and ways == {False}:
         line = line[::-1]
-    number = next((text(element, "roadNumber") for element in places.iter() if siri.local(element.tag) == "roadInformation"), None)
-    # A motorway given for works off the motorways is only the nearest.
-    road = WORKS_ROAD.match(number or "") or WORKS_ROAD.search(report.text or "")
-    traits = {**({"both": True} if both else {}), **slip(places)}
-    return complete(report, "roadworks", line, offsets, road and road.group().replace(" ", ""), "ends" if sparse(line) else "line", traits)
+    named = WORKS_ROAD.search(report.text)
+    road = number or (named.group().replace(" ", "") if named else None)
+    traits = {**({"both": True} if both else {}), **slip(child(record, "groupOfLocations"))}
+    return complete(report, "roadworks", line, [0, 0], road, "ends" if sparse(line) else "line", traits)
 
 
 def remark(record, sort):
@@ -728,8 +782,8 @@ def incidents_snapshot(national, now, cities=(), works=()):
 # West, south, east, north, with some room.
 NRW = (5.8, 50.2, 9.6, 52.6)
 # A report of NRW's works repeats a listed one that runs within this many metres of this share of its line: publishers draw the
-# same works to different ends.
-ALONG = 25
+# same works to different ends. No further than a route may run beside a closure (services.LINE_NEAR).
+ALONG = 20
 REPEATED = 0.8
 
 
@@ -743,19 +797,23 @@ class Listed(NamedTuple):
 
     line: list
     both: bool
+    road: str | None
     box: tuple
 
     @classmethod
     def of(cls, item):
         line = item.get("line") or item["points"]
         lons, lats = zip(*line, strict=True)
+        road = item["road"] if ROAD.fullmatch(item["road"] or "") else None
         # About ALONG metres in degrees, a little more to the north.
-        return cls(line, bool(item.get("both")), (min(lons) - 0.0004, min(lats) - 0.0004, max(lons) + 0.0004, max(lats) + 0.0004))
+        return cls(line, bool(item.get("both")), road, (min(lons) - 0.0004, min(lats) - 0.0004, max(lons) + 0.0004, max(lats) + 0.0004))
 
     def repeats(self, other, rank):
         """Whether the other already tells what this one would. A closure is only told by one for its directions."""
         (west, south, east, north), box = self.box, other.box
         if west > box[2] or east < box[0] or south > box[3] or north < box[1] or (rank == CLOSURE and self.both and not other.both):
+            return False
+        if self.road and other.road and self.road != other.road.replace(" ", ""):
             return False
         directed = rank == CLOSURE and not other.both
         count = near = 0
@@ -792,8 +850,9 @@ def keep_fetching(path, points, stopped, clock=time.time, url=FEED_URL, read=sna
     poll(url, stopped, lambda body, now: read(body, points, now), publish, f"{path}.error", clock)
 
 
-def poll(url, stopped, read, publish, error_path, clock=time.time, interval=INTERVAL):
-    """Publishes the last reading again after a 304. Failed fetches never renew a snapshot."""
+def poll(url, stopped, read, publish, error_path, clock=time.time, interval=INTERVAL, hidden=()):
+    """Publishes the last reading again after a 304. Failed fetches never renew a snapshot. An error that
+    contains one of hidden is written without its message."""
     etag, reading, read_at = None, None, 0
     while not stopped.is_set():
         started = clock()
@@ -822,8 +881,11 @@ def poll(url, stopped, read, publish, error_path, clock=time.time, interval=INTE
         except Exception as error:
             # A broken delivery must not stay in memory until the next one arrives; a parser's error refers to itself by its traceback.
             etag = body = error.__traceback__ = None
+            reason = f"{type(error).__name__}: {error}"
+            if any(word in reason for word in hidden):
+                reason = type(error).__name__
             with contextlib.suppress(OSError):
-                realtime.write_atomically(error_path, f"{type(error).__name__}: {error}"[:300].encode())
+                realtime.write_atomically(error_path, reason[:300].encode())
         stopped.wait(max(1, interval - (clock() - started)))
 
 
@@ -878,7 +940,7 @@ def keep_fetching_roadworks(subscription, latest, stopped, clock=time.time):
         latest[0] = (now, reading)
 
     url, error_path = ROADWORKS_URL.format(subscription), f"{INCIDENTS_FILE}.roadworks.error"
-    poll(url, stopped, read_roadworks, remember, error_path, clock, ROADWORKS_INTERVAL)
+    poll(url, stopped, read_roadworks, remember, error_path, clock, ROADWORKS_INTERVAL, hidden=(subscription, "mobilithek"))
 
 
 def start_incidents(points, stopped):
@@ -889,8 +951,13 @@ def start_incidents(points, stopped):
     def combine(national, now):
         return incidents_snapshot(national, now, filter(None, latest.copy().values()), filter(None, works))
 
-    if ROADWORKS_SUBSCRIPTION:
+    if re.fullmatch("[0-9]+", ROADWORKS_SUBSCRIPTION):
         threading.Thread(target=keep_fetching_roadworks, args=(ROADWORKS_SUBSCRIPTION, works, stopped), daemon=True).start()
+    elif ROADWORKS_SUBSCRIPTION:
+        with contextlib.suppress(OSError):
+            realtime.write_atomically(
+                f"{INCIDENTS_FILE}.roadworks.error", b"NRW_ROADWORKS_SUBSCRIPTION is not a number, the source stays off"
+            )
     for subscription in latest:
         threading.Thread(target=keep_fetching_city, args=(subscription, points, latest, stopped), daemon=True).start()
     national = {"url": INCIDENTS_URL, "read": functools.partial(read_incidents, national=True), "convert": combine}

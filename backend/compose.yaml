@@ -83,6 +83,9 @@ services:
     build: .
     command: ["python", "traffic.py"]
     networks: [outside]
+    environment:
+      # The operator's own subscription to NRW's works off the motorways, from .env beside this file; empty: not fetched.
+      NRW_ROADWORKS_SUBSCRIPTION: ${NRW_ROADWORKS_SUBSCRIPTION:-}
     volumes:
       - traffic:/traffic
       - ./data/traffic:/lcl:ro

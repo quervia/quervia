@@ -12,6 +12,7 @@ import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
+from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import temporary
@@ -606,6 +607,276 @@ class IncidentsTest(unittest.TestCase):
         value = incidents(self.SAMPLE, self.A4, datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp())
         self.assertEqual((2, 1), (len(value["closures"]), len(value["notices"])))
         self.assertEqual(datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp(), value["fetched"])
+
+
+def comments(**texts):
+    """NRW's texts by their sort: name (roadworksName) and sort (roadworksType)."""
+    kinds = {"name": "roadworksName", "sort": "roadworksType"}
+    return "".join(
+        f"""<generalPublicComment><comment><values><value lang="de">{escape(value)}</value></values></comment><commentExtension>
+        <commentExtended><commentType2>{kinds[sort]}</commentType2></commentExtended></commentExtension></generalPublicComment>"""
+        for sort, value in texts.items()
+        if value
+    )
+
+
+def nrw_record(ident, line, inner, relative="", road="K9", start="2026-10-25T23:00:00Z", end="2027-01-29T22:59:00Z", written=None):
+    places = " ".join(f"{lat} {lon}" for lon, lat in line)
+    direction = f"<directionRelativeOnLinearSection>{relative}</directionRelativeOnLinearSection>" if relative else ""
+    return f"""<situationRecord id="{ident}"><situationRecordVersionTime>{written or "2026-12-15T07:47:59Z"}</situationRecordVersionTime>
+        <validity><validityStatus>definedByValidityTimeSpec</validityStatus><validityTimeSpecification>
+        <overallStartTime>{start}</overallStartTime><overallEndTime>{end}</overallEndTime></validityTimeSpecification></validity>{inner}
+        <groupOfLocations><supplementaryPositionalDescription><affectedCarriagewayAndLanes><carriageway>mainCarriageway</carriageway>
+        </affectedCarriagewayAndLanes></supplementaryPositionalDescription><linearExtension><linearExtended><gmlLineString>
+        <srsName>WGS84</srsName><posList>{places}</posList><roadInformation><roadNumber>{road}</roadNumber>{direction}</roadInformation>
+        </gmlLineString></linearExtended></linearExtension></groupOfLocations></situationRecord>"""
+
+
+ROUTE = [[8.0861, 51.556], [8.0801, 51.552], [8.0722, 51.5471]]
+
+
+def site(name="Meiningser Weg", layout="0 + 0", lanes="xx", shut=("LOC", "OPP"), line=ROUTE, ident="NRW/1", sort=None, **more):
+    """A main record of NRW's works with the records it causes: shut names the directions given as closed."""
+    impact = f"""<impact><impactExtension><impactExtended><laneStatusCoded>{lanes}</laneStatusCoded></impactExtended>
+        </impactExtension></impact>"""
+    main = f"""{impact if lanes else ""}{comments(name=name, sort=sort)}<roadworksExtension><roadworksExtended>
+        {f"<roadworksLayout>{layout}</roadworksLayout>" if layout else ""}</roadworksExtended></roadworksExtension>
+        <roadMaintenanceType>other</roadMaintenanceType>"""
+    caused = f"""<cause><managedCause id="{ident}"/></cause>
+        <roadOrCarriagewayOrLaneManagementType>roadClosed</roadOrCarriagewayOrLaneManagementType>"""
+    closing = [nrw_record(f"{ident}-{way}", line if way == "LOC" else line[::-1], caused, **more) for way in shut]
+    return "".join((nrw_record(ident, line, main, **more), *closing))
+
+
+def nrw_situation(*sites, whole=None):
+    overall = f"<situationExtension><situationExtended><overallSituation>{comments(name=whole)}</overallSituation></situationExtended></situationExtension>"
+    return f'<situation id="239653">{"".join(sites)}{overall if whole else ""}</situation>'
+
+
+class RoadworksTest(unittest.TestCase):
+    """The works off the motorways in NRW, whose records are cut down from its publication of 30.12.2026."""
+
+    NOW = datetime.fromisoformat("2026-12-30T17:00:00+00:00").timestamp()
+    NOTHING = b"<publication/>"
+
+    def published(self, *situations, national=NOTHING, cities=(), now=NOW, points=None):
+        body = f"<publication>{''.join(situations)}</publication>".encode()
+        others = [(now, traffic.read_incidents(city, {}, now)) for city in cities]
+        whole = traffic.read_incidents(national, points or {}, now, national=True)
+        return json.loads(traffic.incidents_snapshot(whole, now, others, [(now, traffic.read_roadworks(body, now))]))
+
+    def sort(self, *sites, **more):
+        """Whether the works are published as "closure", "notice" or not at all."""
+        result = self.published(nrw_situation(*sites, **more))
+        self.assertLessEqual(len(result["closures"]) + len(result["notices"]), 1)
+        return "closure" if result["closures"] else "notice" if result["notices"] else None
+
+    def test_a_road_without_a_lane_left_is_closed_in_the_directions_given(self):
+        [closure] = self.published(nrw_situation(site("Meiningser Weg (K 9) in Soest: Vollsperrung wg. Hausanschlüssen")))["closures"]
+        self.assertEqual(
+            {
+                "id": "NRW/1",
+                "road": "K9",
+                "kind": "roadClosed",
+                "text": "Meiningser Weg (K 9) in Soest: Vollsperrung wg. Hausanschlüssen",
+                "points": ROUTE,
+                "offsets": [0, 0],
+                "placed": "line",
+                "line": ROUTE,
+                "both": True,
+                "slip": False,
+            },
+            closure,
+        )
+        for case, shut, relative, name, line, both in (
+            ("one direction", ("LOC",), "", "Weg", ROUTE, None),
+            ("the other direction", ("OPP",), "", "Weg", ROUTE[::-1], None),
+            ("one, marked as both", ("LOC",), "both", "Weg", ROUTE, True),
+            ("a direction named", ("LOC", "OPP"), "both", "Bauarbeiten unter Vollsperrung, Fahrtrichtung Ladbergen", ROUTE, None),
+        ):
+            with self.subTest(case):
+                [closure] = self.published(nrw_situation(site(name, shut=shut, relative=relative)))["closures"]
+                self.assertEqual((line, both), (closure["line"], closure.get("both")))
+
+    def test_a_road_given_as_closed_with_a_lane_left_is_a_notice(self):
+        self.assertEqual("notice", self.sort(site("Poststraße", "1n + 0", "ux", ("LOC",))))
+        self.assertEqual("notice", self.sort(site("Escher Straße halbseitige Sperrung", None, "ux", ("LOC",))))
+        # Standard plan for one closed direction of three lanes; the lanes alone do not tell more.
+        self.assertEqual("notice", self.sort(site("L903, Oberbauerneuerung", "B I/15")))
+        self.assertEqual("closure", self.sort(site("L891, Schwelm - Vollsperrung infolge Bergschaden", "B I/15")))
+        # The text and the lanes contradict each other.
+        self.assertEqual("notice", self.sort(site("Vollsperrung des Brückenbauwerkes", "1 + 1", "uo", ())))
+        self.assertEqual("notice", self.sort(site("Vollsperrung Rümmecketal", "1 + 0", "wx", ())))
+        self.assertEqual("notice", self.sort(site("Erneuerung einer Wasserleitung", shut=())))
+
+    def test_the_text_decides_where_no_lanes_are_given(self):
+        for name in ("Große Straße, Vollsperrung", "vsp. Lannerstraße", "Nordfeldstraße, Sperrung der Durchfahrt", "Weg voll gesperrt"):
+            with self.subTest(name):
+                self.assertEqual("closure", self.sort(site(name, None, None, ())))
+        self.assertEqual("notice", self.sort(site("Wuppertaler Straße", None, None, ())))
+
+    def test_a_closure_that_is_not_everywhere_always_or_for_everyone_is_a_notice(self):
+        for name in (
+            "Teil- und Vollsperrungen an der Heerstraße",
+            "Teil und Vollsperrung Sternbuschweg",
+            "Heisterbacher Straße; Halbseitige Sperrung, Vollsperrung Langenberger Weg",
+            "Otto-Hue-Straße, Kanalbau unter abschnittsweiser Vollsperrung",
+            "Vollsperrungen (in 3 Bauabschnitten nacheinander)",
+            "Vollsperrung Gartzenweg in 50 m Abschnitten",
+            "Vollsperrung Boserother Str. als Wanderbaustelle",
+            "Vollsperrung Parkplatz An der Steinert",
+            "Vollsperrung für Lkw",
+            "Vollsperrung nachts",
+            "Aufhebung der Vollsperrung",
+            "Dollendorf, absolute Halteverbote Heisterbacher Straße",
+            "Sperrung der Einfahrt Hochstraße",
+            "Neubau Radweg",
+        ):
+            with self.subTest(name):
+                self.assertEqual("notice", self.sort(site(name)))
+        # Words that only contain one of those.
+        for name in ("Vollsperrung der rheinseitigen Röhre", "Vollsperrung wg. Neubau von Radfahrstreifen", "Vollsperrung + Umleitung"):
+            with self.subTest(name):
+                self.assertEqual("closure", self.sort(site(name)))
+
+    def test_works_that_do_not_concern_a_car_are_left_out(self):
+        self.assertIsNone(self.sort(site("Rheinbrücke Gewichtsbeschränkung (30t)", "1n + 1n", "uo", ())))
+        self.assertIsNone(self.sort(site("Lkw Sperrung K36", None, "uo", ())))
+        self.assertIsNone(self.sort(site("L 721; Fahrbahnsanierung; Winterpause", None, "uo", ())))
+        self.assertIsNone(self.sort(site("L 677 / Holzwickede", None, None, ()), whole="Neubau Ortsumgehung In Planung"))
+        self.assertEqual("notice", self.sort(site("Kiesbergtunnel, Ablastung 3,5t", None, "xu2ox", ())))
+
+    def test_a_placeholder_for_the_end_closes_only_what_the_text_calls_closed_and_was_written_lately(self):
+        lasting = {"start": "2025-09-30T22:00:00Z", "end": "2036-07-31T21:59:00Z"}
+        for case, name, written, expected in (
+            ("only the lanes", "Brücke Friedrichshammer", "2026-11-01T00:00:00Z", "notice"),
+            ("text, lately", "Vollsperrung der Brücke", "2026-11-01T00:00:00Z", "closure"),
+            ("text, long ago", "Vollsperrung der Brücke", "2024-11-01T00:00:00Z", "notice"),
+        ):
+            with self.subTest(case):
+                self.assertEqual(expected, self.sort(site(name, written=written, **lasting)))
+        # A programme for the year, entered from New Year to New Year's Eve in German time.
+        year = {"start": "2025-12-31T23:00:00Z", "end": "2026-12-31T22:59:00Z", "written": "2026-01-10T00:00:00Z"}
+        self.assertEqual("notice", self.sort(site("K 23, Grunderneuerung", **year)))
+        self.assertEqual("closure", self.sort(site("K 23, Vollsperrung", **year)))
+
+    def test_each_site_of_a_measure_is_listed_and_a_short_name_completed(self):
+        other = [[lon + 0.02, lat] for lon, lat in ROUTE]
+        [first, second] = self.published(
+            nrw_situation(
+                site("Vollsperrung", sort="Kanalarbeiten"),
+                site("Victoriastraße", ident="NRW/2", line=other, sort="Sonstiges"),
+                whole="Kanalerneuerung Auf dem Beerenkamp",
+            )
+        )["closures"]
+        self.assertEqual(("NRW/1", "Vollsperrung, Kanalerneuerung Auf dem Beerenkamp"), (first["id"], first["text"]))
+        self.assertEqual(("NRW/2", "Victoriastraße, Kanalerneuerung Auf dem Beerenkamp"), (second["id"], second["text"]))
+        # The measure says what its only site does not.
+        long_name = "Straßenausbau Steinmetzstraße bis An der Helte"
+        whole = "Vollsperrung wegen Straßenausbau Steinmetzstraße"
+        [closure] = self.published(nrw_situation(site(long_name, None, None, ()), whole=whole))["closures"]
+        self.assertEqual(whole, closure["text"])
+        # Of several sites it is not known which one is meant.
+        several = [site(long_name, None, None, (), ident=f"NRW/{n}", line=line) for n, line in enumerate((ROUTE, other))]
+        self.assertEqual([], self.published(nrw_situation(*several, whole=whole))["closures"])
+
+    def test_the_road_is_named_by_its_number_but_never_as_a_motorway(self):
+        for number, name, expected in (("L193", "Weg", "L193"), ("A4", "L 286n Merheimer Bruch", None), ("A4", "B 54 Hagen", "B54")):
+            with self.subTest(number=number, name=name):
+                [closure] = self.published(nrw_situation(site(name, road=number)))["closures"]
+                self.assertEqual(expected, closure["road"])
+
+    @staticmethod
+    def elsewhere(line, closed=True, both=False):
+        """One report of VIZ.NRW with a drawn line."""
+        drawn = " ".join(f"{lon},{lat}" for lon, lat in line)
+        (west, south), (east, north) = line[0], line[-1]
+        what = (
+            "<roadOrCarriagewayOrLaneManagementType>roadClosed</roadOrCarriagewayOrLaneManagementType>"
+            if closed
+            else "<roadMaintenanceType>roadworks</roadMaintenanceType>"
+        )
+        return f"""<situation id="viz"><situationRecord><validity><validityStatus>active</validityStatus></validity>{what}
+            <generalPublicComment><comment><values><value>K9 Soest, gesperrt</value></values></comment></generalPublicComment>
+            <groupOfLocations><tpegLinearLocation><tpegDirection>{"bothWays" if both else "unknown"}</tpegDirection>
+            <to><pointCoordinates><latitude>{north}</latitude><longitude>{east}</longitude></pointCoordinates></to>
+            <from><pointCoordinates><latitude>{south}</latitude><longitude>{west}</longitude></pointCoordinates></from></tpegLinearLocation>
+            <linearExtension><linearLineStringExtension><gmlLineString><coordinates>{drawn}</coordinates></gmlLineString>
+            </linearLineStringExtension></linearExtension></groupOfLocations></situationRecord></situation>""".encode()
+
+    def test_works_already_told_are_not_listed_twice(self):
+        # Drawn on past both ends of the works.
+        longer = [[8.095, 51.562], *ROUTE, [8.065, 51.543]]
+        closed, notice = site("Meiningser Weg: Vollsperrung"), site("Meiningser Weg", "1n + 0", "ux", ("LOC",))
+        for case, works, national, expected in (
+            ("closure told", closed, self.elsewhere(longer, both=True), (["viz"], [])),
+            ("closure told against its direction", closed, self.elsewhere(longer[::-1], both=True), (["viz"], [])),
+            ("closed only one way there", closed, self.elsewhere(longer), (["viz", "NRW/1"], [])),
+            ("one direction told", site(shut=("LOC",)), self.elsewhere(longer), (["viz"], [])),
+            ("other direction told", site(shut=("LOC",)), self.elsewhere(longer[::-1]), (["viz", "NRW/1"], [])),
+            ("only a notice there", closed, self.elsewhere(longer, closed=False, both=True), (["NRW/1"], ["viz"])),
+            ("notice on a closed road", notice, self.elsewhere(longer), (["viz"], [])),
+            ("notice told", notice, self.elsewhere(longer, closed=False), ([], ["viz"])),
+            ("only half of it told", closed, self.elsewhere(ROUTE[:2], both=True), (["viz", "NRW/1"], [])),
+        ):
+            with self.subTest(case):
+                result = self.published(nrw_situation(works), national=national)
+                self.assertEqual(expected, tuple([item["id"] for item in result[key]] for key in ("closures", "notices")))
+
+    def test_a_city_report_comes_before_nrws_and_a_site_is_listed_once(self):
+        works = nrw_situation(site("Weg", "1n + 0", "ux", ("LOC",)))
+        result = self.published(works, cities=[self.elsewhere(ROUTE, closed=False)])
+        self.assertEqual(["viz"], [item["id"] for item in result["notices"]])
+        # A second report of the same place, only a notice, says less than the closure.
+        both = self.published(nrw_situation(site("Umleitung", ident="NRW/2"), site("Vollsperrung")))
+        self.assertEqual((["NRW/1"], []), tuple([item["id"] for item in both[key]] for key in ("closures", "notices")))
+
+    def fetched(self, subscription, deliveries, minutes):
+        """What the fetchers write minute by minute when NRW's works answer with these deliveries, and what was asked for."""
+        path = temporary.folder(self) / "nrw.json"
+        with (
+            mock.patch.object(traffic, "ROADWORKS_SUBSCRIPTION", subscription),
+            mock.patch.object(traffic, "INCIDENTS_FILE", str(path)),
+            mock.patch.dict(traffic.os.environ, {"CITY_SUBSCRIPTIONS": ""}),
+            mock.patch.object(traffic.threading, "Thread") as thread,
+        ):
+            traffic.start_incidents({}, threading.Event())
+            started = {call.kwargs["target"]: call.kwargs for call in thread.call_args_list}
+            works = started.pop(traffic.keep_fetching_roadworks, None)
+            [national] = started.values()
+            source, urls, waits = Mobilithek(deliveries, self.NOW, step=300), [], []
+            if works:
+                fetch, wait = source.fetch, source.wait
+                source.fetch = lambda etag, url, *_, **__: urls.append(url) or fetch(etag, url)
+                source.wait = lambda seconds: waits.append(seconds) or wait(seconds)
+                source.run(lambda stopped, clock: works["target"](*works["args"][:2], stopped, clock))
+        written = []
+        for minute in minutes:
+            now = self.NOW + 60 * minute
+            written.append(len(json.loads(national["kwargs"]["convert"]([], now))["closures"]))
+        return written, urls, waits, source.asked, path
+
+    def test_nrws_works_are_fetched_every_five_minutes_under_the_subscription_given(self):
+        body = f"<publication>{nrw_situation(site())}</publication>".encode()
+        written, urls, waits, asked, _ = self.fetched("4711", [body, body], [5, 24, 25])
+        self.assertEqual([1, 1, 0], written)
+        address = "https://mobilithek.info:8443/mobilithek/api/v1.0/subscription/4711/clientPullService?subscriptionID=4711"
+        self.assertEqual([address, address], urls)
+        self.assertEqual([300, 300], waits)
+        # The second time only a change is asked for, and an unchanged delivery counts as fetched anew.
+        self.assertEqual([None, '"0"'], asked)
+
+    def test_two_failed_fetches_do_not_drop_nrws_works(self):
+        body = f"<publication>{nrw_situation(site())}</publication>".encode()
+        down = OSError("down")
+        written, *_, path = self.fetched("4711", [body, down, down], [10, 16, 20])
+        self.assertEqual([1, 1, 0], written)
+        error = path.with_name("nrw.json.roadworks.error")
+        self.assertEqual("OSError: down", error.read_text())
+
+    def test_without_a_subscription_nothing_is_fetched(self):
+        written, urls, *_ = self.fetched("", [], [0])
+        self.assertEqual(([0], []), (written, urls))
 
 
 class TableTest(unittest.TestCase):

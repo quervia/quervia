@@ -5,12 +5,7 @@ package de.quervia.app.guidance
  * manoeuvre listed above it so closely that both could round to the same distance ([Reached.rightAfter]).
  */
 internal data class ThenStep(val turn: Turn, val instruction: String, val afterMeters: Double, val rightAfter: Boolean = false) {
-    /** Null where the distance would round to "0 m". */
-    val after get() = when {
-        rightAfter -> "direkt danach"
-        DistanceSteps.fine(afterMeters) > 0 -> "in ${distanceLabel(afterMeters)}"
-        else -> null
-    }
+    val after get() = if (rightAfter) "direkt danach" else stepDistanceLabel(afterMeters)?.let { "in $it" }
 
     /** "halb rechts auf Heumarkt" after "Dann ↗ in 560 m"; the arrival "am Ziel: ‹Ort›". */
     val text get() = if (turn == Turn.ARRIVE) {
@@ -37,3 +32,6 @@ internal fun thenSteps(
         rightAfter = above != null && after - above < rightAfter
     )
 }
+
+/** [distanceLabel] for the way to a step; null where it would round to "0 m". */
+internal fun stepDistanceLabel(meters: Double): String? = if (DistanceSteps.fine(meters) > 0) distanceLabel(meters) else null

@@ -53,6 +53,14 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertEquals(listOf("Start", "500 m"), firstStepPlaces(steps))
     }
 
+    @Test fun `a second step that would stand at 0 m has no distance`() {
+        val steps = listOf(
+            RouteStep(Turn.DEPART, null, MapPoint(50.93, 6.93), 3.957),
+            RouteStep(Turn.RIGHT, "Venloer Straße", MapPoint(50.93004, 6.93), 60.0)
+        )
+        assertEquals(listOf("Start", ""), firstStepPlaces(steps))
+    }
+
     @Test fun `the switch says minutes below an hour and hours with two-digit minutes from there on`() {
         assertEquals("34${NBSP}Min.", switchDuration(34 * 60.0, transit = true))
         assertEquals("6${NBSP}Min.", switchDuration(5 * 60.0 + 1, transit = false))

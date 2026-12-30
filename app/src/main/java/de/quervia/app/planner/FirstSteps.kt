@@ -19,7 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
-import de.quervia.app.guidance.distanceLabel
+import de.quervia.app.guidance.stepDistanceLabel
 import de.quervia.app.guidance.withJunction
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
@@ -84,9 +84,11 @@ private const val FIRST_STEPS = 2
 
 /**
  * Where the first steps stand on the way: "Start", then how far from the start. A step's meters lead on from it, so each stands
- * at the meters of the steps before it.
+ * at the meters of the steps before it; one that would stand at "0 m" says nothing.
  */
 internal fun firstStepPlaces(steps: List<RouteStep>): List<String> {
     val from = steps.runningFold(0.0) { meters, step -> meters + step.meters }
-    return steps.take(FIRST_STEPS).mapIndexed { i, step -> if (step.turn == Turn.DEPART) "Start" else distanceLabel(from[i]) }
+    return steps.take(FIRST_STEPS).mapIndexed { i, step ->
+        if (step.turn == Turn.DEPART) "Start" else stepDistanceLabel(from[i]).orEmpty()
+    }
 }

@@ -18,6 +18,14 @@ import server
 from test_planning import FIXTURES, GatewayTestCase, motis_line, recorded
 
 NOTHING_FOUND = {"itineraries": [], "direct": []}
+ONE_TO_MANY = "/api/v1/one-to-many"
+BONN_HBF = {"lat": 50.7320436, "lon": 7.0967647}
+
+
+def exchange(name):
+    """All that was asked of MOTIS for one walk, and what it answered, recorded on 30.12.2026."""
+    path = FIXTURES / "walks" / f"{name}.json"
+    return json.loads(path.read_text()) if path.exists() else []
 
 
 def point(text):
@@ -43,19 +51,34 @@ class WalkingTestCase(GatewayTestCase):
 
     def setUp(self):
         super().setUp()
-        self.recordings = {}
+        self.recordings, self.exchange = {}, []
         self.motis_answer = self.from_recording
 
     def from_recording(self, path, params):
-        for recording in self.recordings.values():
+        for recording in [*self.recordings.values(), *self.exchange]:
             if recording["request"] == {"path": path, "params": params}:
                 return recording["status"], recording["body"]
         return 500, {"error": "not recorded"}
 
     def walk(self, name, *more):
         self.recordings = {each: recorded(f"walk_{each}") for each in (name, *more)}
+        self.exchange = exchange(name)
         params = self.recordings[name]["request"]["params"]
         return self.post({"start": point(params["fromPlace"]), "destination": point(params["toPlace"]), "mode": "walk"})
+
+    def replay(self, name):
+        """The walk of a recorded exchange: the answer, and how far it starts and ends from the points asked for."""
+        self.exchange = exchange(name)
+        params = self.exchange[0]["request"]["params"]
+        start, destination = point(params["fromPlace"]), point(params["toPlace"])
+        status, body = self.post({"start": start, "destination": destination, "mode": "walk"})
+        if status != 200:
+            return status, body, None
+        ends = zip((start, destination), (body["coordinates"][0], body["coordinates"][-1]), strict=True)
+        return status, body, [round(motis.distance(chosen, {"lat": lat, "lon": lon})) for chosen, (lon, lat) in ends]
+
+    def plans(self):
+        return [params for path, params in self.motis_requests if path == "/api/v6/plan"]
 
     def raw(self, name):
         return self.recordings[name]["body"]["direct"][0]["legs"][0]
@@ -160,11 +183,72 @@ class WalkingRouteTest(WalkingTestCase):
         self.assertEqual([("DEPART", None, None)], shown(route["steps"]))
 
 
+class DeadPointTest(WalkingTestCase):
+    """The search's point of Bonn Hbf lies beside an escalator that MOTIS cannot start or end on, and it takes no other way there."""
+
+    def test_a_walk_leads_to_and_from_a_station_whose_point_is_dead_for_motis(self):
+        for name in ("to_bonn_hbf", "from_bonn_hbf"):
+            with self.subTest(name):
+                status, route, gaps = self.replay(name)
+                self.assertEqual(200, status)
+                # 1.5 km as the crow flies.
+                self.assertTrue(1500 < route["meters"] < 2000, route["meters"])
+                self.assertLess(max(gaps), 25)
+                self.assertEqual("DEPART", route["steps"][0]["turn"])
+
+    def test_a_walk_from_nearby_is_the_whole_one_and_not_a_piece_of_a_path_between_far_ends(self):
+        # MOTIS' first answer is 16 m on a car park, 206 m from the start and 89 m from the station, 305 m apart.
+        status, route, gaps = self.replay("near_bonn_hbf")
+        self.assertEqual(200, status)
+        self.assertGreater(route["meters"], 305)
+        self.assertLess(max(gaps), 25)
+
+    def test_a_dead_station_further_than_six_hours_is_too_far(self):
+        self.assertEqual((422, {"error": "too_far"}, None), self.replay("koeln_bonn_hbf"))
+
+    def test_start_and_destination_may_both_be_dead(self):
+        dead = [BONN_HBF, {"lat": 50.7420436, "lon": 7.0967647}]
+
+        def answer(path, params):
+            ends = [params["one"].replace(";", ",")] if path == ONE_TO_MANY else [params["fromPlace"], params["toPlace"]]
+            stuck = any(motis.distance(point(end), each) < 7 for end in ends for each in dead)
+            if path == ONE_TO_MANY:
+                return 200, [{} if stuck else {"duration": 200.0}] * 8
+            if stuck:
+                return 200, NOTHING_FOUND
+            line = motis_line([[point(end)["lon"], point(end)["lat"]] for end in ends])
+            step = {"relativeDirection": "CONTINUE", "distance": 1100.0, "streetName": "", "polyline": line}
+            leg = {"mode": "WALK", "distance": 1100.0, "legGeometry": line, "steps": [step]}
+            return 200, {"direct": [{"duration": 900, "legs": [leg]}]}
+
+        self.motis_answer = answer
+        status, route = self.post({"start": dead[0], "destination": dead[1], "mode": "walk"})
+        self.assertEqual((200, 1100.0), (status, route["meters"]))
+
+    def test_an_ordinary_walk_asks_motis_once(self):
+        self.assertEqual(200, self.walk("heidelberg_schloss")[0])
+        self.assertEqual(1, len(self.motis_requests))
+
+
+class FarEndsTest(WalkingTestCase):
+    def test_a_walk_that_starts_or_ends_beyond_reach_of_the_point_is_no_route(self):
+        # MOTIS' only answer at Berlin's airport: 0 m long, 837 m from the destination.
+        self.assertEqual((422, {"error": "no_route"}, None), self.replay("berlin_airport"))
+
+    def test_the_middle_of_a_mall_or_a_field_keeps_its_walk_from_the_nearest_way(self):
+        for name, nearest in {"limbecker_platz": 69, "open_fields": 140}.items():
+            with self.subTest(name):
+                self.motis_requests.clear()
+                status, _, gaps = self.replay(name)
+                self.assertEqual((200, nearest), (status, max(gaps)))
+                self.assertEqual(1, len(self.plans()))
+
+
 class NoWalkTest(WalkingTestCase):
     def test_a_walk_over_six_hours_is_too_far(self):
         # MOTIS finds nothing within its limit, and a walk only when asked at a quicker pace.
         self.assertEqual((422, {"error": "too_far"}), self.walk("bonn_koeln", "bonn_koeln_quicker"))
-        self.assertEqual(2, len(self.motis_requests))
+        self.assertEqual(2, len(self.plans()))
 
     def test_points_further_apart_than_six_hours_straight_ahead_are_too_far_without_asking(self):
         body = {"start": point("52.5163,13.3777"), "destination": point("48.1374,11.5755"), "mode": "walk"}
@@ -211,10 +295,18 @@ class NoWalkTest(WalkingTestCase):
             with self.subTest(name):
                 self.motis_answer = lambda path, params, answer=answer: answer
                 self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body))
+        # Nothing found and no readable answer to whether a way leads away from the points: the reason is unknown.
+        for away in ((500, {}), (404, {}), (200, {"error": "x"}), (200, [None])):
+            with self.subTest(away=away):
+                self.motis_answer = lambda path, params, away=away: away if path == ONE_TO_MANY else (200, NOTHING_FOUND)
+                self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body))
         # Nothing found and then no readable answer to the second question: the reason is unknown.
         for second in ((500, {}), (200, {"direct": [{}]}), (200, {"direct": [{"duration": 60, "legs": []}]})):
             with self.subTest(second=second):
-                self.motis_answer = lambda path, params, second=second: second if "pedestrianSpeed" in params else (200, NOTHING_FOUND)
+                first = {ONE_TO_MANY: [{"duration": 200.0}] * 8, "/api/v6/plan": NOTHING_FOUND}
+                self.motis_answer = lambda path, params, second=second, first=first: (
+                    second if "pedestrianSpeed" in params else (200, first[path])
+                )
                 self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body))
 
     def test_a_walk_that_lost_any_of_its_steps_is_a_failure(self):

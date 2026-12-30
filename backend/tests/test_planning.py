@@ -65,7 +65,7 @@ class GatewayTestCase(unittest.TestCase):
                     test.upstream_requests.append(self.path)
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
                 belongs = {
-                    "transit": self.path.startswith("/api/v6/"),
+                    "transit": self.path.startswith(("/api/v6/", "/api/v1/one-to-many?")),
                     "realtime": path in ("/status", "/platforms"),
                     "bicycle": self.path.startswith("/route?") and query.get("profile") == ["bike"],
                     "car": self.path.startswith("/route?") and query.get("profile") == ["car"],

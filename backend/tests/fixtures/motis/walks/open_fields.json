@@ -1,0 +1,516 @@
+[
+ {
+  "request": {
+   "path": "/api/v6/plan",
+   "params": {
+    "fromPlace": "52.00643,7.332764",
+    "toPlace": "52.01843,7.332764",
+    "transitModes": "",
+    "directModes": "WALK",
+    "maxDirectTime": "21600",
+    "detailedLegs": "true"
+   }
+  },
+  "status": 200,
+  "ms": 52,
+  "body": {
+   "requestParameters": {},
+   "debugOutput": {},
+   "from": {
+    "name": "",
+    "lat": 52.00643,
+    "lon": 7.332764,
+    "vertexType": "NORMAL"
+   },
+   "to": {
+    "name": "",
+    "lat": 52.01843,
+    "lon": 7.332764,
+    "vertexType": "NORMAL"
+   },
+   "direct": [
+    {
+     "duration": 2402,
+     "startTime": "2026-12-30T15:36:00Z",
+     "endTime": "2026-12-30T16:16:00Z",
+     "transfers": 0,
+     "id": "",
+     "legs": [
+      {
+       "mode": "WALK",
+       "from": {
+        "name": "START",
+        "lat": 52.00643,
+        "lon": 7.332764,
+        "departure": "2026-12-30T15:36:00Z",
+        "scheduledDeparture": "2026-12-30T15:36:00Z",
+        "vertexType": "NORMAL"
+       },
+       "to": {
+        "name": "END",
+        "lat": 52.01843,
+        "lon": 7.332764,
+        "arrival": "2026-12-30T16:16:00Z",
+        "scheduledArrival": "2026-12-30T16:16:00Z",
+        "vertexType": "NORMAL"
+       },
+       "duration": 2402,
+       "startTime": "2026-12-30T15:36:00Z",
+       "endTime": "2026-12-30T16:16:00Z",
+       "scheduledStartTime": "2026-12-30T15:36:00Z",
+       "scheduledEndTime": "2026-12-30T16:16:00Z",
+       "realTime": false,
+       "scheduled": false,
+       "distance": 2723.0,
+       "legGeometry": {
+        "points": "scfebBmgp~LuJ{CuIuEiIuG_KmJaHkLuGwKyFmLuGaOwLeu@wAeQs@qKgAoJgByEoCPy{@tR??uDaWuA{N]mNJmO~A_tA??r@{^??xAooAQkG_@{Co@yB??sAaB_B_A_IyBwVyF}JqB_K}AkGq@kGOoJJkP~@oO`A??mFf@??uFj@??_Q~C??wDhA??gOxF??}F`C{^lOoGzC}HrEcNrLgDrCmEtCeFzBmF~Ae_@nK??kDx@oD^yFLkE_@eFuAcZgJeViI??aNeFyIyCaDo@aDUgJUaKNg[`B??aBH??mq@hCaz@lCqJz@yJzBqt@nSqg@vMo_@vI_TxDsEZmAMsAi@uAuA??mJb^}Lld@gFrQgGzP??hd@jm@r[x`@??vXva@hc@xvAzElIhHjNvPhY??jD`FzBjIVnB",
+        "precision": 6,
+        "length": 111
+       },
+       "steps": [
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 413.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "toOsmNode": 268552250,
+         "polyline": {
+          "points": "scfebBmgp~LuJ{CuIuEiIuG_KmJaHkLuGwKyFmLuGaOwLeu@wAeQs@qKgAoJgByEoCPy{@tR",
+          "precision": 6,
+          "length": 16
+         },
+         "streetName": "",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 174.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 788761964,
+         "fromOsmNode": 268552250,
+         "toOsmNode": 1696739658,
+         "polyline": {
+          "points": "okkebBwqu~LuDaWuA{N]mNJmO~A_tA",
+          "precision": 6,
+          "length": 6
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 35.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 788761964,
+         "fromOsmNode": 1696739658,
+         "toOsmNode": 1696709615,
+         "polyline": {
+          "points": "mqkebBqnz~Lr@{^",
+          "precision": 6,
+          "length": 2
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 108.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 788761964,
+         "fromOsmNode": 1696709615,
+         "toOsmNode": 268552253,
+         "polyline": {
+          "points": "yokebBmn{~LxAooAQkG_@{Co@yB",
+          "precision": 6,
+          "length": 5
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 227.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 784546040,
+         "fromOsmNode": 268552253,
+         "toOsmNode": 7329277314,
+         "polyline": {
+          "points": "apkebB_p~~LsAaB_B_A_IyBwVyF}JqB_K}AkGq@kGOoJJkP~@oO`A",
+          "precision": 6,
+          "length": 12
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 13.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 784546040,
+         "fromOsmNode": 7329277314,
+         "toOsmNode": 7329277313,
+         "polyline": {
+          "points": "omoebByd__MmFf@",
+          "precision": 6,
+          "length": 2
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 14.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 784546040,
+         "fromOsmNode": 7329277313,
+         "toOsmNode": 248175176,
+         "polyline": {
+          "points": "}toebBqc__MuFj@",
+          "precision": 6,
+          "length": 2
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 33.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 23017790,
+         "fromOsmNode": 248175176,
+         "toOsmNode": 5402949045,
+         "polyline": {
+          "points": "s|oebBeb__M_Q~C",
+          "precision": 6,
+          "length": 2
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 10.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 23017790,
+         "fromOsmNode": 5402949045,
+         "toOsmNode": 1696739690,
+         "polyline": {
+          "points": "snpebBe}~~LwDhA",
+          "precision": 6,
+          "length": 2
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 30.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 23017790,
+         "fromOsmNode": 1696739690,
+         "toOsmNode": 6374425367,
+         "polyline": {
+          "points": "ktpebB{z~~LgOxF",
+          "precision": 6,
+          "length": 2
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 249.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 23017790,
+         "fromOsmNode": 6374425367,
+         "toOsmNode": 1696721975,
+         "polyline": {
+          "points": "sdqebBas~~L}F`C{^lOoGzC}HrEcNrLgDrCmEtCeFzBmF~Ae_@nK",
+          "precision": 6,
+          "length": 11
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 151.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 23017790,
+         "fromOsmNode": 1696721975,
+         "toOsmNode": 903482868,
+         "polyline": {
+          "points": "ohuebBwh|~LkDx@oD^yFLkE_@eFuAcZgJeViI",
+          "precision": 6,
+          "length": 8
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 158.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 23017790,
+         "fromOsmNode": 903482868,
+         "toOsmNode": 248175183,
+         "polyline": {
+          "points": "a{webBw~|~LaNeFyIyCaDo@aDUgJUaKNg[`B",
+          "precision": 6,
+          "length": 8
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 5.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 27917005,
+         "fromOsmNode": 248175183,
+         "toOsmNode": 7611367639,
+         "polyline": {
+          "points": "srzebBaj}~LaBH",
+          "precision": 6,
+          "length": 2
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 533.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 27917005,
+         "fromOsmNode": 7611367639,
+         "toOsmNode": 306455897,
+         "polyline": {
+          "points": "uuzebBwi}~Lmq@hCaz@lCqJz@yJzBqt@nSqg@vMo_@vI_TxDsEZmAMsAi@uAuA",
+          "precision": 6,
+          "length": 13
+         },
+         "streetName": "K 13",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 136.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 124807977,
+         "fromOsmNode": 306455897,
+         "toOsmNode": 1800478761,
+         "polyline": {
+          "points": "q|cfbB_k{~LmJb^}Lld@gFrQgGzP",
+          "precision": 6,
+          "length": 5
+         },
+         "streetName": "K 38",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 146.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 168863199,
+         "fromOsmNode": 1800478761,
+         "toOsmNode": 1800478758,
+         "polyline": {
+          "points": "meefbB}ax~Lhd@jm@r[x`@",
+          "precision": 6,
+          "length": 3
+         },
+         "streetName": "",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 259.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "osmWay": 681261543,
+         "fromOsmNode": 1800478758,
+         "toOsmNode": 6379636866,
+         "polyline": {
+          "points": "occfbBwqu~LvXva@hc@xvAzElIhHjNvPhY",
+          "precision": 6,
+          "length": 6
+         },
+         "streetName": "",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        },
+        {
+         "relativeDirection": "CONTINUE",
+         "distance": 29.0,
+         "fromLevel": 0.0,
+         "toLevel": 0.0,
+         "fromOsmNode": 6379636866,
+         "polyline": {
+          "points": "oc`fbBacp~LjD`FzBjIVnB",
+          "precision": 6,
+          "length": 4
+         },
+         "streetName": "",
+         "exit": "",
+         "stayOn": false,
+         "area": false,
+         "toll": false
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "itineraries": [],
+   "previousPageCursor": "",
+   "nextPageCursor": ""
+  }
+ },
+ {
+  "request": {
+   "path": "/api/v1/one-to-many",
+   "params": {
+    "one": "52.00643;7.332764",
+    "many": "52.0077866;7.332764,52.0073892;7.3343118,52.00643;7.334953,52.0054708;7.3343118,52.0050734;7.332764,52.0054708;7.3312162,52.00643;7.330575,52.0073892;7.3312162",
+    "mode": "WALK",
+    "max": "900",
+    "maxMatchingDistance": "25",
+    "arriveBy": "false"
+   }
+  },
+  "status": 200,
+  "ms": 56,
+  "body": [
+   {
+    "duration": 168.0
+   },
+   {
+    "duration": 210.0
+   },
+   {
+    "duration": 242.0
+   },
+   {
+    "duration": 202.0
+   },
+   {
+    "duration": 151.0
+   },
+   {
+    "duration": 164.0
+   },
+   {
+    "duration": 417.0
+   },
+   {
+    "duration": 156.0
+   }
+  ]
+ },
+ {
+  "request": {
+   "path": "/api/v1/one-to-many",
+   "params": {
+    "one": "52.01843;7.332764",
+    "many": "52.0197866;7.332764,52.0193892;7.3343122,52.01843;7.3349536,52.0174708;7.3343122,52.0170734;7.332764,52.0174708;7.3312158,52.01843;7.3305744,52.0193892;7.3312158",
+    "mode": "WALK",
+    "max": "900",
+    "maxMatchingDistance": "25",
+    "arriveBy": "false"
+   }
+  },
+  "status": 200,
+  "ms": 56,
+  "body": [
+   {
+    "duration": 169.0
+   },
+   {
+    "duration": 297.0
+   },
+   {
+    "duration": 327.0
+   },
+   {},
+   {},
+   {
+    "duration": 388.0
+   },
+   {
+    "duration": 290.0
+   },
+   {
+    "duration": 173.0
+   }
+  ]
+ }
+]

@@ -66,10 +66,11 @@ private val MARK_WIDTH = 4.dp
 /** What the band shows, in words for screen readers: transfers, cycling and walking. */
 private fun TransitConnection.bandSummary() = buildList {
     if (rides.isNotEmpty()) add(if (transfers == 1) "1 Umstieg" else "$transfers Umstiege")
-    fun way(meters: Double, name: String, seconds: Long) =
-        add(listOfNotNull(stepDistanceLabel(meters), name, "(${spokenMinutes(seconds)})").joinToString(" "))
-    if (legs.any { it.cycling }) way(cycleMeters, if (rented) "Leihrad" else "Rad", cycleSeconds)
-    if (legs.any { it.walking }) way(walkMeters, "Fußweg", walkSeconds)
+    fun way(meters: Double, name: String, seconds: Long) {
+        if (meters > 0 || seconds > 0) add(listOfNotNull(stepDistanceLabel(meters), name, "(${spokenMinutes(seconds)})").joinToString(" "))
+    }
+    way(cycleMeters, if (rented) "Leihrad" else "Rad", cycleSeconds)
+    way(walkMeters, "Fußweg", walkSeconds)
 }.joinToString(" · ")
 
 /**

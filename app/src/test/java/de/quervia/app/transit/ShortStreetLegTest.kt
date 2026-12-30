@@ -28,8 +28,8 @@ class ShortStreetLegTest {
 
     private val start = Instant.parse("2026-11-18T07:00:00Z")
 
-    private fun leg(mode: String, meters: Double, rental: Rental? = null) =
-        TransitLeg(mode, null, null, null, null, null, null, start, start.plusSeconds(120), meters, emptyList(), rental = rental)
+    private fun leg(mode: String, meters: Double, rental: Rental? = null, seconds: Long = 120) =
+        TransitLeg(mode, null, null, null, null, null, null, start, start.plusSeconds(seconds), meters, emptyList(), rental = rental)
 
     private fun connection(vararg legs: TransitLeg) = TransitConnection(start, start.plusSeconds(120), legs.toList())
 
@@ -61,5 +61,10 @@ class ShortStreetLegTest {
     @Test fun theLineBandReadsOutNoLengthOfZero() {
         band(leg("WALK", 3.0), leg("BICYCLE", 2.0), leg("WALK", 0.0))
         compose.onNodeWithTag("lineBand").assertContentDescriptionEquals("Rad (2 Minuten) · Fußweg (4 Minuten)")
+    }
+
+    @Test fun theLineBandReadsOutNoWalkOrRideWithoutLengthAndTime() {
+        band(leg("BICYCLE", 0.0, seconds = 0), leg("WALK", 0.0, seconds = 0), leg("TRAM", 2_000.0))
+        compose.onNodeWithTag("lineBand").assertContentDescriptionEquals("0 Umstiege")
     }
 }

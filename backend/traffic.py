@@ -561,16 +561,15 @@ def roadworks(situation, now):
     overall = child(situation, "situationExtension", "situationExtended", "overallSituation")
     for record in sites:
         try:
-            siblings = [other for other in sites if other is not record]
             others = caused.get(record.get("id"), []) if record.get("id") else []
-            report = site_report(record, siblings, others, overall, now)
+            report = site_report(record, len(sites) == 1, others, overall, now)
         except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError):
             report = Report(NOTICE, (ALWAYS,), record.get("id"))
         if report:
             yield report
 
 
-def site_report(record, siblings, others, overall, now):
+def site_report(record, only, others, overall, now):
     """The report of one site; None when it does not hold within HORIZON or does not concern cars."""
     times = works_windows(record)
     soon = tuple((since, until) for since, until in times if since < until and since <= now + HORIZON and until > now)
@@ -587,14 +586,12 @@ def site_report(record, siblings, others, overall, now):
     site = nrw_works.Site(
         own=remark(record, "roadworksName"),
         whole=whole,
-        only=not siblings,
+        only=only,
         sort=remark(record, "roadworksType"),
         layout=text(record, "roadworksExtension", "roadworksExtended", "roadworksLayout") or "",
         lanes=text(record, "impact", "impactExtension", "impactExtended", "laneStatusCoded") or "",
         shut=bool(shut),
         disputed=bool(given) and not shut,
-        siblings=" ".join(f"{remark(other, 'roadworksName') or ''} {road_number(other) or ''}" for other in siblings),
-        number=road_number(record),
         start=epoch(text(spec, "overallStartTime"), -math.inf),
         end=epoch(text(spec, "overallEndTime"), math.inf),
         written=epoch(text(record, "situationRecordVersionTime"), -math.inf),
@@ -606,7 +603,7 @@ def site_report(record, siblings, others, overall, now):
     if report.text is None or way_of(record) is None:
         return report
     marked = text(child(record, "groupOfLocations"), *RELATIVE) == "both" and len(shut) == len(given)
-    return placed_works(report, record, shut if closed else [line for line in lines.values() if line], marked, site.number)
+    return placed_works(report, record, shut if closed else [line for line in lines.values() if line], marked, road_number(record))
 
 
 def works_windows(record):
@@ -785,6 +782,9 @@ NRW = (5.8, 50.2, 9.6, 52.6)
 # same works to different ends. No further than a route may run beside a closure (services.LINE_NEAR).
 ALONG = 20
 REPEATED = 0.8
+# Beside so short a stretch in metres it runs only this close on average (services.LINE_SHORT and LINE_CLOSE).
+SHORT = 30
+CLOSE = 10
 
 
 def in_nrw(item):
@@ -816,14 +816,18 @@ class Listed(NamedTuple):
         if self.road and other.road and self.road != other.road.replace(" ", ""):
             return False
         directed = rank == CLOSURE and not other.both
-        count = near = 0
+        aside = []
         for a, b in itertools.pairwise(self.line):
             steps = math.ceil(metres(a, b) / ALONG)
             for step in range(steps):
                 place = [a[0] + (b[0] - a[0]) * step / steps, a[1] + (b[1] - a[1]) * step / steps]
-                count += 1
-                near += any(alike((a, b), way, directed) and beside(place, *way) for way in itertools.pairwise(other.line))
-        return near >= REPEATED * count
+                ways = (way for way in itertools.pairwise(other.line) if alike((a, b), way, directed))
+                aside.append(min((distance(place, *way) for way in ways), default=math.inf))
+        near = [value for value in aside if value <= ALONG]
+        if not near or len(near) < REPEATED * len(aside):
+            return False
+        together = sum(itertools.starmap(metres, itertools.pairwise(self.line))) * len(near) / len(aside)
+        return together >= SHORT or sum(near) / len(near) <= CLOSE
 
 
 def alike(way, other, directed):
@@ -834,13 +838,13 @@ def alike(way, other, directed):
     return (along if directed else abs(along)) >= math.hypot(ax, ay) * math.hypot(bx, by) * math.sqrt(0.5)
 
 
-def beside(place, a, b):
-    """Whether the place lies within ALONG metres of the stretch from a to b."""
+def distance(place, a, b):
+    """Metres from the place to the stretch from a to b."""
     across = 111200 * math.cos(math.radians(place[1]))
     (ax, ay), (bx, by) = (((lon - place[0]) * across, (lat - place[1]) * 111200) for lon, lat in (a, b))
     square = (bx - ax) ** 2 + (by - ay) ** 2
     share = min(1, max(0, -(ax * (bx - ax) + ay * (by - ay)) / square)) if square else 0
-    return math.hypot(ax + share * (bx - ax), ay + share * (by - ay)) <= ALONG
+    return math.hypot(ax + share * (bx - ax), ay + share * (by - ay))
 
 
 def keep_fetching(path, points, stopped, clock=time.time, url=FEED_URL, read=snapshot, convert=renewed):

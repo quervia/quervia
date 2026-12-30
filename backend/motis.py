@@ -1266,11 +1266,15 @@ class MotisRouter:
             raise Unavailable("transit") from error
 
 
+def degrees_spanned(lat: float, meters: float) -> tuple[float, float]:
+    """How many degrees of latitude and of longitude meters are at this latitude."""
+    return meters / 110_574, meters / (111_320 * max(MIN_COS_LAT, math.cos(math.radians(lat))))
+
+
 def around(location: Location, meters: float) -> dict[str, str]:
     """MOTIS' map box reaching meters to each side of location, clamped to valid geographic bounds."""
     lat, lon = location["lat"], location["lon"]
-    dlat = meters / 110_574
-    dlon = meters / (111_320 * max(MIN_COS_LAT, math.cos(math.radians(lat))))
+    dlat, dlon = degrees_spanned(lat, meters)
     south, north = max(-90.0, lat - dlat), min(90.0, lat + dlat)
     west, east = max(-180.0, lon - dlon), min(180.0, lon + dlon)
     return {"min": f"{south},{west}", "max": f"{north},{east}"}
@@ -1279,7 +1283,7 @@ def around(location: Location, meters: float) -> dict[str, str]:
 def places_around(location: Location, meters: float) -> list[Location]:
     """The eight places this far from location, from the north clockwise."""
     lat, lon = location["lat"], location["lon"]
-    dlat, dlon = meters / 110_574, meters / (111_320 * max(MIN_COS_LAT, math.cos(math.radians(lat))))
+    dlat, dlon = degrees_spanned(lat, meters)
     return [
         {"lat": round(lat + dlat * math.cos(angle), 7), "lon": round(lon + dlon * math.sin(angle), 7)}
         for angle in (math.radians(degrees) for degrees in range(0, 360, 45))

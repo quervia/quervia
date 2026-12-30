@@ -24,8 +24,7 @@ BONN_HBF = {"lat": 50.7320436, "lon": 7.0967647}
 
 def exchange(name):
     """All that was asked of MOTIS for one walk, and what it answered, recorded on 30.12.2026."""
-    path = FIXTURES / "walks" / f"{name}.json"
-    return json.loads(path.read_text()) if path.exists() else []
+    return json.loads((FIXTURES / "walks" / f"{name}.json").read_text())
 
 
 def point(text):
@@ -60,9 +59,8 @@ class WalkingTestCase(GatewayTestCase):
                 return recording["status"], recording["body"]
         return 500, {"error": "not recorded"}
 
-    def walk(self, name, *more):
-        self.recordings = {each: recorded(f"walk_{each}") for each in (name, *more)}
-        self.exchange = exchange(name)
+    def walk(self, name):
+        self.recordings = {name: recorded(f"walk_{name}")}
         params = self.recordings[name]["request"]["params"]
         return self.post({"start": point(params["fromPlace"]), "destination": point(params["toPlace"]), "mode": "walk"})
 
@@ -97,7 +95,7 @@ class WalkingRouteTest(WalkingTestCase):
     def test_the_steps_cover_every_recorded_walk_from_its_start_to_its_end(self):
         for path in sorted(FIXTURES.glob("walk_*.json")):
             name = path.stem.removeprefix("walk_")
-            if name in ("bonn_koeln", "bonn_koeln_quicker", "helgoland_duene", "helgoland_duene_quicker", "same_place"):
+            if name == "same_place":
                 continue
             with self.subTest(name):
                 _, route = self.walk(name)
@@ -247,7 +245,7 @@ class FarEndsTest(WalkingTestCase):
 class NoWalkTest(WalkingTestCase):
     def test_a_walk_over_six_hours_is_too_far(self):
         # MOTIS finds nothing within its limit, and a walk only when asked at a quicker pace.
-        self.assertEqual((422, {"error": "too_far"}), self.walk("bonn_koeln", "bonn_koeln_quicker"))
+        self.assertEqual((422, {"error": "too_far"}, None), self.replay("bonn_koeln"))
         self.assertEqual(2, len(self.plans()))
 
     def test_points_further_apart_than_six_hours_straight_ahead_are_too_far_without_asking(self):
@@ -256,7 +254,7 @@ class NoWalkTest(WalkingTestCase):
         self.assertEqual([], self.motis_requests)
 
     def test_an_island_without_a_way_to_it_has_no_route(self):
-        self.assertEqual((422, {"error": "no_route"}), self.walk("helgoland_duene", "helgoland_duene_quicker"))
+        self.assertEqual((422, {"error": "no_route"}, None), self.replay("helgoland_duene"))
 
     def test_points_outside_the_area_are_named_without_asking(self):
         paris, koeln = point("48.8584,2.2945"), point("50.9413,6.9583")

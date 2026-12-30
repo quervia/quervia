@@ -22,33 +22,37 @@ class InOneTurnTest {
         RegexOption.MULTILINE
     ).findAll(source).map { it.groupValues[1] }.toSet()
 
+    private val libraryImport = Regex("""^import \Q$library\E(\w+)""")
+    private val testThreadCall = Regex("""\b(fetchSemanticsNode|assertExists|assertIsDeactivated|printToString|printToLog)\(""")
+    private val member = Regex("""\.(config|children)\b(?!\()""")
+    private val bareMember = Regex("""(?<![\w."])(config|children)\b(?!\()""")
+    private val call = Regex("""\.(\w+)\s*[({]""")
+    private val libraryName = Regex("(perform|assert)[A-Z].*|requestFocus|get.*Bounds.*InRoot")
+    private val readOnlyOnFailure = setOf("assertDoesNotExist", "assertCountEquals")
+
     /**
-     * What in [line] reads a node on the test's thread; null when nothing does. [variables] are the names the file gives its own
-     * variables: elsewhere a bare `config` or `children` is the node's, inside a function of the node.
+     * What in [line] reads a node on the test's thread; null when nothing does. A bare `config` or `children` counts as the node's,
+     * read inside a function of the node, so no variable in the device tests has these names.
      */
-    private fun pastInOneTurn(line: String, variables: Set<String> = emptySet()): String? {
+    private fun pastInOneTurn(line: String): String? {
         val code = line.substringBefore("//").trim()
-        fun first(pattern: String) = Regex(pattern).find(code)?.groupValues?.get(1)
+        fun first(pattern: Regex) = pattern.find(code)?.groupValues?.get(1)
         return when {
             code.startsWith("*") || code.startsWith("/*") -> null
-            code.startsWith("import ") -> first("""^import \Q$library\E(\w+)""")?.takeIf { it in replaced || isLibraryCall(it) }
-            else -> first("""\b(fetchSemanticsNode|assertExists|assertIsDeactivated|printToString|printToLog)\(""")
-                ?: first("""\.(config|children)\b(?!\()""")?.takeUnless { "ViewGroup" in code }
-                ?: first("""(?<![\w."])(config|children)\b(?!\()""")?.takeUnless { it in variables }
-                ?: Regex("""\.(\w+)\s*[({]""").findAll(code).map { it.groupValues[1] }.firstOrNull(::isLibraryCall)
+            code.startsWith("import ") -> first(libraryImport)?.takeIf { it in replaced || isLibraryCall(it) }
+            else -> first(testThreadCall)
+                ?: first(member)?.takeUnless { "ViewGroup" in code }
+                ?: first(bareMember)
+                ?: call.findAll(code).map { it.groupValues[1] }.firstOrNull(::isLibraryCall)
         }
     }
 
     /** An action or assertion of the library without a counterpart here. The two exceptions read a node only once they have failed. */
-    private fun isLibraryCall(name: String) = Regex("(perform|assert)[A-Z].*|requestFocus|get.*Bounds.*InRoot").matches(name) &&
-        name !in declared &&
-        name !in setOf("assertDoesNotExist", "assertCountEquals")
+    private fun isLibraryCall(name: String) = libraryName.matches(name) && name !in declared && name !in readOnlyOnFailure
 
     @Test fun deviceTestsReadTheScreenInOneTurnOfTheMainThread() {
         val found = sources.flatMap { file ->
-            val lines = file.readLines()
-            val variables = setOf("config", "children").filter { name -> lines.any { "val $name =" in it } }.toSet()
-            lines.mapIndexedNotNull { at, line -> pastInOneTurn(line, variables)?.let { "${file.name}:${at + 1}: $it" } }
+            file.readLines().mapIndexedNotNull { at, line -> pastInOneTurn(line)?.let { "${file.name}:${at + 1}: $it" } }
         }
         assertTrue("no device tests found", sources.size > 10)
         assertTrue("Past InOneTurn.kt, use or add a function there:\n" + found.joinToString("\n"), found.isEmpty())

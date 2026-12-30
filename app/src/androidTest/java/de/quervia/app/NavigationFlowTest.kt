@@ -929,7 +929,8 @@ private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnly
         onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Start", substring = false)).assertIsDisplayed()
         val second = onAllNodes(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")).fetchSemanticsNodes()
         second.filter { it.placedAll() }.forEach { node ->
-            assertTrue(node.readConfig()[text].joinToString(), node.readConfig()[text].joinToString().contains("Venloer Straße"))
+            val said = node.readConfig()[text].joinToString()
+            assertTrue(said, said.contains("Venloer Straße"))
         }
     }
     turnTo(scenario, across = false)
@@ -1113,10 +1114,10 @@ internal fun ComposeTestRule.awaitKeyboardGone(scenario: ActivityScenario<MainAc
 private fun ActivityScenario<MainActivity>.typesOnHardwareKeyboard(): Boolean {
     var hardware = false
     onActivity {
-        val config = it.resources.configuration
+        val configuration = it.resources.configuration
         val showsSoftAnyway = Settings.Secure.getInt(it.contentResolver, "show_ime_with_hard_keyboard", 0) == 1
-        hardware = config.keyboard == Configuration.KEYBOARD_QWERTY &&
-            config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO &&
+        hardware = configuration.keyboard == Configuration.KEYBOARD_QWERTY &&
+            configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO &&
             !showsSoftAnyway
     }
     return hardware
@@ -1242,7 +1243,7 @@ internal fun ComposeTestRule.inView(node: SemanticsNodeInteraction): SemanticsNo
  * no list stays as it is.
  */
 internal fun ComposeTestRule.scrolledBy(node: SemanticsNodeInteraction, distance: (SemanticsNode) -> Float): SemanticsNodeInteraction {
-    val scroller = node.fetchNode().ancestor { SemanticsActions.ScrollBy in it.readConfig() } ?: return node
+    val scroller = node.fetchNode().ancestor(hasScrollAction()::matches) ?: return node
     node.performScrollTo()
     inOneTurn {
         val by = distance(scroller)

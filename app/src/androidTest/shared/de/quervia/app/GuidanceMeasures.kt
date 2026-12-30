@@ -71,7 +71,7 @@ internal abstract class GuidanceMeasures {
     /** Across, the rows between head and foot scroll in the column: the node is scrolled into view there; upright nothing scrolls. */
     protected fun SemanticsNodeInteraction.inColumn(): SemanticsNodeInteraction {
         if (!across()) return this
-        return if (fetchNode().ancestor { SemanticsActions.ScrollBy in it.readConfig() } != null) performScrollTo() else this
+        return if (fetchNode().ancestor(hasScrollAction()::matches) != null) performScrollTo() else this
     }
 
     /**

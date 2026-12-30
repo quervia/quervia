@@ -27,9 +27,9 @@ internal class AccessibilityFlowTest : AccessibilityTestBase() {
     private var launchedAt = ""
     private val lifecycle = ActivityLifecycleCallback { activity, stage ->
         if (activity is MainActivity && stage != Stage.PRE_ON_CREATE) {
-            val config = activity.resources.configuration
+            val configuration = activity.resources.configuration
             trace(
-                "${System.identityHashCode(activity)} $stage font=${config.fontScale} orientation=${config.orientation} " +
+                "${System.identityHashCode(activity)} $stage font=${configuration.fontScale} orientation=${configuration.orientation} " +
                     "changing=${activity.changingConfigurations} finishing=${activity.isFinishing}"
             )
         }
@@ -84,8 +84,8 @@ internal class AccessibilityFlowTest : AccessibilityTestBase() {
     }
 
     private fun launchAndPlan(): ActivityScenario<MainActivity> {
-        val config = application.resources.configuration
-        trace("Launch originalFont=$fontScale appFont=${config.fontScale} orientation=${config.orientation}")
+        val configuration = application.resources.configuration
+        trace("Launch originalFont=$fontScale appFont=${configuration.fontScale} orientation=${configuration.orientation}")
         launchedAt = "%.3f".format(java.util.Locale.ROOT, System.currentTimeMillis() / 1000.0)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }

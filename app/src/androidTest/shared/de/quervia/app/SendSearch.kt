@@ -19,11 +19,11 @@ internal fun ComposeTestRule.sendSearch(field: String) {
     val node = onAllNodesWithTag(field).fetchSemanticsNodes().single()
     runOnUiThread {
         assertTrue("$field: gone", node.layoutInfo.isAttached)
-        val config = node.readConfig()
-        assertEquals("$field: no search key", ImeAction.Search, config.getOrNull(SemanticsProperties.ImeAction))
-        assertFalse("$field: disabled", SemanticsProperties.Disabled in config)
-        assertEquals("$field: not focused", true, config.getOrNull(SemanticsProperties.Focused))
-        val send = checkNotNull(config.getOrNull(SemanticsActions.OnImeAction)?.action) { "$field: no IME action" }
+        val semantics = node.readConfig()
+        assertEquals("$field: no search key", ImeAction.Search, semantics.getOrNull(SemanticsProperties.ImeAction))
+        assertFalse("$field: disabled", SemanticsProperties.Disabled in semantics)
+        assertEquals("$field: not focused", true, semantics.getOrNull(SemanticsProperties.Focused))
+        val send = checkNotNull(semantics.getOrNull(SemanticsActions.OnImeAction)?.action) { "$field: no IME action" }
         assertTrue("$field: IME action not handled", send())
     }
 }

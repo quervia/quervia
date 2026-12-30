@@ -7,7 +7,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -1534,7 +1533,7 @@ class TransitFlowTest {
             }
             if (compose.besideColumn() != null) return
             val details = compose.onNodeWithTag("legDetails", useUnmergedTree = true).fetchNode()
-            val viewport = details.ancestor { androidx.compose.ui.semantics.SemanticsActions.ScrollBy in it.readConfig() }!!.boundsInRoot
+            val viewport = details.ancestor(hasScrollAction()::matches)!!.boundsInRoot
             // A stop row clears its semantics down to "stopTime", so its "courseRow" tag is gone; the list's own course is not this one.
             val rows = compose.onAllNodes(
                 (hasTestTag("courseRow") or hasTestTag("stopTime")) and hasAnyAncestor(hasTestTag("legDetails")),

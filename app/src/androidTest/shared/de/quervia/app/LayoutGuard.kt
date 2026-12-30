@@ -141,22 +141,22 @@ private fun composeRoots(view: View): List<ViewRootForTest> = when {
 private fun textsOf(root: SemanticsNode): List<ShownText> {
     val found = mutableListOf<ShownText>()
     fun visit(node: SemanticsNode, scrolls: Boolean) {
-        val config = node.readConfig()
+        val semantics = node.readConfig()
         val scroller = scrolls ||
-            SemanticsActions.ScrollBy in config ||
-            SemanticsProperties.VerticalScrollAxisRange in config ||
-            SemanticsProperties.HorizontalScrollAxisRange in config
-        val text = config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
-        val drawn = SemanticsActions.GetTextLayoutResult in config && SemanticsProperties.HideFromAccessibility !in config
+            SemanticsActions.ScrollBy in semantics ||
+            SemanticsProperties.VerticalScrollAxisRange in semantics ||
+            SemanticsProperties.HorizontalScrollAxisRange in semantics
+        val text = semantics.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+        val drawn = SemanticsActions.GetTextLayoutResult in semantics && SemanticsProperties.HideFromAccessibility !in semantics
         if (text.isNotBlank() && drawn && node.layoutInfo.isPlaced) {
             val shown = node.boundsInWindow
             if (shown.width > 0f && shown.height > 0f) {
-                val layout = mutableListOf<TextLayoutResult>().also { config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }
+                val layout = mutableListOf<TextLayoutResult>().also { semantics[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }
                 found += ShownText(node, text, shown, layout.singleOrNull(), scroller)
             }
         }
         // Below clearAndSetSemantics stand only stand-ins (an invisible text holding a height) and parts read as one.
-        if (!config.isClearingSemantics) node.readChildren().forEach { visit(it, scroller) }
+        if (!semantics.isClearingSemantics) node.readChildren().forEach { visit(it, scroller) }
     }
     visit(root, false)
     return found

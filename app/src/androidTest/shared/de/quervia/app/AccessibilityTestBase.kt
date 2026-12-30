@@ -83,16 +83,18 @@ internal abstract class AccessibilityTestBase {
         application.testClock = null
     }
 
-    protected fun unnamedControls(): List<String> = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
-        val config = node.readConfig()
-        val spoken = listOfNotNull(
-            config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text },
-            config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(),
-            config.getOrNull(SemanticsProperties.EditableText)?.text,
-            config.getOrNull(SemanticsActions.OnClick)?.label
-        ) + node.readChildren().mapNotNull { child -> child.readConfig().getOrNull(SemanticsProperties.Text)?.joinToString { it.text } }
-        spoken.all { it.isBlank() }
-    }.map(SemanticsNode::toString)
+    protected fun unnamedControls(): List<String> = inOneTurn {
+        compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            val semantics = node.readConfig()
+            val spoken = listOfNotNull(
+                semantics.getOrNull(SemanticsProperties.Text)?.joinToString { it.text },
+                semantics.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(),
+                semantics.getOrNull(SemanticsProperties.EditableText)?.text,
+                semantics.getOrNull(SemanticsActions.OnClick)?.label
+            ) + node.readChildren().mapNotNull { child -> child.readConfig().getOrNull(SemanticsProperties.Text)?.joinToString { it.text } }
+            spoken.all { it.isBlank() }
+        }.map(SemanticsNode::toString)
+    }
 
     /** How the one text under [tag] is laid out. */
     protected fun textLayout(tag: String) = mutableListOf<TextLayoutResult>().also {

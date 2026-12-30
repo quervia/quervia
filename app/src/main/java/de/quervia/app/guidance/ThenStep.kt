@@ -33,5 +33,5 @@ internal fun thenSteps(
     )
 }
 
-/** [distanceLabel] for the way to a step; null where it would round to "0 m". */
+/** [distanceLabel] for a stretch or the way to something ahead; null where it would read "0 m". */
 internal fun stepDistanceLabel(meters: Double): String? = if (DistanceSteps.fine(meters) > 0) distanceLabel(meters) else null

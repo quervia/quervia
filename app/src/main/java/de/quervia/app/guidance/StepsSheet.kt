@@ -288,7 +288,9 @@ private fun RouteSteps(navigation: Navigation) {
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(Glyphs.turn(step.turn), contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(distanceLabel(meters), style = Quervia.type.body, fontWeight = FontWeight.Bold, modifier = Modifier.width(distanceWidth))
+            // Before the first position these are the steps' own lengths; afterwards how far ahead they are, where 0 m holds.
+            val distance = if (progress == null) stepDistanceLabel(meters).orEmpty() else distanceLabel(meters)
+            Text(distance, style = Quervia.type.body, fontWeight = FontWeight.Bold, modifier = Modifier.width(distanceWidth))
             Text(
                 if (step.turn == Turn.ARRIVE) navigation.destination ?: "Ziel" else step.withJunction(onFoot),
                 style = Quervia.type.body,

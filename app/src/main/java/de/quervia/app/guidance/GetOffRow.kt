@@ -38,7 +38,7 @@ internal fun GetOffRow(connection: TransitConnection, transit: TransitProgress, 
     TransferStrip(
         transferStrip(connection, transit, stage, next, now),
         walkTo = legs[next].from?.name?.takeIf { meters >= 1.0 },
-        walk = "${minutes(between.walkSeconds())}$SEP${distanceLabel(meters)}"
+        walk = listOfNotNull(minutes(between.walkSeconds()), stepDistanceLabel(meters)).joinToString(SEP)
     )
 }
 

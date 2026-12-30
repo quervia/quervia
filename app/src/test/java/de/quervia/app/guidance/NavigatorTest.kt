@@ -199,6 +199,8 @@ class NavigatorTest {
         assertEquals(60.0, past.remainingSeconds, 2.0)
         assertNull(past.jam)
         assertEquals("Stau in 5,0 km auf der A 59 · 6 Min. länger", jamLabel(start.jam!!))
+        // A distance that would read "0 m" is left out, as inside the jam.
+        assertEquals("Stau auf der A 59 · 6 Min. länger", jamLabel(JamAhead(jammed.jams!!.single(), 2.0)))
     }
 
     @Test fun theNextIncidentIsTheFirstNotYetPassedAndAClosureOnTheRouteOutweighsOneAvoided() {

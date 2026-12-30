@@ -707,6 +707,8 @@ class RoadworksTest(unittest.TestCase):
         # The text and the lanes contradict each other.
         self.assertEqual("notice", self.sort(site("Vollsperrung des Brückenbauwerkes", "1 + 1", "uo", ())))
         self.assertEqual("notice", self.sort(site("Vollsperrung Rümmecketal", "1 + 0", "wx", ())))
+        self.assertEqual("notice", self.sort(site("Vollsperrung Hafenstraße", None, "uo", ())))
+        self.assertEqual("notice", self.sort(site("Vollsperrung Hafenstraße", "0 + 1", None, ())))
         self.assertEqual("notice", self.sort(site("Erneuerung einer Wasserleitung", shut=())))
 
     def test_the_text_decides_where_no_lanes_are_given(self):
@@ -726,6 +728,7 @@ class RoadworksTest(unittest.TestCase):
             "Vollsperrung Boserother Str. als Wanderbaustelle",
             "Vollsperrung Parkplatz An der Steinert",
             "Vollsperrung für Lkw",
+            "Vollsperrung für Fahrzeuge über 3,5 t",
             "Vollsperrung nachts",
             "Aufhebung der Vollsperrung",
             "Dollendorf, absolute Halteverbote Heisterbacher Straße",

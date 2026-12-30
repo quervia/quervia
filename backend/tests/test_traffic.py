@@ -69,8 +69,8 @@ def incidents(body, points, now, cities=()):
 
 class Mobilithek:
     """Stands in for realtime.fetch: one delivery per call until they run out, unchanged for a matching ETag; an exception is
-    raised, and None is an unchanged one whatever was asked. The clock moves on by step after each round
-    and stops the fetcher at the end."""
+    raised, and None is an unchanged one whatever was asked. The clock moves on by step after each round and stops the fetcher
+    at the end."""
 
     def __init__(self, deliveries, start, step=60, rounds=None):
         self.deliveries, self.now, self.step = list(deliveries), start, step
@@ -460,11 +460,9 @@ class IncidentsTest(unittest.TestCase):
         end = body.index("</situation>", start) + len("</situation>")
         copy = re.sub(r'id="[^"]*"', 'id="copy"', body[start:end], count=1)
         doubled = (body[:end] + copy + body[end:]).encode()
-        once = incidents(self.SAMPLE, self.A4, datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp())
-        twice = incidents(doubled, self.A4, datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp())
-        self.assertEqual(once, twice)
-        # A city's report under the copy's id is the same report, wherever the city places it.
         now = datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp()
+        self.assertEqual(incidents(self.SAMPLE, self.A4, now), incidents(doubled, self.A4, now))
+        # A city's report under the copy's id is the same report, wherever the city places it.
         moved = re.sub(r"<(latitude|longitude)>(\d+)", r"<\1>1", copy)
         city = (body[:start] + moved + body[body.rindex("</situation>") + len("</situation>") :]).encode()
         once = incidents(self.SAMPLE, {}, now)

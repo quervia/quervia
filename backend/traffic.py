@@ -223,7 +223,7 @@ def windows(record):
     if status != "definedByValidityTimeSpec":
         return []
     spec = child(validity, "validityTimeSpecification")
-    start, end = moment(text(spec, "overallStartTime")), moment(text(spec, "overallEndTime"))
+    start, end = epoch(text(spec, "overallStartTime"), None), epoch(text(spec, "overallEndTime"), math.inf)
     if start is None:
         return []
     periods = [element for element in spec if siri.local(element.tag) == "validPeriod"]
@@ -232,14 +232,8 @@ def windows(record):
         siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") and not unrestricted(part) for period in periods for part in period
     ):
         return []
-    named = [(moment(text(period, "startOfPeriod")), moment(text(period, "endOfPeriod"))) for period in periods] or [(None, None)]
-    return [
-        (
-            max(start.timestamp(), since.timestamp() if since else -math.inf),
-            min(end.timestamp() if end else math.inf, until.timestamp() if until else math.inf),
-        )
-        for since, until in named
-    ]
+    named = [(epoch(text(period, "startOfPeriod"), -math.inf), epoch(text(period, "endOfPeriod"), math.inf)) for period in periods]
+    return [(max(start, since), min(end, until)) for since, until in named or [ALWAYS]]
 
 
 ALWAYS = (-math.inf, math.inf)
@@ -255,10 +249,12 @@ def unrestricted(part):
     )
 
 
-def moment(value):
-    """The time, read as UTC when it names no offset."""
+def epoch(value, missing):
+    """The time in epoch seconds, read as UTC when it names no offset; missing when there is none."""
     found = siri.moment(value)
-    return found.replace(tzinfo=UTC) if found is not None and found.tzinfo is None else found
+    if found is None:
+        return missing
+    return (found if found.tzinfo else found.replace(tzinfo=UTC)).timestamp()
 
 
 def description(record):

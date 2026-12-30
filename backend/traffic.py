@@ -21,7 +21,7 @@ one already covers (same situation id, or both ends within about 100 m in the sa
 
 NRW's own publication of the works off its motorways (ROADWORKS_SUBSCRIPTION, off unless set) adds the county and municipal
 roads, every five minutes. It marks a road closed on one side like one closed altogether, so there the text and the lanes left
-decide what closes a road (closes()); everything else is a notice.
+decide what closes a road (nrw_works.py); everything else is a notice.
 
 Every delivery is read once, when it arrives, as a stream and one delivery at a time. Kept is only what can be published within
 HORIZON, together with the times it holds; what holds now is chosen from that every minute, also while a delivery stays
@@ -47,6 +47,7 @@ import zipfile
 from datetime import UTC, datetime
 from typing import NamedTuple
 
+import nrw_works
 import realtime
 import siri
 
@@ -478,18 +479,18 @@ def read_incidents(body, points, now, national=False):
     """The publication's closures and notices that hold now or begin within HORIZON, a list of reports per situation: a closed
     carriageway is a closure; roadworks, an accident, an obstruction or congestion on a B, L or K road is a notice. National
     reports are compared with others by their own ends rather than by the table's points."""
-    return kept_reports([reports(situation, points, now, national)] for situation in situations(body))
+    return kept_reports(reports(situation, points, now, national) for situation in situations(body))
 
 
 def read_roadworks(body, now):
     """The same of NRW's works, where a situation may hold several sites, each a report of its own."""
-    return kept_reports(([report] for report in roadworks(situation, now)) for situation in situations(body))
+    return kept_reports([report] for situation in situations(body) for report in roadworks(situation, now))
 
 
-def kept_reports(delivery):
-    """The reports of a delivery, given per situation as groups of which one report speaks at a time, within MAX_KEPT."""
+def kept_reports(groups):
+    """The reports of a delivery, in groups of which one report speaks at a time, within MAX_KEPT."""
     found, size = [], 0
-    for group in itertools.chain.from_iterable(delivery):
+    for group in groups:
         kept, counted = [], set()
         for report in group:
             # About what the objects of a report take; the records of a situation share its id and equal texts.
@@ -545,114 +546,57 @@ def reports(situation, points, now, national):
         yield report
 
 
-# What says that a road is closed altogether ("vsp." is Vollsperrung), and what says that this is not so everywhere, always or
-# for everyone.
-FULL = re.compile(r"vollsperr|\bvsp\b|(voll|komplett|ganz)(ständig)? gesperrt|sperrung der durchfahrt|sperrung für durchgangsverkehr", re.I)
-PARTLY = re.compile(
-    r"halbseit|\beinseitig|teilsperr|teilweise|\bteil\b|einbahn|einengung|einspurig|einstreifig|\bfahrstreifen|\bfahrspur"
-    r"|wechselseitig|abschnittsweise|nacheinander|wanderbaustelle|\d ?m[- ]abschnitt|sperrung (der )?(ein|aus|zu)fahrt"
-    r"|\blkw|tagsüber|nachts|nachtsperr|zeitweise|kurzzeitig|parkplatz|parkstreifen"
-    r"|(keine|ohne|aufhebung der) vollsperr|aufgehoben|vollsperrung (des |der )?(geh|rad|fuß)",
-    re.I,
-)
-# Works that name something beside the carriageway, or a way into the road, close it only if the text says so.
-BESIDE = re.compile(r"halteverbot|umleitung|absperrung|vorarbeiten|rodung|radweg|gehweg|bankett|(ein|aus|zu|auf|ab)fahrt", re.I)
-# Neither works on the road nor of use to a car.
-IDLE = re.compile(r"in planun?g|winterpause", re.I)
-WEIGHT = re.compile(r"\blkw|\d ?(t|to|tonnen)\b|ablastung|traglast", re.I)
-# An end this many seconds after the report was last written is a placeholder (up to ten years, 30.12.2026).
-PLACEHOLDER = 2 * 365 * 24 * 3600
-# Kinds of works longer than this are notes with names and telephone numbers.
-SORT = 60
-# A lane layout in numbers ("1n + 0": one narrowed lane this way, none the other), unlike the name of a standard plan ("C I/5").
-LANES_LEFT = re.compile(r"\d")
-ONE_WAY = re.compile(r"fahrtrichtung|richtungsfahrbahn|\bröhre", re.I)
 RELATIVE = ("linearExtension", "linearExtended", "gmlLineString", "roadInformation", "directionRelativeOnLinearSection")
-# Shorter names ("Vollsperrung", "2. BA") say too little without the name of the whole measure.
-NAMED = 30
 WORKS_ROAD = re.compile(r"\b[BLK] ?\d+\b")
 
 
 def roadworks(situation, now):
     """The sites of NRW's situation: each main record, with the records that name it as their cause."""
-    records = [record for record in situation if siri.local(record.tag) == "situationRecord"]
-    causes = {id(record): child(record, "cause", "managedCause") for record in records}
-    sites = [record for record in records if causes[id(record)] is None]
+    sites, caused = [], {}
+    for record in situation:
+        if siri.local(record.tag) == "situationRecord":
+            cause = child(record, "cause", "managedCause")
+            (sites if cause is None else caused.setdefault(cause.get("id"), [])).append(record)
     overall = child(situation, "situationExtension", "situationExtended", "overallSituation")
     whole = remark(overall, "roadworksName") if overall is not None else None
-    for site in sites:
-        soon = tuple((since, until) for since, until in windows(site) if since < until and since <= now + HORIZON and until > now)
-        own = remark(site, "roadworksName")
-        # What is said of the whole measure holds for a site only when it is the only one, or says nothing itself.
-        said = ", ".join(filter(None, (own, whole if own is None or len(sites) == 1 else None)))
-        others = [record for record in records if causes[id(record)] is not None and causes[id(record)].get("id") == site.get("id")]
-        shut = [record for record in others if text(record, "roadOrCarriagewayOrLaneManagementType") == "roadClosed"]
-        # A letter per lane from side to side: x closed, u and o open in the one and the other direction, w open to both in turns.
-        lanes = text(site, "impact", "impactExtension", "impactExtended", "laneStatusCoded") or ""
-        lorries = WEIGHT.search(said) and not FULL.search(said) and not re.search("[xw]", lanes)
-        if not soon or IDLE.search(said) or lorries:
+    for record in sites:
+        soon = tuple((since, until) for since, until in windows(record) if since < until and since <= now + HORIZON and until > now)
+        others = caused.get(record.get("id"), [])
+        shut = [other for other in others if text(other, "roadOrCarriagewayOrLaneManagementType") == "roadClosed"]
+        spec = child(record, "validity", "validityTimeSpecification")
+        site = nrw_works.Site(
+            own=remark(record, "roadworksName"),
+            whole=whole,
+            only=len(sites) == 1,
+            sort=remark(record, "roadworksType"),
+            layout=text(record, "roadworksExtension", "roadworksExtended", "roadworksLayout") or "",
+            lanes=text(record, "impact", "impactExtension", "impactExtended", "laneStatusCoded") or "",
+            shut=bool(shut),
+            start=epoch(text(spec, "overallStartTime"), -math.inf),
+            end=epoch(text(spec, "overallEndTime"), math.inf),
+            written=epoch(text(record, "situationRecordVersionTime"), -math.inf),
+        )
+        if not soon or not site.for_cars():
             continue
-        closed = closes(site, said, bool(BESIDE.search(own or said)), lanes, bool(shut), now)
-        words = named(own, whole, remark(site, "roadworksType"), closed)
-        report = Report(CLOSURE if closed else NOTICE, soon, site.get("id"), words)
+        closed = site.closes(now)
+        report = Report(CLOSURE if closed else NOTICE, soon, record.get("id"), site.text(closed))
         with contextlib.suppress(ValueError, TypeError, KeyError, IndexError):
-            report = placed_works(report, site, shut if closed else others)
+            report = placed_works(report, record, shut if closed else others)
         yield report
 
 
-def closes(site, said, beside_road, lanes, shut, now):
-    """Whether the site surely closes the road: the text says so, or no lane is left (and shut: a direction is given as closed),
-    and nothing speaks against it. A road wrongly taken as closed is worse than a closure given as a notice."""
-    layout = text(site, "roadworksExtension", "roadworksExtended", "roadworksLayout") or ""
-    full, gone = FULL.search(said), layout == "0 + 0"
-    if PARTLY.search(said) or WEIGHT.search(said) or re.search("[uow]", lanes) or (LANES_LEFT.match(layout) and not gone):
-        return False
-    if full is None and (not gone or not shut or beside_road):
-        return False
-    spec = child(site, "validity", "validityTimeSpecification")
-    start, end = epoch(text(spec, "overallStartTime"), -math.inf), epoch(text(spec, "overallEndTime"), math.inf)
-    written = epoch(text(site, "situationRecordVersionTime"), -math.inf)
-    if end - written > PLACEHOLDER:
-        return full is not None and now - written <= PLACEHOLDER
-    return full is not None or not whole_year(start, end)
-
-
-def whole_year(start, end):
-    """Whether it lasts from New Year to New Year's Eve, as measures do that are only planned for some time in that year."""
-    if math.inf in (-start, end):
-        return False
-    # In winter the clocks are an hour ahead of UTC.
-    first, last = (datetime.fromtimestamp(value + 3600, UTC) for value in (start, end - 1))
-    return (first.month, first.day) == (1, 1) and (last.month, last.day) == (12, 31)
-
-
-def named(own, whole, sort, closed):
-    """The site's text as published: its own name, and when that is short also the name of the whole measure and the kind of
-    works, unless one is part of another. Of a closed road it is the name that says so."""
-    if own and whole and closed and len(own) >= NAMED and FULL.search(whole) and not FULL.search(own):
-        return whole
-    parts = []
-    for part in (own, whole, sort if sort and len(sort) <= SORT and sort != "Sonstiges" else None):
-        said = ", ".join(parts)
-        if part is None or not re.search("[^\\W\\d]", part) or part.lower() in said.lower():
-            continue
-        if len(said) < NAMED:
-            parts = [*(earlier for earlier in parts if earlier.lower() not in part.lower()), part]
-    return ", ".join(parts) or None
-
-
-def placed_works(report, site, others):
-    """The report with its line and directions. The site's own line runs in one direction; others, the records it causes, stand
+def placed_works(report, record, others):
+    """The report with its line and directions. The record's own line runs in one direction; others, the records it causes, stand
     for the directions affected, each with a line of its own."""
-    places = child(site, "groupOfLocations")
+    places = child(record, "groupOfLocations")
     line, offsets, _ = extended_line(places)
-    drawn_too = [extended_line(child(record, "groupOfLocations")) for record in others]
+    drawn_too = [extended_line(child(other, "groupOfLocations")) for other in others]
     ways = {heading(line, found[0]) > 0 for found in drawn_too if found}
     closed = report.rank == CLOSURE
     both = text(places, *RELATIVE) == "both" or (len(ways) == 2 if closed else False in ways)
-    if closed and ONE_WAY.search(report.text or ""):
+    if closed and nrw_works.ONE_WAY.search(report.text or ""):
         both = False
-    if closed and not both and ways == {False}:
+    if not both and ways == {False}:
         line = line[::-1]
     number = next((text(element, "roadNumber") for element in places.iter() if siri.local(element.tag) == "roadInformation"), None)
     # A motorway given for works off the motorways is only the nearest.
@@ -710,7 +654,7 @@ def complete(report, sort, line, offsets, road, placed_by, more):
         **more,
     }
     same = json.dumps([report.rank == CLOSURE, line, offsets, entry.get("line")])
-    return report._replace(entry=as_json(entry), ends=[line[0], line[-1]], same=hashlib.blake2b(same.encode(), digest_size=16).digest())
+    return report._replace(entry=as_json(entry), same=hashlib.blake2b(same.encode(), digest_size=16).digest())
 
 
 def holding(reading, now):
@@ -943,7 +887,7 @@ def start_incidents(points, stopped):
     works = [None]
 
     def combine(national, now):
-        return incidents_snapshot(national, now, filter(None, latest.copy().values()), filter(None, works.copy()))
+        return incidents_snapshot(national, now, filter(None, latest.copy().values()), filter(None, works))
 
     if ROADWORKS_SUBSCRIPTION:
         threading.Thread(target=keep_fetching_roadworks, args=(ROADWORKS_SUBSCRIPTION, works, stopped), daemon=True).start()

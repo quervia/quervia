@@ -183,11 +183,9 @@ private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: T
     val to = rental.dropOff?.let { " zur Station $it" } ?: leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
     BandRow(rail, railTag = "streetRail") {
         Column(Modifier.testTag("rentalLeg")) {
-            val length = stepDistanceLabel(leg.meters)?.let { "$SEP$it" }.orEmpty()
+            val facts = rentalFacts(minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS)), leg.meters)
             JoinedText(
-                "${if (rental.electric) "Leih-E-Bike" else "Leihrad"} ${minutes(
-                    leg.departure.until(leg.arrival, ChronoUnit.SECONDS)
-                )}$length$to",
+                "${if (rental.electric) "Leih-E-Bike" else "Leihrad"} $facts$to",
                 style = SmallStyle,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.text
@@ -226,3 +224,6 @@ internal fun walkLine(seconds: Long, meters: Double, to: String): String {
     val length = stepDistanceLabel(meters)?.let { "$SEP${unbroken(it)}" }.orEmpty()
     return "Fußweg ${unbroken(minutes(seconds))}$length$to"
 }
+
+/** "6 Min. · 1,9 km"; where no length follows, nothing else keeps the number with its unit. */
+private fun rentalFacts(time: String, meters: Double) = stepDistanceLabel(meters)?.let { "$time$SEP$it" } ?: unbroken(time)

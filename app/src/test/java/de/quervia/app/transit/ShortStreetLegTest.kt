@@ -46,15 +46,20 @@ class ShortStreetLegTest {
 
     @Test fun aRentalLegSaysOnlyItsMinutes() {
         row(leg("BICYCLE", 3.0, Rental("KVB Rad", null, null)))
-        compose.onNodeWithText("Leihrad 2 Min. zum Ziel").assertIsDisplayed()
+        compose.onNodeWithText("Leihrad 2\u00A0Min. zum Ziel").assertIsDisplayed()
+    }
+
+    private fun band(vararg legs: TransitLeg) = compose.setContent {
+        QuerviaTheme(dark = false) { LineBand(connection(*legs), Modifier) }
+    }
+
+    @Test fun theLineBandReadsOutAShortWalkBeforeARideWithItsDuration() {
+        band(leg("WALK", 3.0), leg("TRAM", 2_000.0))
+        compose.onNodeWithTag("lineBand").assertContentDescriptionEquals("0 Umstiege · Fußweg (2 Minuten)")
     }
 
     @Test fun theLineBandReadsOutNoLengthOfZero() {
-        compose.setContent {
-            QuerviaTheme(dark = false) {
-                LineBand(connection(leg("WALK", 3.0), leg("BICYCLE", 2.0), leg("WALK", 0.0)), Modifier)
-            }
-        }
-        compose.onNodeWithTag("lineBand").assertContentDescriptionEquals("")
+        band(leg("WALK", 3.0), leg("BICYCLE", 2.0), leg("WALK", 0.0))
+        compose.onNodeWithTag("lineBand").assertContentDescriptionEquals("Rad (2 Minuten) · Fußweg (4 Minuten)")
     }
 }

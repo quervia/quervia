@@ -141,8 +141,8 @@ class SavedDestinationsFlowTest {
             }
             compose.onNodeWithTag("startField").assertIsDisplayed()
             compose.onNodeWithTag("favorite").performScrollTo().assertIsDisplayed()
-            val list = compose.onNodeWithTag("searchList").fetchSemanticsNode().boundsInRoot
-            val row = compose.onNodeWithTag("favorite").fetchSemanticsNode().boundsInRoot
+            val list = inOneTurn { compose.onNodeWithTag("searchList").fetchSemanticsNode().boundsInRoot }
+            val row = inOneTurn { compose.onNodeWithTag("favorite").fetchSemanticsNode().boundsInRoot }
             assertTrue(
                 "row $row not whole in list $list above keyboard $keyboard",
                 row.top >= list.top - 1 && row.bottom <= minOf(list.bottom, keyboard.toFloat()) + 1

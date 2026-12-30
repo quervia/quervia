@@ -332,8 +332,10 @@ internal class ModeSwitchFlowTest : ModeSwitchTestBase() {
 
             // The chosen trip stays open with its connection when the phone turns, and back returns to the list where it was.
             compose.onAllNodesWithTag("connection")[shown.last()].performClick()
-            val times = compose.onNodeWithTag("tripTimes", useUnmergedTree = true).fetchSemanticsNode()
-                .config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString()
+            val times = inOneTurn {
+                compose.onNodeWithTag("tripTimes", useUnmergedTree = true).fetchSemanticsNode()
+                    .config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString()
+            }
             for (across in listOf(true, false)) {
                 turn(scenario, across)
                 compose.onNodeWithTag("tripView").assertIsDisplayed()

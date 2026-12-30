@@ -312,7 +312,7 @@ internal fun ComposeTestRule.confirmTime() = tapWhereItStands(onNodeWithTag("con
 internal fun ComposeTestRule.tapWhereItStands(target: SemanticsNodeInteraction, name: String, taken: () -> Boolean) {
     var tapped: String? = null
     waitUntil(5_000) {
-        val node = target.fetchSemanticsNode()
+        val node = inOneTurn { target.fetchSemanticsNode() }
         val root = node.root as? ViewRootForTest ?: return@waitUntil false
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             root.measureAndLayoutForTest()

@@ -84,20 +84,20 @@ internal abstract class AccessibilityTestBase {
     }
 
     protected fun unnamedControls(): List<String> = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
-        val config = node.config
+        val config = node.readConfig()
         val spoken = listOfNotNull(
             config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text },
             config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(),
             config.getOrNull(SemanticsProperties.EditableText)?.text,
             config.getOrNull(SemanticsActions.OnClick)?.label
-        ) + node.children.mapNotNull { child -> child.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } }
+        ) + node.readChildren().mapNotNull { child -> child.readConfig().getOrNull(SemanticsProperties.Text)?.joinToString { it.text } }
         spoken.all { it.isBlank() }
     }.map(SemanticsNode::toString)
 
     /** How the one text under [tag] is laid out. */
     protected fun textLayout(tag: String) = mutableListOf<TextLayoutResult>().also {
-        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
-            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchNode()
+            .readConfig()[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
     }.single()
 
     /** „von …“ under the destination: the accuracy goes whole and the start wraps before any line ends in „…“. */

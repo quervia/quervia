@@ -345,11 +345,11 @@ class TransitFlowTest {
             compose.onNodeWithTag("laterConnections").performScrollTo().performClick()
             compose.waitUntil(5_000) { cards.fetchSemanticsNodes().size == 5 }
             compose.onNodeWithTag("planRoute").performScrollTo()
-            val top = inOneTurn { whole(cards[4].fetchSemanticsNode()).top }
+            val top = inOneTurn { whole(cards[4].fetchNode()).top }
             gate.complete(Unit)
             compose.waitUntil(5_000) { cards.fetchSemanticsNodes().size == 6 }
             cards[5].assertTextContains("11:00 – 12:20", substring = true)
-            assertEquals(top, whole(cards[5].fetchSemanticsNode()).top, 1f)
+            assertEquals(top, whole(cards[5].fetchNode()).top, 1f)
         } finally {
             scenario.close()
         }
@@ -377,7 +377,7 @@ class TransitFlowTest {
             assertEquals(3, before.size)
             val band = { line: String ->
                 compose.onAllNodes(hasTestTag("lineBadge") and hasAnyDescendant(hasText(line)), useUnmergedTree = true)[0]
-                    .fetchSemanticsNode().size.width.toFloat()
+                    .fetchNode().size.width.toFloat()
             }
             assertTrue("RB 26 ${band("RB 26")} breiter als 18 ${band("18")}", band("RB 26") > 2 * band("18"))
 
@@ -414,7 +414,7 @@ class TransitFlowTest {
             return
         }
         val part = { tag: String, index: Int ->
-            compose.onAllNodesWithTag(tag, useUnmergedTree = true)[index].fetchSemanticsNode().let(::whole)
+            compose.onAllNodesWithTag(tag, useUnmergedTree = true)[index].fetchNode().let(::whole)
         }
         val times = part("connectionTimes", 0)
         val duration = part("connectionDuration", 0)
@@ -443,7 +443,7 @@ class TransitFlowTest {
     private fun assertRowsWholeAtFontScale(scenario: ActivityScenario<MainActivity>, rows: List<Rect>) {
         var fontScale = 1f
         scenario.onActivity { fontScale = it.resources.configuration.fontScale }
-        val list = { compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot }
+        val list = { compose.onNodeWithTag("connectionList").fetchNode().boundsInRoot }
         val wholeUpright = when {
             compose.besideColumn() != null -> 0
             fontScale <= 1f -> 4
@@ -458,7 +458,7 @@ class TransitFlowTest {
             val last = compose.onAllNodesWithTag("connection")[rows.size - 1]
             last.performScrollTo()
             compose.waitForIdle()
-            val shown = inOneTurn { whole(last.fetchSemanticsNode()) }
+            val shown = inOneTurn { whole(last.fetchNode()) }
             val shownIn = list()
             assertTrue("letzte Zeile $shown ganz in der Liste $shownIn", shown.top >= shownIn.top && shown.bottom <= shownIn.bottom)
         }
@@ -653,10 +653,10 @@ class TransitFlowTest {
             // The help text sits below the connections, next to the sources.
             val status = compose.onNodeWithTag("connectionStatus").assertIsDisplayed()
                 .assertTextEquals("Nach Fahrplan, ohne Live-Daten")
-            val list = compose.onNodeWithTag("connection").fetchSemanticsNode().positionInRoot.y
-            assertTrue(whole(status.fetchSemanticsNode()).bottom <= list)
-            val notice = compose.onNodeWithTag("scheduleNotice").fetchSemanticsNode().positionInRoot.y
-            val sources = compose.onNodeWithTag("transitAttribution").fetchSemanticsNode().positionInRoot.y
+            val list = compose.onNodeWithTag("connection").fetchNode().positionInRoot.y
+            assertTrue(whole(status.fetchNode()).bottom <= list)
+            val notice = compose.onNodeWithTag("scheduleNotice").fetchNode().positionInRoot.y
+            val sources = compose.onNodeWithTag("transitAttribution").fetchNode().positionInRoot.y
             assertTrue("help text $notice below the list $list and above the sources $sources", notice > list && notice < sources)
         } finally {
             scenario.close()
@@ -687,7 +687,7 @@ class TransitFlowTest {
     // Across with large type the dialog is higher than the screen and its content scrolls: each choice is scrolled to first.
     private fun chooseTime(kind: String, day: String?) {
         compose.transitTimeInView().performClick()
-        compose.onNodeWithTag("timeDialog").assertExists()
+        compose.onAllNodesWithTag("timeDialog").assertCountEquals(1)
         compose.chooseInTimeDialog(kind)
         day?.let { compose.chooseInTimeDialog(it) }
         compose.onNodeWithTag(kind).assertIsSelected()
@@ -785,7 +785,7 @@ class TransitFlowTest {
             // A tapped row opens the chosen trip in place of the list and the mode switch; back returns to the list where it was.
             compose.onNodeWithTag("planRoute").performScrollTo()
             compose.onNodeWithTag("mapConnection").assertIsDisplayed().assertTextContains("08:30 – 09:30", substring = true)
-            val listed = inOneTurn { cards[2].fetchSemanticsNode().boundsInRoot }
+            val listed = inOneTurn { cards[2].fetchNode().boundsInRoot }
             cards[2].performClick()
             compose.onNodeWithTag("tripView").assertIsDisplayed()
             compose.onNodeWithTag("connection").assertDoesNotExist()
@@ -793,7 +793,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("tripTitle", useUnmergedTree = true).assertTextContains("Köln Zoo/Flora")
             settleMap(scenario) { compose.onNodeWithTag("closeConnection").performClick() }
             compose.onAllNodesWithTag("connection").assertCountEquals(3)
-            assertEquals(listed, inOneTurn { cards[2].fetchSemanticsNode().boundsInRoot })
+            assertEquals(listed, inOneTurn { cards[2].fetchNode().boundsInRoot })
             settleMap(scenario) {
                 cards[1].performScrollTo().performClick()
                 compose.onNodeWithTag("tripTimes", useUnmergedTree = true).assertTextEquals("08:20 – 09:21")
@@ -814,8 +814,8 @@ class TransitFlowTest {
             lineNumberIn("tripHead", "RB 26").assertIsDisplayed()
             lineNumberIn("tripHead", "18").assertIsDisplayed()
             // "Los in …" once: below the band, or across after the times where their line has room.
-            val leave = compose.onNodeWithTag("tripLeave", useUnmergedTree = true).fetchSemanticsNode()
-                .config[SemanticsProperties.Text].joinToString()
+            val leave = compose.onNodeWithTag("tripLeave", useUnmergedTree = true).fetchNode()
+                .readConfig()[SemanticsProperties.Text].joinToString()
             assertTrue("Los in: $leave", Regex("Los in \\d+ Min\\.").matches(leave))
             val facts = textsIn("tripSummary")
             // Planned without live data, the trip says so after it.
@@ -877,7 +877,7 @@ class TransitFlowTest {
             }
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 0)
             // Close to the streets there is room: the transfer's names are drawn, still whole and clear of the card and its line.
-            assertRouteNamesWhole(scenario, tripMap, compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot, atLeastOne = true)
+            assertRouteNamesWhole(scenario, tripMap, compose.onNodeWithTag("map").fetchNode().boundsInRoot, atLeastOne = true)
             scenario.onActivity { tripMap.moveCamera(CameraUpdateFactory.newCameraPosition(overview.get())) }
             compose.assertTransferAndStopsDrawn(scenario, rings = 1, transfers = 1)
 
@@ -951,11 +951,11 @@ class TransitFlowTest {
         val astray = AtomicReference<List<String>>(emptyList())
         val rested = runCatching {
             compose.waitUntil(5_000) {
-                val map = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
-                val card = compose.onNodeWithTag("tripInset").fetchSemanticsNode().boundsInRoot.translate(-map.topLeft)
+                val map = compose.onNodeWithTag("map").fetchNode().boundsInRoot
+                val card = compose.onNodeWithTag("tripInset").fetchNode().boundsInRoot.translate(-map.topLeft)
                 val hidden = compose.onAllNodes(SemanticsMatcher.keyIsDefined(de.quervia.app.planner.InsetHidden))
                     .fetchSemanticsNodes().singleOrNull()?.let { node ->
-                        node.config[de.quervia.app.planner.InsetHidden].translate(node.boundsInRoot.topLeft - map.topLeft)
+                        node.readConfig()[de.quervia.app.planner.InsetHidden].translate(node.boundsInRoot.topLeft - map.topLeft)
                     } ?: return@waitUntil false
                 scenario.onActivity {
                     val names = routeNamesOn(shown, context)
@@ -994,8 +994,8 @@ class TransitFlowTest {
 
     /** In the inset's card the title and the start's position with its halo do not meet, and the card holds the halo whole. */
     private fun assertInsetTitleOffTheStart(scenario: ActivityScenario<MainActivity>, where: String) {
-        val title = compose.onNodeWithTag("tripInsetLabel", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
-        val card = compose.onNodeWithTag("tripInset").fetchSemanticsNode().boundsInWindow
+        val title = compose.onNodeWithTag("tripInsetLabel", useUnmergedTree = true).fetchNode().boundsInWindow
+        val card = compose.onNodeWithTag("tripInset").fetchNode().boundsInWindow
         val halo = AtomicReference<Rect?>()
         fun clear() = halo.get()?.let { !title.overlaps(it) && card.intersect(it) == it } == true
         // The card's map frames its area once its style has loaded: until then the start may stand anywhere.
@@ -1017,7 +1017,7 @@ class TransitFlowTest {
         val covered = AtomicReference<List<Rect>>(emptyList())
         val kept = runCatching {
             compose.waitUntil(5_000) {
-                val names = compose.onNodeWithTag("tripInset").fetchSemanticsNode().config[de.quervia.app.planner.InsetNames]
+                val names = compose.onNodeWithTag("tripInset").fetchNode().readConfig()[de.quervia.app.planner.InsetNames]
                     ?: return@waitUntil false
                 // Names are clear of the title or left out; an empty list is fine.
                 covered.set(names.filter { title.overlaps(it.translate(card.topLeft)) })
@@ -1089,8 +1089,8 @@ class TransitFlowTest {
     private fun assertInsetLeavesTheDestinationFree(scenario: ActivityScenario<MainActivity>, named: String, route: List<MapPoint>) {
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
         val inset = compose.onNodeWithTag("tripInset").assertIsDisplayed().assertContentDescriptionEquals(named)
-            .fetchSemanticsNode().boundsInRoot
-        val mapBounds = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
+            .fetchNode().boundsInRoot
+        val mapBounds = compose.onNodeWithTag("map").fetchNode().boundsInRoot
         val shown = compose.loadedMap(scenario)
         val destination = java.util.concurrent.atomic.AtomicReference<android.graphics.PointF>()
         scenario.onActivity { destination.set(shown.projection.toScreenLocation(LatLng(zoo.point.latitude, zoo.point.longitude))) }
@@ -1150,7 +1150,7 @@ class TransitFlowTest {
 
         fun pointer() = compose.onAllNodes(SemanticsMatcher.keyIsDefined(de.quervia.app.planner.InsetPointer))
             .fetchSemanticsNodes().singleOrNull()?.let { node ->
-                val line = node.config[de.quervia.app.planner.InsetPointer]
+                val line = node.readConfig()[de.quervia.app.planner.InsetPointer]
                 val shift = node.boundsInRoot.topLeft - mapBounds.topLeft
                 de.quervia.app.map.Segment(line.from + shift, line.to + shift)
             }
@@ -1533,9 +1533,8 @@ class TransitFlowTest {
                 windowHeight = it.resources.configuration.screenHeightDp * density
             }
             if (compose.besideColumn() != null) return
-            var parent = compose.onNodeWithTag("legDetails", useUnmergedTree = true).fetchSemanticsNode().parent
-            while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
-            val viewport = parent!!.boundsInRoot
+            val details = compose.onNodeWithTag("legDetails", useUnmergedTree = true).fetchNode()
+            val viewport = details.ancestor { androidx.compose.ui.semantics.SemanticsActions.ScrollBy in it.readConfig() }!!.boundsInRoot
             // A stop row clears its semantics down to "stopTime", so its "courseRow" tag is gone; the list's own course is not this one.
             val rows = compose.onAllNodes(
                 (hasTestTag("courseRow") or hasTestTag("stopTime")) and hasAnyAncestor(hasTestTag("legDetails")),
@@ -1554,7 +1553,7 @@ class TransitFlowTest {
                     row.top >= viewport.top - 1f && row.bottom <= viewport.bottom + 1f
                 )
             }
-            val map = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
+            val map = compose.onNodeWithTag("map").fetchNode().boundsInRoot
             val full = windowHeight * .4f
             assertTrue("Karte ${map.height} nicht unter 160 dp", map.height >= 160 * density - 1f)
             assertTrue("Karte ${map.height} höher als 40 %", map.height <= full + 1f)
@@ -1631,7 +1630,7 @@ class TransitFlowTest {
     private fun textsIn(tag: String) = compose.onAllNodes(
         hasAnyAncestor(hasTestTag(tag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),
         useUnmergedTree = true
-    ).fetchSemanticsNodes().flatMap { node -> node.config[SemanticsProperties.Text].map { it.text } }
+    ).fetchSemanticsNodes().flatMap { node -> node.readConfig()[SemanticsProperties.Text].map { it.text } }
 
     private fun lineNumberIn(tag: String, line: String) = compose.onNode(
         hasTestTag("lineBadge") and hasAnyDescendant(hasText(line)) and hasAnyAncestor(hasTestTag(tag)),
@@ -1645,7 +1644,7 @@ class TransitFlowTest {
      * between the trip's head and "Begleiten", and below the last whole row the list shows only the surface.
      */
     private fun atTopOfItsList(node: SemanticsNodeInteraction): SemanticsNodeInteraction =
-        compose.scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.top - scroller.boundsInRoot.top }
+        compose.scrolledBy(node) { scroller -> node.fetchNode().boundsInRoot.top - scroller.boundsInRoot.top }
 
     /** Waits until the map draws [rings] stops where rides are boarded or left and [transfers] transfer capsules or rings. */
     private fun ComposeTestRule.assertTransferAndStopsDrawn(scenario: ActivityScenario<MainActivity>, rings: Int, transfers: Int) {
@@ -1741,17 +1740,17 @@ class TransitFlowTest {
             compose.onNodeWithTag("timeArrive").assertIsSelected()
             assertTimeChoicesReachable()
             val fields = compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(hasTestTag("timeInput")))
-            val anyFocused = { inOneTurn { fields.fetchSemanticsNodes().any { it.config[SemanticsProperties.Focused] } } }
+            val anyFocused = { inOneTurn { fields.fetchSemanticsNodes().any { it.readConfig()[SemanticsProperties.Focused] } } }
             val hour = fields[0].performScrollTo().assertIsDisplayed()
             compose.tapWhereItStands(hour, "hour", anyFocused)
             compose.waitForIdle()
             hour.assertIsFocused()
             // The other way round the taps still switch: to the minutes and back.
             compose.tapWhereItStands(compose.onNodeWithContentDescription("Select minutes"), "minutes") {
-                inOneTurn { fields[1].fetchSemanticsNode().config[SemanticsProperties.Focused] }
+                inOneTurn { fields[1].fetchNode().readConfig()[SemanticsProperties.Focused] }
             }
             compose.tapWhereItStands(compose.onNodeWithContentDescription("Select hour"), "hour chip") {
-                inOneTurn { fields[0].fetchSemanticsNode().config[SemanticsProperties.Focused] }
+                inOneTurn { fields[0].fetchNode().readConfig()[SemanticsProperties.Focused] }
             }
         } finally {
             scenario.close()
@@ -1764,7 +1763,7 @@ class TransitFlowTest {
         for (tag in listOf("timeNow", "timeDepart", "timeArrive", "dayTomorrow", "confirmTime")) {
             val choice = compose.onNodeWithTag(tag)
             if (tag != "confirmTime") choice.performScrollTo()
-            val node = inOneTurn { choice.assertIsDisplayed().fetchSemanticsNode() }
+            val node = choice.assertIsDisplayed().fetchNode()
             val view = (node.root as ViewRootForTest).view
             compose.runOnIdle {
                 val frame = android.graphics.Rect().also(view::getWindowVisibleDisplayFrame)
@@ -1861,7 +1860,7 @@ class TransitFlowTest {
             // Saturday 02:30 is fine, but on Sunday the clocks jump from 02:00 to 03:00.
             chooseTime("timeDepart", "dayTomorrow")
             compose.onNodeWithTag("timeError").assertTextContains("Sommerzeit nicht", substring = true)
-            compose.onNodeWithTag("timeDialog").assertExists()
+            compose.onAllNodesWithTag("timeDialog").assertCountEquals(1)
             assertEquals(before, requests.size)
             compose.chooseInTimeDialog("dayToday")
             compose.onNodeWithTag("timeError").assertDoesNotExist()
@@ -1891,7 +1890,7 @@ class TransitFlowTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             chooseEndpointsAndSwitchToTransit(waitForConnections = false)
-            compose.onNodeWithTag("routeLoading").assertExists()
+            compose.onAllNodesWithTag("routeLoading").assertCountEquals(1)
             chooseTime("timeArrive", "dayTomorrow")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
             // Wait until the slow "Abfahrt jetzt" answer has really come back, then check it was dropped.

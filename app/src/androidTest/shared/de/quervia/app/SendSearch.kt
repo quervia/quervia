@@ -19,7 +19,7 @@ internal fun ComposeTestRule.sendSearch(field: String) {
     val node = onAllNodesWithTag(field).fetchSemanticsNodes().single()
     runOnUiThread {
         assertTrue("$field: gone", node.layoutInfo.isAttached)
-        val config = node.config
+        val config = node.readConfig()
         assertEquals("$field: no search key", ImeAction.Search, config.getOrNull(SemanticsProperties.ImeAction))
         assertFalse("$field: disabled", SemanticsProperties.Disabled in config)
         assertEquals("$field: not focused", true, config.getOrNull(SemanticsProperties.Focused))

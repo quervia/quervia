@@ -280,7 +280,7 @@ class SearchFlowTest {
                 .assertTextContains(" geschlossen", substring = true)
                 .assert(
                     SemanticsMatcher("names the source") { node ->
-                        node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.any {
+                        node.readConfig().getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.any {
                             it.endsWith("laut OpenStreetMap")
                         } == true
                     }
@@ -409,7 +409,7 @@ class SearchFlowTest {
                 BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         }
         val node = compose.onNodeWithTag("destinationField")
-        fun field() = inOneTurn { node.fetchSemanticsNode().config[SemanticsProperties.EditableText].text }
+        fun field() = inOneTurn { node.fetchNode().readConfig()[SemanticsProperties.EditableText].text }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
@@ -737,11 +737,11 @@ class SearchFlowTest {
                 scenario
             )
         } else {
-            onNodeWithTag("useLocation").fetchSemanticsNode().boundsInWindow.bottom
+            onNodeWithTag("useLocation").fetchNode().boundsInWindow.bottom
         }
         val bottom = minOf(
-            onNodeWithText(MAP_ATTRIBUTION).fetchSemanticsNode().boundsInWindow.top,
-            onNodeWithTag("centerOnPosition").fetchSemanticsNode().boundsInWindow.top
+            onNodeWithText(MAP_ATTRIBUTION).fetchNode().boundsInWindow.top,
+            onNodeWithTag("centerOnPosition").fetchNode().boundsInWindow.top
         )
         val drawn = AtomicBoolean(false)
         val inWindow = AtomicReference<Float>()
@@ -775,11 +775,11 @@ class SearchFlowTest {
         waitUntilAtRest(scenario, map) { renderedPlaces(scenario, map) == 1 }
         // Across bar and sheet stand in the column beside the map: the map's own top is the status bar, its bottom the controls.
         val across = besideColumn() != null
-        val barEnd = if (across) statusBarBottom(scenario) else onNodeWithTag("startSearchBar").fetchSemanticsNode().boundsInWindow.bottom
+        val barEnd = if (across) statusBarBottom(scenario) else onNodeWithTag("startSearchBar").fetchNode().boundsInWindow.bottom
         val controlsTop = minOf(
-            onNodeWithText(MAP_ATTRIBUTION).fetchSemanticsNode().boundsInWindow.top,
-            onNodeWithTag("centerOnPosition").fetchSemanticsNode().boundsInWindow.top,
-            if (across) Float.MAX_VALUE else onNodeWithTag("placeView").fetchSemanticsNode().boundsInWindow.top
+            onNodeWithText(MAP_ATTRIBUTION).fetchNode().boundsInWindow.top,
+            onNodeWithTag("centerOnPosition").fetchNode().boundsInWindow.top,
+            if (across) Float.MAX_VALUE else onNodeWithTag("placeView").fetchNode().boundsInWindow.top
         )
         val screen = AtomicReference<android.graphics.PointF>()
         val inWindow = AtomicReference<Float>()

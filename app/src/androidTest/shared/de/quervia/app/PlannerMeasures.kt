@@ -83,8 +83,8 @@ internal fun ComposeTestRule.assertColumnBesideTheMap(scenario: ActivityScenario
         start.set(insets.left.toFloat())
         density.set(activity.resources.displayMetrics.density)
     }
-    val column = onNodeWithTag("planColumn").fetchSemanticsNode().boundsInWindow
-    val map = onNodeWithTag("map").fetchSemanticsNode().boundsInWindow
+    val column = onNodeWithTag("planColumn").fetchNode().boundsInWindow
+    val map = onNodeWithTag("map").fetchNode().boundsInWindow
     val problems = listOfNotNull(
         "Spalte beginnt bei ${column.left}".takeIf { column.left > 1f },
         "Spalte ${column.width} px breit statt 360 dp (${360 * density.get() + start.get()} px)"

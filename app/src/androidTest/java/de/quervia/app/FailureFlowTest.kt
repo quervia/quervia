@@ -199,7 +199,7 @@ class FailureFlowTest {
             compose.onNodeWithTag("connection").assertDoesNotExist()
 
             compose.onNodeWithTag("changeTime").scrolledToWhere(scenario.lowColumn()).assertIsDisplayed().performClick()
-            compose.onNodeWithTag("timeDialog").assertExists()
+            compose.onAllNodesWithTag("timeDialog").assertCountEquals(1)
             compose.chooseInTimeDialog("timeDepart")
             compose.chooseInTimeDialog("dayTomorrow")
             compose.confirmTime()
@@ -392,19 +392,19 @@ class FailureFlowTest {
             // Opened by a tap, the notes come into view below "Hinweise" without scrolling, instead of folding out below the edge.
             // Where "Hinweise" would take more than half of the panel (across at a large font), the notes come first instead.
             val toggle = compose.onNodeWithTag("routeNotes")
-            if (2 * toggle.fetchSemanticsNode().size.height <= compose.onNodeWithTag(
+            if (2 * toggle.fetchNode().size.height <= compose.onNodeWithTag(
                     "routePanel"
-                ).fetchSemanticsNode().boundsInWindow.height
+                ).fetchNode().boundsInWindow.height
             ) {
                 toggle.assertIsDisplayed()
             }
             // Measured unclipped: the whole first note within the panel's window.
-            val notice = compose.onNodeWithTag("scheduleNotice").assertIsDisplayed().fetchSemanticsNode().let {
+            val notice = compose.onNodeWithTag("scheduleNotice").assertIsDisplayed().fetchNode().let {
                 it.positionInRoot.y to it.positionInRoot.y + it.size.height
             }
             val panel = compose.onNodeWithTag(
                 "routePanel"
-            ).fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
+            ).fetchNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
             // A note taller than the panel (across at a large font, below the open fields) fills it from its start: the note begins
             // in the panel's upper half and runs past its foot.
             if (notice.second - notice.first > panel.second - panel.first) {

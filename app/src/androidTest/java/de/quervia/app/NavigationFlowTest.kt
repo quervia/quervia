@@ -743,8 +743,8 @@ class NavigationFlowTest {
             compose.turnTo(scenario, across = true)
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
             waitForText("maneuverText", "Venloer")
-            val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInWindow
-            val mapArea = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInWindow
+            val column = compose.onNodeWithTag("guidanceColumn").fetchNode().boundsInWindow
+            val mapArea = compose.onNodeWithTag("map").fetchNode().boundsInWindow
             val window = AtomicReference<IntArray>()
             val bars = AtomicReference<androidx.core.graphics.Insets>()
             scenario.onActivity {
@@ -763,7 +763,7 @@ class NavigationFlowTest {
             )
             assertTrue("Karte $mapArea nicht in voller Höhe ${window.get()[1]}", mapArea.top <= 1 && mapArea.bottom >= window.get()[1] - 1)
             for (tag in listOf("maneuver", "thenManeuver", "navigationArrival", "stopNavigation", "muteNavigation")) {
-                val node = compose.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+                val node = compose.onNodeWithTag(tag).assertIsDisplayed().fetchNode().boundsInWindow
                 assertTrue("$tag $node nicht in der Spalte $column", node.left >= column.left - 1 && node.right <= column.right + 1)
             }
             // The arrow lies on the visible map, in its lower part between the status bar and the navigation bar.
@@ -841,13 +841,13 @@ class NavigationFlowTest {
             // The turn is projected only once the camera rests: projected while it still moves, the mark is measured off its centre.
             compose.awaitCameraAtRest(scenario, map)
             // Upright head and footer lie over the map; across they stand in the column beside it.
-            val area = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInWindow
+            val area = compose.onNodeWithTag("map").fetchNode().boundsInWindow
             val column = compose.onAllNodesWithTag("guidanceColumn").fetchSemanticsNodes().firstOrNull()?.boundsInWindow
             val free = if (column != null) {
                 androidx.compose.ui.geometry.Rect(maxOf(area.left, column.right), area.top, area.right, area.bottom)
             } else {
-                val head = compose.onNodeWithTag("guidanceOverlay").fetchSemanticsNode().boundsInWindow
-                val foot = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInWindow
+                val head = compose.onNodeWithTag("guidanceOverlay").fetchNode().boundsInWindow
+                val foot = compose.onNodeWithTag("guidanceFoot").fetchNode().boundsInWindow
                 androidx.compose.ui.geometry.Rect(area.left, head.bottom, area.right, foot.top)
             }
             val at = compose.onScreen(scenario, map, turn)
@@ -894,7 +894,7 @@ private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnly
     turnTo(scenario, across = false)
     onNodeWithTag("firstSteps").assertDoesNotExist()
     turnTo(scenario, across = true)
-    if (onRoot().fetchSemanticsNode().layoutInfo.density.fontScale > de.quervia.app.planner.LARGE_TYPE) {
+    if (onRoot().fetchNode().layoutInfo.density.fontScale > de.quervia.app.planner.LARGE_TYPE) {
         onNodeWithTag("startNavigation").assertIsDisplayed()
         onNodeWithTag("firstSteps").assertDoesNotExist()
         turnTo(scenario, across = false)
@@ -902,7 +902,7 @@ private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnly
     }
     onNodeWithTag("startNavigation").assertIsDisplayed()
     // What the panel shows without scrolling, down to where it ends above "Begleiten".
-    val panel = onNodeWithTag("routePanel").fetchSemanticsNode().boundsInRoot
+    val panel = onNodeWithTag("routePanel").fetchNode().boundsInRoot
     val text = androidx.compose.ui.semantics.SemanticsProperties.Text
     // A step that does not fit stays composed but is not placed: only what is placed is shown.
     val texts = onAllNodes(hasAnyAncestor(hasTestTag("firstSteps")) and SemanticsMatcher.keyIsDefined(text), useUnmergedTree = true)
@@ -911,15 +911,15 @@ private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnly
         val top = node.positionInRoot.y
         val bottom = top + node.size.height
         assertTrue(
-            "„${node.config[text].joinToString()}“ bei $top..$bottom nicht ganz im Feld $panel",
+            "„${node.readConfig()[text].joinToString()}“ bei $top..$bottom nicht ganz im Feld $panel",
             top >= panel.top - 1 && bottom <= panel.bottom + 1
         )
     }
     // Shown, then with the label and at least the first step; else nothing of it at all, and then only where the label and the
     // first step, as measured, would not have stood whole above the panel's end.
     if (texts.isEmpty()) {
-        val steps = onNodeWithTag("firstSteps", useUnmergedTree = true).fetchSemanticsNode()
-        val (label, first) = steps.children.take(2).map { it.size.height }
+        val steps = onNodeWithTag("firstSteps", useUnmergedTree = true).fetchNode()
+        val (label, first) = steps.readChildren().take(2).map { it.size.height }
         assertTrue(
             "„Zuerst, ab Start“ fehlt, obwohl Platz ist: ab ${steps.positionInRoot.y}, $label + $first px, Feld $panel",
             steps.positionInRoot.y + label + first > panel.bottom + 1
@@ -929,7 +929,7 @@ private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnly
         onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Start", substring = false)).assertIsDisplayed()
         val second = onAllNodes(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")).fetchSemanticsNodes()
         second.filter { it.placedAll() }.forEach { node ->
-            assertTrue(node.config[text].joinToString(), node.config[text].joinToString().contains("Venloer Straße"))
+            assertTrue(node.readConfig()[text].joinToString(), node.readConfig()[text].joinToString().contains("Venloer Straße"))
         }
     }
     turnTo(scenario, across = false)
@@ -1234,7 +1234,7 @@ internal fun SemanticsNodeInteraction.scrolledToWhere(scrolls: Boolean): Semanti
 /** Scrolls [node] into view and clear of the fade that says more is below: performScrollTo alone ends under it. */
 internal fun ComposeTestRule.inView(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
     val fade = with(density) { MORE_BELOW.toPx() }
-    return scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade) }
+    return scrolledBy(node) { scroller -> node.fetchNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade) }
 }
 
 /**
@@ -1242,13 +1242,11 @@ internal fun ComposeTestRule.inView(node: SemanticsNodeInteraction): SemanticsNo
  * no list stays as it is.
  */
 internal fun ComposeTestRule.scrolledBy(node: SemanticsNodeInteraction, distance: (SemanticsNode) -> Float): SemanticsNodeInteraction {
-    val scroller = inOneTurn {
-        generateSequence(node.fetchSemanticsNode().parent) { it.parent }.firstOrNull { SemanticsActions.ScrollBy in it.config }
-    } ?: return node
+    val scroller = node.fetchNode().ancestor { SemanticsActions.ScrollBy in it.readConfig() } ?: return node
     node.performScrollTo()
     inOneTurn {
         val by = distance(scroller)
-        if (by > 0) scroller.config[SemanticsActions.ScrollBy].action?.invoke(0f, by)
+        if (by > 0) scroller.readConfig()[SemanticsActions.ScrollBy].action?.invoke(0f, by)
     }
     waitForIdle()
     return node
@@ -1421,7 +1419,7 @@ private fun ComposeTestRule.assertMotorwayLines(lowColumn: Boolean) {
     val manoeuvre = onNodeWithTag("maneuverText").getUnclippedBoundsInRoot()
     val junction = onNodeWithTag("maneuverJunction", useUnmergedTree = true).getUnclippedBoundsInRoot()
     assertTrue("Knoten unter der Anweisung", junction.top >= manoeuvre.bottom - 1.dp)
-    if (onRoot().fetchSemanticsNode().layoutInfo.density.fontScale <= 1f) {
+    if (onRoot().fetchNode().layoutInfo.density.fontScale <= 1f) {
         assertEquals("Kopfzeilen", 2, linesOf("maneuverText") + linesOf("maneuverJunction"))
     } else {
         assertTrue("Anweisung höchstens zwei Zeilen", linesOf("maneuverText") <= 2)
@@ -1431,7 +1429,7 @@ private fun ComposeTestRule.assertMotorwayLines(lowColumn: Boolean) {
     val then = onAllNodesWithTag("thenText", useUnmergedTree = true)[0]
     then.assertIsDisplayed().assertTextEquals("rechts halten auf die B 55 Richtung Bergisch Gladbach")
     // Like the head, the row wraps further at larger text: two lines at the normal size, whole at every size.
-    if (onRoot().fetchSemanticsNode().layoutInfo.density.fontScale <= 1f) {
+    if (onRoot().fetchNode().layoutInfo.density.fontScale <= 1f) {
         assertTrue("„Dann“ über zwei Zeilen", linesOf("thenText") <= 2)
     }
     if (lowColumn) assertScrollableLines(then) else assertWholeText("thenText")
@@ -1439,17 +1437,17 @@ private fun ComposeTestRule.assertMotorwayLines(lowColumn: Boolean) {
 
 /** The next turn can exceed the viewport. Bring each line to the top, or as far as the end of the rows allows, clear of the fade. */
 private fun ComposeTestRule.assertScrollableLines(text: SemanticsNodeInteraction) {
-    val layout = text.fetchSemanticsNode().textLayout()
+    val layout = text.fetchNode().textLayout()
     assertNull("thenText", cutShort(layout))
     val rows = onNodeWithTag("guidanceRows")
-    val top = rows.fetchSemanticsNode().boundsInWindow.top
+    val top = rows.fetchNode().boundsInWindow.top
     val fade = with(density) { MORE_BELOW.toPx() }
     for (line in 0 until layout.lineCount) {
-        val by = text.fetchSemanticsNode().positionInWindow.y + layout.getLineTop(line) - top
+        val by = text.fetchNode().positionInWindow.y + layout.getLineTop(line) - top
         rows.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by) }
-        val node = inOneTurn { text.fetchSemanticsNode() }
+        val node = text.fetchNode()
         val visible = node.boundsInWindow
-        val (list, scroll) = inOneTurn { rows.fetchSemanticsNode().let { it to it.config[SemanticsProperties.VerticalScrollAxisRange] } }
+        val (list, scroll) = inOneTurn { rows.fetchNode().let { it to it.readConfig()[SemanticsProperties.VerticalScrollAxisRange] } }
         val end = list.boundsInWindow.bottom - if (scroll.value() < scroll.maxValue()) fade else 0f
         assertEquals("thenText width", node.size.width.toFloat(), visible.width, .5f)
         assertTrue("line $line starts above $visible", node.positionInWindow.y + layout.getLineTop(line) >= visible.top - 1)
@@ -1540,19 +1538,18 @@ private fun inkAcross(shot: android.graphics.Bitmap, at: Offset, density: Float,
 
 /** The text tagged [tag] is drawn whole: laid out without cut-off lines and not clipped by a parent. */
 private fun ComposeTestRule.assertWholeText(tag: String) {
-    val node = onAllNodesWithTag(tag, useUnmergedTree = true)[0].assertIsDisplayed().fetchSemanticsNode()
+    val node = onAllNodesWithTag(tag, useUnmergedTree = true)[0].assertIsDisplayed().fetchNode()
     assertNull(tag, cutShort(node.textLayout()))
     assertEquals("$tag Breite", node.size.width.toFloat(), node.boundsInWindow.width, 0.5f)
     assertEquals("$tag Höhe", node.size.height.toFloat(), node.boundsInWindow.height, 0.5f)
 }
 
 /** How many lines the first text tagged [tag] is laid out in. */
-private fun ComposeTestRule.linesOf(tag: String): Int =
-    onAllNodesWithTag(tag, useUnmergedTree = true)[0].fetchSemanticsNode().textLayout().lineCount
+private fun ComposeTestRule.linesOf(tag: String): Int = onAllNodesWithTag(tag, useUnmergedTree = true)[0].fetchNode().textLayout().lineCount
 
 private fun SemanticsNode.textLayout(): TextLayoutResult {
     val results = mutableListOf<TextLayoutResult>()
-    config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+    readConfig()[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
     return results.first()
 }
 
@@ -1569,7 +1566,7 @@ private fun looksAt(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, 
 
 /** Where [point] is on the screen, in the window's pixels. */
 private fun ComposeTestRule.onScreen(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint): Offset {
-    val area = onNodeWithTag("map").fetchSemanticsNode().boundsInWindow
+    val area = onNodeWithTag("map").fetchNode().boundsInWindow
     var at = Offset.Zero
     scenario.onActivity {
         val screen = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude))

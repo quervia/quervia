@@ -156,7 +156,7 @@ class LocationFlowTest {
  * without it; TalkBack hears [full] either way. Upright at the usual font the line holds it whole.
  */
 internal fun ComposeTestRule.assertStartSaidWhole(full: String) {
-    val node = onNodeWithTag("routeFrom", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().config
+    val node = onNodeWithTag("routeFrom", useUnmergedTree = true).assertIsDisplayed().fetchNode().readConfig()
     val shown = node[SemanticsProperties.Text].joinToString { it.text }
     val said = node.getOrNull(SemanticsProperties.ContentDescription)?.single() ?: shown
     assertEquals(full, said)

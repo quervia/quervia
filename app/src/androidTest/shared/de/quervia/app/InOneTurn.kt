@@ -7,6 +7,7 @@ import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.AccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsPropertyKey
@@ -39,7 +40,9 @@ import kotlin.math.sign
 // checks, runs on the main thread, where nothing can change in between.
 //
 // Kotlin takes a function of the same package before one from a star import, so the tests call these without naming them. An explicit
-// import of the library's function would go past them. On the JVM the test's thread is the main thread: nothing changes there.
+// import of the library's function would go past them, and so would the node's own members; InOneTurnTest finds both. A call that
+// fits only the library's parameters goes past them unnoticed, so these take all the library's. On the JVM the test's thread is the
+// main thread: nothing changes there.
 
 /** The rule of the running device test, which has its process and its rule for itself; not set on the JVM. */
 internal lateinit var composeRule: ComposeTestRule
@@ -51,6 +54,22 @@ internal fun <T> inOneTurn(call: () -> T): T {
     return composeRule.runOnUiThread { composeRule.runWithoutImplicitWait(call) }
 }
 
+private fun <T> onMainThread(read: () -> T): T =
+    if (Looper.myLooper() == Looper.getMainLooper()) read() else composeRule.runOnUiThread(read)
+
+/** The node, for its place and size and what the functions below read; the library's `fetchSemanticsNode` prints it as well. */
+internal fun SemanticsNodeInteraction.fetchNode(): SemanticsNode = inOneTurn { fetchSemanticsNode() }
+
+// What a node reads from the nodes below it, at the moment of the call, so without waiting, as the library's properties do.
+
+internal fun SemanticsNode.readConfig(): SemanticsConfiguration = onMainThread { config }
+
+internal fun SemanticsNode.readChildren(): List<SemanticsNode> = onMainThread { children }
+
+/** The closest node above this one that is [wanted]. */
+internal fun SemanticsNode.ancestor(wanted: (SemanticsNode) -> Boolean): SemanticsNode? =
+    onMainThread { generateSequence(parent) { it.parent }.firstOrNull(wanted) }
+
 internal fun SemanticsNodeInteraction.performClick() = inOneTurn { libraryPerformClick() }
 
 internal fun SemanticsNodeInteraction.performTouchInput(block: TouchInjectionScope.() -> Unit) =
@@ -60,6 +79,9 @@ internal fun <T : Function<Boolean>> SemanticsNodeInteraction.performSemanticsAc
     key: SemanticsPropertyKey<AccessibilityAction<T>>,
     invocation: (T) -> Unit
 ) = inOneTurn { libraryPerformSemanticsAction(key, invocation) }
+
+internal fun SemanticsNodeInteraction.performSemanticsAction(key: SemanticsPropertyKey<AccessibilityAction<() -> Boolean>>) =
+    performSemanticsAction(key) { it() }
 
 internal fun SemanticsNodeInteraction.performTextInput(text: String) {
     focusForText()
@@ -99,7 +121,7 @@ internal fun SemanticsNodeInteraction.performScrollTo(): SemanticsNodeInteractio
 
 /** One step of the library's `performScrollTo`; false when there is nothing to scroll. */
 private fun SemanticsNode.scrollTowardsView(): Boolean {
-    val list = generateSequence(parent) { it.parent }.firstOrNull { hasScrollAction().matches(it) }
+    val list = ancestor { hasScrollAction().matches(it) }
         ?: throw AssertionError("Semantic Node has no parent layout with a Scroll SemanticsAction")
     val place = list.layoutInfo.coordinates
     val view = place.boundsInParent().translate(place.parentLayoutCoordinates?.positionInRoot() ?: Offset.Zero)
@@ -135,7 +157,8 @@ internal fun SemanticsNodeInteraction.assertIsNotDisplayed() = inOneTurn { libra
 
 internal fun SemanticsNodeInteractionCollection.assertAll(matcher: SemanticsMatcher) = inOneTurn { libraryAssertAll(matcher) }
 
-internal fun SemanticsNodeInteraction.assert(matcher: SemanticsMatcher) = inOneTurn { libraryAssert(matcher) }
+internal fun SemanticsNodeInteraction.assert(matcher: SemanticsMatcher, messagePrefixOnError: (() -> String)? = null) =
+    inOneTurn { libraryAssert(matcher, messagePrefixOnError) }
 
 // The rest is, in the library as well, only a name for `assert` with this matcher.
 
@@ -159,12 +182,19 @@ internal fun SemanticsNodeInteraction.assertHasClickAction() = assert(hasClickAc
 
 internal fun SemanticsNodeInteraction.assertHasNoClickAction() = assert(hasNoClickAction())
 
-internal fun SemanticsNodeInteraction.assertTextEquals(vararg values: String) = assert(hasTextExactly(*values))
+internal fun SemanticsNodeInteraction.assertTextEquals(
+    vararg values: String,
+    includeEditableText: Boolean = true,
+    includeInputText: Boolean = false
+) = assert(hasTextExactly(*values, includeEditableText = includeEditableText, includeInputText = includeInputText))
 
-internal fun SemanticsNodeInteraction.assertTextContains(value: String, substring: Boolean = false) =
-    assert(hasText(value, substring = substring))
+internal fun SemanticsNodeInteraction.assertTextContains(value: String, substring: Boolean = false, ignoreCase: Boolean = false) =
+    assert(hasText(value, substring = substring, ignoreCase = ignoreCase))
 
 internal fun SemanticsNodeInteraction.assertContentDescriptionEquals(vararg values: String) = assert(hasContentDescriptionExactly(*values))
 
-internal fun SemanticsNodeInteraction.assertContentDescriptionContains(value: String, substring: Boolean = false) =
-    assert(hasContentDescription(value, substring = substring))
+internal fun SemanticsNodeInteraction.assertContentDescriptionContains(
+    value: String,
+    substring: Boolean = false,
+    ignoreCase: Boolean = false
+) = assert(hasContentDescription(value, substring = substring, ignoreCase = ignoreCase))

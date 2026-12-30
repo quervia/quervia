@@ -156,6 +156,9 @@ kotlin {
     }
 }
 
+// InOneTurnTest reads the sources of the device tests; without this Gradle would not run it again when only they changed.
+tasks.withType<Test>().configureEach { inputs.dir("src/androidTest").withPathSensitivity(PathSensitivity.RELATIVE) }
+
 // Lint's short check for releases would also run with every build of a debug app that is not debuggable; lintDebug checks that app.
 tasks.configureEach { if (name.contains("lintVital", ignoreCase = true) && name.contains("Debug")) enabled = false }
 

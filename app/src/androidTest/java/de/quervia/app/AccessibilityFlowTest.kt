@@ -111,7 +111,9 @@ internal class AccessibilityFlowTest : AccessibilityTestBase() {
             compose.onNodeWithTag("modeTransit").assertIsNotSelected().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().size == 2 }
             val first = compose.onAllNodesWithTag("connection")[0]
-            first.assert(SemanticsMatcher("names its action") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Fahrt ansehen" })
+            first.assert(
+                SemanticsMatcher("names its action") { it.readConfig().getOrNull(SemanticsActions.OnClick)?.label == "Fahrt ansehen" }
+            )
             first.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button))
             first.performScrollTo().performClick()
             // The chosen trip: its head is a heading, the way back and every control are named.
@@ -191,7 +193,9 @@ internal class AccessibilityFlowTest : AccessibilityTestBase() {
             compose.onNodeWithTag("swapEndpoints").assertContentDescriptionEquals("Start und Ziel tauschen")
             compose.onNodeWithTag("routeHeader")
                 .assert(
-                    SemanticsMatcher("names its action") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Start und Ziel ändern" }
+                    SemanticsMatcher("names its action") {
+                        it.readConfig().getOrNull(SemanticsActions.OnClick)?.label == "Start und Ziel ändern"
+                    }
                 )
             // The switch is a group of tabs; "Öffis" is read out as bus and train, a duration still loading or missing says so.
             for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) {

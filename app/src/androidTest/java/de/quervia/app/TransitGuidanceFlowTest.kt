@@ -153,7 +153,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             compose.onNodeWithTag("thenManeuver").assertTextContains("knapp")
             // The detail line, joined with the direction only where that fits on its line (then it is part of the same text).
             val detail = "08:04 statt 08:03 ab Zollstockgürtel, Gleis\u00A01"
-            val texts = compose.onNodeWithTag("thenManeuver").fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+            val texts = compose.onNodeWithTag("thenManeuver").fetchNode().readConfig()[SemanticsProperties.Text].map { it.text }
             assertTrue(
                 "Abfahrtszeile fehlt: $texts",
                 texts.any { it == detail || it == "$detail${SEP}Richtung Merkenich" }
@@ -222,8 +222,8 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
         val inside = runCatching {
             compose.waitUntil(5_000) {
                 // Upright the head and the rows below it lie over the map, as they stand now.
-                val head = if (across) null else compose.onNodeWithTag("guidanceOverlay").fetchSemanticsNode().boundsInRoot
-                val foot = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInRoot
+                val head = if (across) null else compose.onNodeWithTag("guidanceOverlay").fetchNode().boundsInRoot
+                val foot = compose.onNodeWithTag("guidanceFoot").fetchNode().boundsInRoot
                 var ok = false
                 scenario.onActivity { activity ->
                     val view = findMapView(activity.window.decorView)!!
@@ -375,7 +375,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
                 scenario.onActivity { bearing.set(map.cameraPosition.bearing) }
                 return bearing.get()
             }
-            fun turnOf(node: SemanticsNode) = node.config[de.quervia.app.map.NeedleTurn]
+            fun turnOf(node: SemanticsNode) = node.readConfig()[de.quervia.app.map.NeedleTurn]
             val turned = runCatching {
                 compose.waitUntil(10_000) {
                     val needle = compose.onAllNodesWithTag("northNeedle").fetchSemanticsNodes().singleOrNull()
@@ -486,7 +486,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
             assertOneMarkAtThePosition(scenario, map, "gewählte Fahrt")
             val frame = compose.onAllNodes(SemanticsMatcher.keyIsDefined(de.quervia.app.planner.InsetFrameDrawn)).fetchSemanticsNodes()
-                .single().config.getOrNull(de.quervia.app.planner.InsetFrameDrawn)
+                .single().readConfig().getOrNull(de.quervia.app.planner.InsetFrameDrawn)
             val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
             frame?.let { corners ->
                 val longer = maxOf(corners.maxOf { it.x } - corners.minOf { it.x }, corners.maxOf { it.y } - corners.minOf { it.y })
@@ -789,7 +789,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
 
     /** The map's bounds, and upright the head's and the foot's that cover it, in the root. */
     private fun guidanceBounds(): Triple<Rect, Rect?, Rect?> {
-        fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchNode().boundsInRoot
         val upright = !across()
         return Triple(bounds("map"), if (upright) bounds("guidanceOverlay") else null, if (upright) bounds("guidanceFoot") else null)
     }
@@ -825,9 +825,9 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
         val seen = java.util.concurrent.atomic.AtomicReference("")
         val named = runCatching {
             compose.waitUntil(10_000) {
-                val mapBounds = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
-                val head = if (across()) null else compose.onNodeWithTag("guidanceOverlay").fetchSemanticsNode().boundsInRoot
-                val foot = if (across()) null else compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInRoot
+                val mapBounds = compose.onNodeWithTag("map").fetchNode().boundsInRoot
+                val head = if (across()) null else compose.onNodeWithTag("guidanceOverlay").fetchNode().boundsInRoot
+                val foot = if (across()) null else compose.onNodeWithTag("guidanceFoot").fetchNode().boundsInRoot
                 val chip = compose.onAllNodesWithTag("offerChip").fetchSemanticsNodes().singleOrNull()?.boundsInRoot
                     ?.translate(-mapBounds.topLeft)
                 var ok = false
@@ -859,7 +859,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
         assertTrue("$what: ${seen.get()}", named.isSuccess)
         // The box is read again for each screenshot: a camera still settling would leave a box read before it behind the name.
         assertInkIn(what) {
-            val mapBounds = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
+            val mapBounds = compose.onNodeWithTag("map").fetchNode().boundsInRoot
             var box: Rect? = null
             scenario.onActivity { activity ->
                 box = routeNamesOn(map, activity).singleOrNull { it.next }?.box?.translate(mapBounds.topLeft)
@@ -1125,8 +1125,8 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
 
     /** Fails where [tag] is cut by the bottom of the message below the head, which then scrolls within itself. */
     private fun assertWholeInMessage(tag: String) {
-        val message = compose.onNodeWithTag("guidanceMessage").fetchSemanticsNode().boundsInRoot
-        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        val message = compose.onNodeWithTag("guidanceMessage").fetchNode().boundsInRoot
+        val node = compose.onNodeWithTag(tag).fetchNode()
         val bottom = node.positionInRoot.y + node.size.height
         assertTrue("$tag endet bei $bottom, Meldung bei ${message.bottom}", bottom <= message.bottom + 1)
     }
@@ -1137,11 +1137,11 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
      */
     private fun assertTakes(line: String): SemanticsNodeInteraction {
         val take = compose.onNodeWithTag("takeOffer")
-        val said = take.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(" ") { it.text }
+        val said = take.fetchNode().readConfig()[SemanticsProperties.Text].joinToString(" ") { it.text }
         val scale = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.fontScale
         val allowed = if (scale <= 1f) setOf("Linie $line nehmen") else setOf("Linie $line nehmen", "$line nehmen")
         assertTrue("Knopf sagt „$said“, erwartet eins von $allowed", said in allowed)
-        compose.onNode(hasText(said) and hasAnyAncestor(hasTestTag("takeOffer")), useUnmergedTree = true).fetchSemanticsNode()
+        compose.onNode(hasText(said) and hasAnyAncestor(hasTestTag("takeOffer")), useUnmergedTree = true).fetchNode()
             .let(::cutShort)?.let { fail("„$said“ gekürzt: $it") }
         return take
     }
@@ -1305,7 +1305,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             compose.onAllNodes(hasTestTag("departureState") and hasAnyAncestor(hasTestTag("replanOption")), useUnmergedTree = true)
                 .assertCountEquals(options)
             compose.onNodeWithTag("adoptConnection").inColumn().assertTextEquals("Linie 16 nehmen")
-            val take = compose.onNodeWithTag("adoptConnection").fetchSemanticsNode()
+            val take = compose.onNodeWithTag("adoptConnection").fetchNode()
             assertTrue("button ${take.size.height} px high", take.size.height >= 48 * take.layoutInfo.density.density - 1)
             compose.onAllNodes(hasText("Übernehmen", substring = true), useUnmergedTree = true).assertCountEquals(0)
             compose.onNodeWithTag("adoptConnection").inColumn().performClick()
@@ -1387,7 +1387,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
                 bands.fetchSemanticsNodes().forEach { node ->
                     assertTrue(
                         "Band sagt nicht „fällt aus“",
-                        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any {
+                        node.readConfig().getOrNull(SemanticsProperties.ContentDescription).orEmpty().any {
                             it.endsWith("Stadtbahn 12 fällt aus.")
                         }
                     )
@@ -1417,7 +1417,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
         if (!departureMayGiveWay() || compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isNotEmpty()) {
             val departure = compose.onNodeWithTag("thenManeuver").inColumn().assertIsDisplayed()
             departure.assertTextContains("ab Zollstockgürtel 08:04", substring = true)
-            val texts = departure.fetchSemanticsNode().config[SemanticsProperties.Text]
+            val texts = departure.fetchNode().readConfig()[SemanticsProperties.Text]
             assertTrue("Noch Minuten bis zur Abfahrt: $texts", texts.none { "Min." in it.text })
             assertTrue(
                 "Abfahrt nicht durchgestrichen: $texts",
@@ -1429,7 +1429,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             )
             departure.assert(
                 SemanticsMatcher("TalkBack hört „fällt aus“") { node ->
-                    node.config.getOrNull(
+                    node.readConfig().getOrNull(
                         SemanticsProperties.ContentDescription
                     ).orEmpty().any { it.endsWith("Stadtbahn 12 fällt aus.") }
                 }
@@ -1569,7 +1569,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
                 (again.top == other.top && again.right <= other.left) || again.bottom <= other.top
             )
             for ((tag, label) in listOf("replanConnection" to "Erneut suchen", "otherWays" to "Andere Wege")) {
-                val text = compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNode()
+                val text = compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchNode()
                 assertEquals("$label nicht ganz", null, cutShort(text))
             }
             assertWholeInView("replanConnection")
@@ -1659,7 +1659,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
      */
     private fun assertEdgedButtonLooks(tag: String, enabled: Boolean, palette: Palette) {
         val image = compose.onNodeWithTag(tag).inColumn().captureToImage().asAndroidBitmap()
-        val density = compose.onRoot().fetchSemanticsNode().layoutInfo.density.density
+        val density = compose.onRoot().fetchNode().layoutInfo.density.density
         val rim = image.getPixel((.5f * density).toInt(), image.height / 2)
         val edge = if (enabled) palette.control else palette.line
         assertTrue("$tag: Rand ${Integer.toHexString(rim)}", sameColour(rim, edge.toArgb()))
@@ -1685,7 +1685,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
         val compact = aboveLargeFontAcross() && !detail.isDisplayed()
         if (compact) {
             // The detail line stands 3 dp below the countdown.
-            val needed = detail.fetchSemanticsNode().size.height + with(compose.density) { 3.dp.toPx() }
+            val needed = detail.fetchNode().size.height + with(compose.density) { 3.dp.toPx() }
             val free = roomAboveTheFoot("guidanceRows")
             assertTrue("Abfahrtszeile fehlt trotz Platz: $free frei, $needed nötig", free < needed)
         }
@@ -1694,8 +1694,8 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
     }
 
     /** Across, the free height between [part] of the column and the foot, in pixels. */
-    private fun roomAboveTheFoot(part: String) = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInRoot.top -
-        compose.onNodeWithTag(part).fetchSemanticsNode().boundsInRoot.bottom
+    private fun roomAboveTheFoot(part: String) = compose.onNodeWithTag("guidanceFoot").fetchNode().boundsInRoot.top -
+        compose.onNodeWithTag(part).fetchNode().boundsInRoot.bottom
 
     private fun bandHere() = compose.onNode(hasTestTag("bandHere") and hasAnyAncestor(hasTestTag("guidanceBand")), useUnmergedTree = true)
 
@@ -1776,7 +1776,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             compose.waitUntil(5_000) {
                 inOneTurn {
                     compose.onAllNodesWithTag("navigationRemaining").fetchSemanticsNodes().any {
-                        it.config[SemanticsProperties.Text].joinToString().contains("5\u00A0Min. später")
+                        it.readConfig()[SemanticsProperties.Text].joinToString().contains("5\u00A0Min. später")
                     }
                 }
             }
@@ -1785,7 +1785,7 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             if (compose.onAllNodes(hasTestTag("thenManeuver") and hasText("statt", substring = true)).fetchSemanticsNodes().isNotEmpty()) {
                 assertDepartureCountdown("in\u00A010\u00A0Min.", "08:08")
             }
-            strip = compose.onNodeWithTag("thenManeuver").fetchSemanticsNode().size.height
+            strip = compose.onNodeWithTag("thenManeuver").fetchNode().size.height
             compose.onNodeWithTag("showTimeline").inColumn().performClick()
             compose.onNodeWithTag("replanTransit").inColumn().assertIsDisplayed()
             compose.onNode(hasTestTag("replanTransit") and hasAnyAncestor(hasTestTag("timelineSheet"))).assertIsDisplayed()
@@ -1838,26 +1838,26 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             compose.onAllNodes(hasText("später", substring = true), useUnmergedTree = true).assertCountEquals(1)
             compose.onNodeWithTag("navigationRemaining").assertIsDisplayed()
         } else {
-            val said = compose.onNodeWithTag("thenManeuver").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(" ")
+            val said = compose.onNodeWithTag("thenManeuver").fetchNode().readConfig()[SemanticsProperties.Text].joinToString(" ")
             assertFalse("Abfahrt sagt „später“: $said", said.contains("später"))
-            val countdown = compose.onNodeWithTag("departureCountdown", useUnmergedTree = true).fetchSemanticsNode()
-                .config[SemanticsProperties.Text].joinToString(" ")
+            val countdown = compose.onNodeWithTag("departureCountdown", useUnmergedTree = true).fetchNode()
+                .readConfig()[SemanticsProperties.Text].joinToString(" ")
             val clock = Regex("\\d\\d:\\d\\d$").containsMatchIn(countdown)
             assertTrue("weder „statt“ noch Uhrzeit: $said", said.contains(" statt ") || clock)
         }
-        val line = compose.onNodeWithTag("navigationRemaining", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val stop = compose.onNodeWithTag("stopNavigation").fetchSemanticsNode().boundsInRoot
+        val line = compose.onNodeWithTag("navigationRemaining", useUnmergedTree = true).fetchNode().boundsInRoot
+        val stop = compose.onNodeWithTag("stopNavigation").fetchNode().boundsInRoot
         val gap = with(compose.density) { 16.dp.toPx() }
         assertTrue("Fußzeile $line zu nah an „Beenden“ $stop", line.right + gap <= stop.left + 1)
         if (across()) return
-        val button = compose.onNodeWithTag("replanDelay").fetchSemanticsNode().boundsInRoot
-        val band = compose.onNodeWithTag("guidanceBand").fetchSemanticsNode().boundsInRoot
+        val button = compose.onNodeWithTag("replanDelay").fetchNode().boundsInRoot
+        val band = compose.onNodeWithTag("guidanceBand").fetchNode().boundsInRoot
         assertTrue(
             "„Andere Verbindungen“ $button nicht direkt über dem Band $band",
             button.bottom <= band.top + 1 && band.top - button.bottom <= gap
         )
         assertTrue("„Andere Verbindungen“ $button niedriger als 48 dp", button.height >= with(compose.density) { 48.dp.toPx() } - 1)
-        val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode().boundsInRoot
+        val head = compose.onNodeWithTag("maneuver").fetchNode().boundsInRoot
         compose.onAllNodesWithTag("transferHolds").fetchSemanticsNodes().forEach {
             assertTrue("Hinweis ${it.boundsInRoot} nicht unter dem Kopf $head", it.boundsInRoot.top >= head.bottom - 1)
         }
@@ -2040,11 +2040,11 @@ internal class TransitGuidanceFlowTest : TransitGuidanceTestBase() {
             if (!mustShow && !shown) return
             assertTrue("Kein Ausschnitt bei Schrift $fontScale", shown)
             val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
-            val mapBox = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
+            val mapBox = compose.onNodeWithTag("map").fetchNode().boundsInRoot
             compose.onAllNodes(SemanticsMatcher.keyIsDefined(InsetPointer)).fetchSemanticsNodes().forEach { node ->
                 val origin = node.boundsInRoot.topLeft
-                val pointer = node.config[InsetPointer]
-                val frame = node.config.getOrNull(InsetFrameDrawn).orEmpty()
+                val pointer = node.readConfig()[InsetPointer]
+                val frame = node.readConfig().getOrNull(InsetFrameDrawn).orEmpty()
                 (frame + listOf(pointer.from, pointer.to)).map { it + origin }.forEach { at ->
                     assertTrue("Rahmen oder Linie des Ausschnitts bei $at außerhalb der Karte $mapBox", mapBox.inflate(1f).contains(at))
                 }
@@ -2442,8 +2442,8 @@ private const val MIN_INK_PIXELS = 12
 /** A line of the break's phrase in the head ("schaffst du nicht", "fällt aus") that holds one word of it alone; null where none. */
 private fun SemanticsNodeInteractionsProvider.loneWordOfThePhrase(): String? {
     val layouts = mutableListOf<TextLayoutResult>()
-    onNodeWithTag("maneuverDistance", useUnmergedTree = true).fetchSemanticsNode()
-        .config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+    onNodeWithTag("maneuverDistance", useUnmergedTree = true).fetchNode()
+        .readConfig()[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
     val text = layouts.single()
     val lines = (0 until text.lineCount).map { text.layoutInput.text.text.substring(text.getLineStart(it), text.getLineEnd(it)).trim() }
     return lines.takeIf { it.size > 1 }?.firstOrNull { ' ' !in it }?.let { "„$it“ alone in $lines" }

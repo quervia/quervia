@@ -454,7 +454,7 @@ private class PlanningTrace {
                 "selectionHint", "locationNotice", "routeLoading", "routeError"
             )
             compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.TestTag)).fetchSemanticsNodes()
-                .mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }.intersect(relevant).toString()
+                .mapNotNull { it.readConfig().getOrNull(SemanticsProperties.TestTag) }.intersect(relevant).toString()
         }.getOrElse { "unavailable: $it" }
         return "Planning $events\n$state tags=$tags"
     }

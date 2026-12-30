@@ -141,7 +141,7 @@ private fun composeRoots(view: View): List<ViewRootForTest> = when {
 private fun textsOf(root: SemanticsNode): List<ShownText> {
     val found = mutableListOf<ShownText>()
     fun visit(node: SemanticsNode, scrolls: Boolean) {
-        val config = node.config
+        val config = node.readConfig()
         val scroller = scrolls ||
             SemanticsActions.ScrollBy in config ||
             SemanticsProperties.VerticalScrollAxisRange in config ||
@@ -156,7 +156,7 @@ private fun textsOf(root: SemanticsNode): List<ShownText> {
             }
         }
         // Below clearAndSetSemantics stand only stand-ins (an invisible text holding a height) and parts read as one.
-        if (!config.isClearingSemantics) node.children.forEach { visit(it, scroller) }
+        if (!config.isClearingSemantics) node.readChildren().forEach { visit(it, scroller) }
     }
     visit(root, false)
     return found

@@ -213,6 +213,31 @@ internal class PlannerKeyboardTest {
         assertLeft(there = false, requests = 1)
     }
 
+    /** Hiding the first one twice does not use up the hiding of the second. */
+    @Test fun aLateKeyboardHiddenOnlyAtTheSecondTryDoesNotLetTheNextOneStay() {
+        tap("startField")
+        letGoOfTheField()
+        asked = 0
+        deaf = true
+        aLateKeyboardOpens()
+        deaf = false
+        letItStay()
+        assertLeft(there = false, requests = 2)
+        aLateKeyboardOpens()
+        assertLeft(there = false, requests = 3)
+    }
+
+    /** However many are still expected, one that stays all the same is somebody else's. */
+    @Test fun aKeyboardThatCannotBeHiddenIsLeftAlone() {
+        interruptOneAndTapTheNext()
+        letGoOfTheField()
+        asked = 0
+        deaf = true
+        aLateKeyboardOpens()
+        repeat(6) { letItStay() }
+        assertLeft(there = true, requests = 2)
+    }
+
     /** Two requests to show it can be on their way. */
     @Test fun aLeftoverKeyboardThatOpensOnceMoreIsHiddenOnceMore() {
         tap("startField")

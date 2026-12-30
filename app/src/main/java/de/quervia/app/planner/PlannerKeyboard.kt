@@ -39,7 +39,7 @@ internal const val ARRIVED_MILLIS = 1_000L
 /** How long a keyboard, or the hiding of one, can still be on its way. */
 internal const val LATE_MILLIS = 8_000L
 
-/** How often the keyboard is asked again for one wish. */
+/** How often the keyboard is asked again for one wish, and how often one that opened late is hidden. */
 private const val MAX_REQUESTS = 2
 
 /** Compose asks twice for a focused field, the window and the keyboard's process, and each request can open the keyboard. */
@@ -127,10 +127,12 @@ internal class PlannerKeyboard(private val android: SoftwareKeyboardController?,
         if (!hideAndHear { if (hiding === mine) hiding = null }) hiding = null
     }
 
-    /** Hides a keyboard that opened late. Not more often than the app had asked for one: beyond that someone else opens it. */
+    /** Hides a keyboard that opened late. Not more of them than the app had asked for: beyond that someone else opens it. */
     private suspend fun sendAway(hold: suspend (Long) -> Unit) {
-        while (coming > 0) {
-            coming--
+        if (coming == 0) return
+        coming--
+        // More than once: Android can drop the request.
+        repeat(MAX_REQUESTS) {
             android?.hide()
             hearOfTheHiding()
             hold(HOLD_MILLIS)

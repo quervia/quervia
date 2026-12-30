@@ -17,10 +17,18 @@ later; only what holds now is written.
 
 Municipal subscriptions (CITY_SUBSCRIPTIONS) add the reports of some cities, placed by the coordinates of a street section
 (a linear element or a GML line) without a direction; a section counts in the order it is drawn. A city report the national
-one already covers (same situation id, or both ends within about 100 m in the same direction) is left out."""
+one already covers (same situation id, or both ends within about 100 m in the same direction) is left out.
+
+Every delivery is read once, when it arrives, as a stream and one delivery at a time. Kept is only what can be published within
+HORIZON, together with the times it holds; what holds now is chosen from that every minute, also while a delivery stays
+unchanged. The text of the delivery is dropped, so an unchanged one is asked for in full again every REREAD, long before
+something beyond HORIZON begins."""
 
 import contextlib
 import csv
+import functools
+import gzip
+import hashlib
 import io
 import itertools
 import json
@@ -33,6 +41,7 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 from datetime import UTC, datetime
+from typing import NamedTuple
 
 import realtime
 import siri
@@ -67,10 +76,46 @@ LCL_FILE = os.environ.get("TRAFFIC_LCL", "/lcl/lcl.json")
 INTERVAL = 60
 # The Mobilithek took up to 30 s to answer this subscription (7.12.2026).
 TIMEOUT = 60
+# Seconds ahead a report may begin and still be kept, and how old a reading may get before the delivery is asked for in full.
+HORIZON = 14 * 24 * 3600
+REREAD = 24 * 3600
+# A city's delivery counts until this many seconds after it was last fetched or confirmed unchanged.
+CITY_KEPT = 300
+# Bounds on what one delivery may take of the fetcher's memory; one that needs more counts as broken. Bytes as sent (Bavaria's is
+# 5 MB, or 52 MB if it came unpacked), of XML held as a tree at a time (the largest situation of 30.12.2026 had 0.2 MB) and in
+# the publication of jams (26 KB for 7 jams), and of what is kept of its reports (4.4 MB of VIZ.NRW's in the quiet
+# days after Christmas).
+MAX_SENT = 64 << 20
+MAX_TREE = 2 << 20
+MAX_JAMS = 8 << 20
+MAX_KEPT = 16 << 20
+# Reading takes many times the memory of what is kept, so the threads take turns.
+READING = threading.Lock()
 # The table the jams name (country D, table 1); a jam from another table is left out rather than placed wrongly.
 TABLE = ("D", "1")
 # Between a jam's two locations the table steps from point to neighbouring point; a jam of 30 km spans about ten.
 MAX_STEPS = 60
+
+
+class Unpacked:
+    """A delivery as a file, unpacked piece by piece while it is read: at most limit bytes, counted anew after restart()."""
+
+    def __init__(self, body, limit):
+        packed = io.BytesIO(body)
+        self.file = gzip.GzipFile(fileobj=packed) if body.startswith(b"\x1f\x8b") else packed
+        self.limit = self.left = limit
+        self.whole = realtime.MAX_BYTES
+
+    def read(self, size=-1):
+        piece = self.file.read(size)
+        self.left -= len(piece)
+        self.whole -= len(piece)
+        if min(self.left, self.whole) < 0:
+            raise ValueError("too large")
+        return piece
+
+    def restart(self):
+        self.left = self.limit
 
 
 def child(element, *names):
@@ -103,7 +148,7 @@ def location(alert, name):
 def jams(body):
     """The publication's jams: id, delay in seconds, queue length in metres (None when not given), kind, start, direction and
     the head and tail locations. A record of another kind or without a place this service can read is left out."""
-    root = ET.fromstring(body)
+    root = ET.parse(Unpacked(body, MAX_JAMS)).getroot()
     publication = next((element for element in root.iter() if siri.local(element.tag) == "payloadPublication"), None)
     found = []
     for record in publication.iter() if publication is not None else ():
@@ -177,31 +222,38 @@ def snapshot(body, points, now):
     return {"fetched": now, "jams": placed_jams, "unplaced": len(found) - len(placed_jams)}
 
 
-def holds(record, now):
-    """Whether the record holds at now: active, or within its overall time and one of its periods when it names any. Suspended
-    ones and those planned for later do not."""
+def renewed(value, now):
+    return as_json({**value, "fetched": now})
+
+
+def as_json(value):
+    return json.dumps(value, separators=(",", ":"))
+
+
+def windows(record):
+    """The times the record holds as (from, until) in epoch seconds: always when active, else its periods, or without any its
+    whole time, within its overall time. Suspended ones have none."""
     validity = child(record, "validity")
     status = text(validity, "validityStatus")
     if status == "active":
-        return True
+        return [ALWAYS]
     if status != "definedByValidityTimeSpec":
-        return False
+        return []
     spec = child(validity, "validityTimeSpecification")
-    start, end = moment(text(spec, "overallStartTime")), moment(text(spec, "overallEndTime"))
-    if start is None or start > now or (end is not None and end <= now):
-        return False
+    start, end = epoch(text(spec, "overallStartTime"), None), epoch(text(spec, "overallEndTime"), math.inf)
+    if start is None:
+        return []
     periods = [element for element in spec if siri.local(element.tag) == "validPeriod"]
     # Hours of the day or exceptions within a period are not read: such a record is left out rather than taken to hold all day.
     if any(
         siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") and not unrestricted(part) for period in periods for part in period
     ):
-        return False
-    return not periods or any(
-        (moment(text(period, "startOfPeriod")) or now) <= now < (moment(text(period, "endOfPeriod")) or LATEST) for period in periods
-    )
+        return []
+    named = [(epoch(text(period, "startOfPeriod"), -math.inf), epoch(text(period, "endOfPeriod"), math.inf)) for period in periods]
+    return [(max(start, since), min(end, until)) for since, until in named or [ALWAYS]]
 
 
-LATEST = datetime.max.replace(tzinfo=UTC)
+ALWAYS = (-math.inf, math.inf)
 WEEK = frozenset(("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"))
 
 
@@ -214,10 +266,12 @@ def unrestricted(part):
     )
 
 
-def moment(value):
-    """The time, read as UTC when it names no offset."""
+def epoch(value, missing):
+    """The time in epoch seconds, read as UTC when it names no offset; missing when there is none."""
     found = siri.moment(value)
-    return found.replace(tzinfo=UTC) if found is not None and found.tzinfo is None else found
+    if found is None:
+        return missing
+    return (found if found.tzinfo else found.replace(tzinfo=UTC)).timestamp()
 
 
 def description(record):
@@ -387,69 +441,127 @@ def coded(places, points):
     return [[entry[0], entry[1]] for entry in entries], [tail[1], head[1]], entries[-1][4] or entries[0][4], "codes"
 
 
-def incidents(body, points, now, coverage=None):
-    """The publication's closures and notices that hold at now, one per report: a situation with a closed carriageway is a
-    closure, else one with roadworks, an accident, an obstruction or congestion on a B, L or K road is a notice; each with
-    id, road, kind, text, points and offsets like a jam, how these are placed (stretch), and its traits. A report published under
-    several situations is listed once. A situation that holds now but cannot be placed or read is counted as unplaced."""
-    found = {"closures": [], "notices": [], "unplaced": 0}
-    # VIZ.NRW publishes one report under several situations (one per source and record), identical in text and place.
-    seen = set()
-    # The national XML tree alone would use most of the fetcher's memory budget.
-    for _, situation in ET.iterparse(io.BytesIO(body)):
-        if siri.local(situation.tag) != "situation":
-            continue
-        try:
-            entry = incident(situation, points, now, coverage)
-        except (ValueError, TypeError, KeyError, IndexError):
-            entry = False
-        situation.clear()
-        if entry is False:
-            found["unplaced"] += 1
-        elif entry is not None:
-            key, value = entry
-            same = (key, value["text"], json.dumps([value["points"], value["offsets"], value.get("line")]))
-            if same not in seen:
-                seen.add(same)
-                found[key].append(value)
+class Report(NamedTuple):
+    """What is kept of a situation record: a dict per report would take several times the memory of its JSON. The id and the text,
+    which all records of a situation may have in common, stand beside it."""
+
+    rank: int  # CLOSURE, NOTICE or QUEUE
+    windows: tuple
+    id: str | None
+    text: str | None = None
+    entry: str | None = None  # the published object as JSON, id and text null; None when it cannot be placed or read
+    ends: list | None = None  # first and last point another publication's report is compared with
+    same: bytes | None = None  # equal, with the text, for one report published under several situations
+
+
+# In the order they speak for their situation: congestion only when nothing else in it holds.
+CLOSURE, NOTICE, QUEUE = range(3)
+
+
+def read_incidents(body, points, now, national=False):
+    """The publication's closures and notices that hold now or begin within HORIZON, a list of reports per situation: a closed
+    carriageway is a closure; roadworks, an accident, an obstruction or congestion on a B, L or K road is a notice. National
+    reports are compared with others by their own ends rather than by the table's points."""
+    found, size = [], 0
+    for situation in situations(body):
+        kept, counted = [], set()
+        for report in reports(situation, points, now, national):
+            # About what the objects of a report take; the records of a situation share its id and equal texts.
+            size += 1000 + 120 * len(report.windows) + sys.getsizeof(report.entry)
+            size += sum(map(sys.getsizeof, {report.id, report.text} - counted))
+            if size > MAX_KEPT:
+                raise ValueError("too much to keep")
+            counted |= {report.id, report.text}
+            kept.append(report)
+        if kept:
+            found.append(kept)
     return found
 
 
-def incident(situation, points, now, coverage=None):
-    """("closures" or "notices", entry) for a situation that holds now; None when none of it does, False when it cannot be placed."""
-    records = [record for record in situation if siri.local(record.tag) == "situationRecord" and holds(record, now)]
-    closed = [record for record in records if text(record, "roadOrCarriagewayOrLaneManagementType") == "roadClosed"]
-    told = [record for record in records if any(child(record, name) is not None for name in NOTICE_KINDS)] or [
-        record for record in records if text(record, "abnormalTrafficType") in QUEUES and LOCAL_ROAD.match(description(record) or "")
-    ]
-    if not closed and not told:
-        return None
-    record, key = (closed[0], "closures") if closed else (told[0], "notices")
-    place = stretch(record, points)
+def situations(body):
+    """The publication's situation elements, one at a time: what is read is dropped before the next."""
+    # Not iterparse: it holds its source in a reference cycle, so a delivery would stay until the garbage collector runs.
+    stream, parser, parents = Unpacked(body, MAX_TREE), ET.XMLPullParser(("start", "end")), []
+    piece = True
+    while piece:
+        piece = stream.read(16 * 1024)
+        if piece:
+            parser.feed(piece)
+        else:
+            parser.close()
+        for event, element in parser.read_events():
+            if event == "start":
+                parents.append(element)
+                continue
+            parents.pop()
+            if siri.local(element.tag) == "situation":
+                yield element
+                (parents[-1] if parents else element).clear()
+                stream.restart()
+
+
+def reports(situation, points, now, national):
     overall = child(situation, "situationExtension", "situationExtended", "overallSituation")
-    words = description(record) or (description(overall) if overall is not None else None)
-    if place is None or words is None:
-        return False
+    common = description(overall) if overall is not None else None
+    texts = {}
+    for record in situation:
+        rank = ranked(record) if siri.local(record.tag) == "situationRecord" else None
+        if rank is None:
+            continue
+        soon = tuple((since, until) for since, until in windows(record) if since < until and since <= now + HORIZON and until > now)
+        if not soon:
+            continue
+        words = description(record) or common
+        # One object for a text that several records repeat.
+        report = Report(rank, soon, situation.get("id"), texts.setdefault(words, words))
+        with contextlib.suppress(ValueError, TypeError, KeyError, IndexError):
+            report = described(report, record, points, national)
+        yield report
+
+
+def ranked(record):
+    if text(record, "roadOrCarriagewayOrLaneManagementType") == "roadClosed":
+        return CLOSURE
+    if any(child(record, name) is not None for name in NOTICE_KINDS):
+        return NOTICE
+    return QUEUE if text(record, "abnormalTrafficType") in QUEUES and LOCAL_ROAD.match(description(record) or "") else None
+
+
+def described(report, record, points, national):
+    """The report with id, road, kind, text, points and offsets like a jam, how these are placed (stretch), and its traits; as
+    it is when it has no place this service can read or no text."""
+    place = stretch(record, points)
+    if place is None or report.text is None:
+        return report
     line, offsets, road, placed_by = place
-    if coverage is not None:
-        # ALERT-C table points may be kilometres away from the actual ends after offsets.
-        original = stretch(record, {})
-        if original:
-            coverage[key].append(original[0])
-        if situation.get("id"):
-            coverage["ids"].add(situation.get("id"))
-    named = ROAD.match(words)
-    return key, {
-        "id": situation.get("id"),
+    # ALERT-C table points may be kilometres away from the actual ends after offsets.
+    own = stretch(record, {}) if national else place
+    named = ROAD.match(report.text)
+    entry = {
+        "id": None,
         "road": road or (named.group().replace(" ", "") if named else None),
-        "kind": "roadClosed" if closed else kind(record),
-        "text": words,
+        "kind": "roadClosed" if report.rank == CLOSURE else kind(record),
+        "text": None,
         "points": line,
         "offsets": offsets,
         "placed": placed_by,
         **({"line": line} if placed_by == "line" else {}),
         **traits(record, line),
     }
+    same = json.dumps([report.rank == CLOSURE, line, offsets, entry.get("line")])
+    return report._replace(
+        entry=as_json(entry),
+        ends=[own[0][0], own[0][-1]] if own else None,
+        same=hashlib.blake2b(same.encode(), digest_size=16).digest(),
+    )
+
+
+def holding(reading, now):
+    """The report that speaks for each situation at now, if any does."""
+    for situation in reading:
+        held = [report for report in situation if any(since <= now < until for since, until in report.windows)]
+        if held:
+            yield min(held, key=lambda report: report.rank)
 
 
 def nearby(line, other):
@@ -460,51 +572,74 @@ def nearby(line, other):
     return all(((line[i][0] - other[i][0]) * across) ** 2 + ((line[i][1] - other[i][1]) * 111200) ** 2 <= 100**2 for i in (0, -1))
 
 
-def incidents_snapshot(body, points, now, cities=()):
-    at = datetime.fromtimestamp(now, UTC)
-    coverage = {"closures": [], "notices": [], "ids": set()}
-    result = incidents(body, points, at, coverage)
-    for fetched, publication in cities:
-        if now - fetched >= 300:
-            continue
-        try:
-            extra = incidents(publication, points, at)
-        except (ET.ParseError, ValueError, LookupError):
-            continue
-        result["unplaced"] += extra["unplaced"]
-        for key in ("closures", "notices"):
-            for item in extra[key]:
-                if item["id"] in coverage["ids"] or any(nearby(item["points"], line) for line in coverage[key]):
-                    continue
-                result[key].append(item)
-                coverage[key].append(item["points"])
-                if item["id"]:
-                    coverage["ids"].add(item["id"])
-    return {"fetched": now, **result}
+def incidents_snapshot(national, now, cities=()):
+    """What holds at now of the national reading and of the cities' (time, reading) that are still fresh, as JSON. A report
+    published under several situations is listed once; a situation that holds but cannot be placed or read is counted as unplaced."""
+    # As JSON one by one: the objects of all reports together would take several times the memory.
+    published, unplaced = {"closures": [], "notices": []}, 0
+    ids, covered = set(), {"closures": [], "notices": []}
+    for reading in (national, *(reading for fetched, reading in cities if now - fetched < CITY_KEPT)):
+        # VIZ.NRW publishes one report under several situations (one per source and record), identical in text and place.
+        seen = set()
+        # Closures first: a report that a city repeats under one id is listed as the closure.
+        for report in sorted(holding(reading, now), key=lambda report: report.rank != CLOSURE):
+            if report.entry is None:
+                unplaced += 1
+                continue
+            key = "closures" if report.rank == CLOSURE else "notices"
+            listed = (report.text, report.same) not in seen
+            seen.add((report.text, report.same))
+            if reading is not national:
+                listed = listed and report.id not in ids and not any(nearby(report.ends, ends) for ends in covered[key])
+            if listed:
+                published[key].append(as_json({**json.loads(report.entry), "id": report.id, "text": report.text}))
+            # A national report covers a city's under each of its ids.
+            if listed or reading is national:
+                if report.ends:
+                    covered[key].append(report.ends)
+                if report.id:
+                    ids.add(report.id)
+    closures, notices = (",".join(published[key]) for key in ("closures", "notices"))
+    return f'{{"fetched":{as_json(now)},"closures":[{closures}],"notices":[{notices}],"unplaced":{unplaced}}}'
 
 
-def keep_fetching(path, points, stopped, clock=time.time, url=FEED_URL, convert=snapshot):
-    def publish(body, now):
-        value = convert(body, points, now)
-        realtime.write_atomically(path, json.dumps(value, separators=(",", ":")).encode())
+def keep_fetching(path, points, stopped, clock=time.time, url=FEED_URL, read=snapshot, convert=renewed):
+    def publish(reading, now):
+        realtime.write_atomically(path, convert(reading, now).encode())
 
-    poll(url, stopped, publish, f"{path}.error", clock)
+    poll(url, stopped, lambda body, now: read(body, points, now), publish, f"{path}.error", clock)
 
 
-def poll(url, stopped, publish, error_path, clock=time.time):
-    """Re-evaluate validity even after a 304. Failed fetches never renew a snapshot."""
-    etag, last = None, None
+def poll(url, stopped, read, publish, error_path, clock=time.time):
+    """Publishes the last reading again after a 304. Failed fetches never renew a snapshot."""
+    etag, reading, read_at = None, None, 0
     while not stopped.is_set():
         started = clock()
+        # Before read_at the clock was set back, and what had ended by then is no longer in the reading.
+        asked = etag if read_at <= started < read_at + REREAD else None
         try:
-            body, etag = realtime.fetch(etag, url, realtime.CLIENT_CERTIFICATE, realtime.MOBILITHEK_AUTHORITY, timeout=TIMEOUT)
-            last = body if body is not None else last
-            if last is None:
-                raise ValueError("unchanged before the first publication")
-            publish(last, clock())
+            body, etag = realtime.fetch(
+                asked,
+                url,
+                realtime.CLIENT_CERTIFICATE,
+                realtime.MOBILITHEK_AUTHORITY,
+                timeout=TIMEOUT,
+                unpack=False,
+                limit=MAX_SENT,
+            )
+            now = clock()
+            if body is not None:
+                with READING:
+                    reading = read(body, now)
+                read_at = now
+            elif asked is None:
+                raise ValueError("unchanged though asked for in full")
+            body = None
+            publish(reading, now)
             realtime.discard_snapshot(error_path)
         except Exception as error:
-            etag = None
+            # A broken delivery must not stay in memory until the next one arrives; a parser's error refers to itself by its traceback.
+            etag = body = error.__traceback__ = None
             with contextlib.suppress(OSError):
                 realtime.write_atomically(error_path, f"{type(error).__name__}: {error}"[:300].encode())
         stopped.wait(max(1, INTERVAL - (clock() - started)))
@@ -544,34 +679,26 @@ def load(path):
         return json.load(file)["points"]
 
 
-def readable(body):
-    """Raises ParseError for a body that is no XML, so a broken city delivery shows in its error file and then goes stale."""
-    for _, element in ET.iterparse(io.BytesIO(body)):
-        element.clear()
+def keep_fetching_city(subscription, points, latest, stopped, clock=time.time):
+    """Keeps latest[subscription] at (time, reading) of the city's last readable delivery; failures go to its error file."""
 
+    def remember(reading, now):
+        latest[subscription] = (now, reading)
 
-def keep_fetching_city(subscription, latest, stopped, clock=time.time):
-    """Keeps latest[subscription] at (time, body) of the city's last readable delivery; failures go to its error file."""
-
-    def remember(body, now):
-        if latest[subscription] is None or latest[subscription][1] is not body:
-            readable(body)
-        latest[subscription] = (now, body)
-
-    poll(realtime.SUBSCRIPTION + subscription, stopped, remember, f"{INCIDENTS_FILE}.{subscription}.error", clock)
+    url, error_path = realtime.SUBSCRIPTION + subscription, f"{INCIDENTS_FILE}.{subscription}.error"
+    poll(url, stopped, lambda body, now: read_incidents(body, points, now), remember, error_path, clock)
 
 
 def start_incidents(points, stopped):
     latest = dict.fromkeys(os.environ.get("CITY_SUBSCRIPTIONS", " ".join(CITY_SUBSCRIPTIONS)).split())
 
-    def combine(body, table, now):
-        return incidents_snapshot(body, table, now, filter(None, latest.copy().values()))
+    def combine(national, now):
+        return incidents_snapshot(national, now, filter(None, latest.copy().values()))
 
     for subscription in latest:
-        threading.Thread(target=keep_fetching_city, args=(subscription, latest, stopped), daemon=True).start()
-    threading.Thread(
-        target=keep_fetching, args=(INCIDENTS_FILE, points, stopped), kwargs={"url": INCIDENTS_URL, "convert": combine}, daemon=True
-    ).start()
+        threading.Thread(target=keep_fetching_city, args=(subscription, points, latest, stopped), daemon=True).start()
+    national = {"url": INCIDENTS_URL, "read": functools.partial(read_incidents, national=True), "convert": combine}
+    threading.Thread(target=keep_fetching, args=(INCIDENTS_FILE, points, stopped), kwargs=national, daemon=True).start()
 
 
 if __name__ == "__main__":

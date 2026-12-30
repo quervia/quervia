@@ -129,6 +129,12 @@ internal class PlannerKeyboardTest {
         compose.runOnIdle { assertEquals("the app sees the keyboard", there, seen) }
     }
 
+    /** A keyboard nobody wants any more opens; what the app does about it, it does at once: no time passes. */
+    private fun aLateKeyboardOpens() {
+        compose.runOnIdle { report(true) }
+        compose.waitForIdle()
+    }
+
     private fun tap(field: String) {
         compose.onNodeWithTag(field).performClick().assertIsFocused()
     }
@@ -195,8 +201,7 @@ internal class PlannerKeyboardTest {
         compose.onNodeWithTag("startField").performImeAction()
         deaf = false
         asked = 0
-        keyboard(true)
-        letItStay()
+        aLateKeyboardOpens()
         assertLeft(there = false, requests = 1)
     }
 
@@ -204,8 +209,7 @@ internal class PlannerKeyboardTest {
         tap("startField")
         letGoOfTheField()
         asked = 0
-        keyboard(true)
-        letItStay()
+        aLateKeyboardOpens()
         assertLeft(there = false, requests = 1)
     }
 
@@ -214,10 +218,92 @@ internal class PlannerKeyboardTest {
         tap("startField")
         letGoOfTheField()
         asked = 0
+        repeat(2) { aLateKeyboardOpens() }
+        assertLeft(there = false, requests = 2)
+    }
+
+    /** Both fields left before their keyboard came: it can open for every request of both. */
+    @Test fun afterTwoFieldsLeftEveryLateKeyboardIsHidden() {
+        interruptOneAndTapTheNext()
+        letGoOfTheField()
+        asked = 0
+        repeat(4) { aLateKeyboardOpens() }
+        assertLeft(there = false, requests = 4)
+    }
+
+    /** The second request of a tap opens it once more, after the search was sent and its keyboard had gone. */
+    @Test fun aKeyboardThatComesBackAfterTheSearchIsHidden() {
+        behind = true
+        sendAtOnceAndLetGo()
+        asked = 0
+        aLateKeyboardOpens()
+        assertLeft(there = false, requests = 1)
+    }
+
+    /** Its hiding is one more the process can be behind with: the first being done says nothing about it. */
+    @Test fun theHidingOfALateKeyboardDoesNotTakeTheNextOneAlong() {
+        behind = true
+        sendAtOnceAndLetGo()
+        aLateKeyboardOpens()
+        compose.runOnIdle { carriedOut.first()() }
+        tap("startField")
+        asked = 0
+        keyboard(true)
+        keyboard(false)
+        letItStay()
+        assertLeft(there = true, requests = 1)
+    }
+
+    /** The window counts a keyboard as there until Android has taken the request to hide it. */
+    @Test fun aKeyboardStillThereWhenTheSearchIsSentIsHiddenOnlyOnce() {
+        behind = true
+        tap("startField")
+        compose.onNodeWithTag("startField").performTextInput("Bonn")
+        keyboard(true)
+        asked = 0
+        deaf = true
+        compose.sendSearch("startField")
+        compose.waitForIdle()
+        assertLeft(there = true, requests = 1)
+    }
+
+    /** What the app asked for again can come late like any other. */
+    @Test fun aKeyboardAskedForAgainIsHiddenTooWhenItOpensLate() {
+        interruptOneAndTapTheNext()
+        deaf = true
+        repeat(2) { letItStay() }
+        deaf = false
+        letGoOfTheField()
+        asked = 0
+        repeat(6) { aLateKeyboardOpens() }
+        assertLeft(there = false, requests = 6)
+    }
+
+    /** Keyboards that came in time are not on their way any more. */
+    @Test fun earlierVisitsDoNotCountForALateKeyboard() {
         repeat(2) {
+            tap("startField")
             keyboard(true)
-            letItStay()
+            letGoOfTheField()
+            keyboard(false)
         }
+        tap("startField")
+        letGoOfTheField()
+        asked = 0
+        repeat(4) { aLateKeyboardOpens() }
+        assertLeft(there = true, requests = 2)
+    }
+
+    /** Android can drop the request to hide it as well. */
+    @Test fun aLateKeyboardThatStaysIsHiddenOnceMore() {
+        tap("startField")
+        letGoOfTheField()
+        asked = 0
+        deaf = true
+        aLateKeyboardOpens()
+        assertLeft(there = true, requests = 1)
+        deaf = false
+        letItStay()
         assertLeft(there = false, requests = 2)
     }
 
@@ -249,9 +335,10 @@ internal class PlannerKeyboardTest {
     @Test fun aKeyboardThatCameBackAfterTheSearchDoesNotLeaveTheNextFieldWithoutOne() {
         behind = true
         sendAtOnceAndLetGo()
-        keyboard(true)
+        aLateKeyboardOpens()
         tap("startField")
         asked = 0
+        keyboard(true)
         keyboard(false)
         letItStay()
         assertLeft(there = true, requests = 1)
@@ -335,7 +422,7 @@ internal class PlannerKeyboardTest {
         letGoOfTheField()
         asked = 0
         repeat(4) {
-            keyboard(true)
+            aLateKeyboardOpens()
             letItStay()
         }
         assertLeft(there = true, requests = 2)

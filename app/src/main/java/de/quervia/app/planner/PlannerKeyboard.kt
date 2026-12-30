@@ -42,11 +42,14 @@ internal const val LATE_MILLIS = 8_000L
 /** How often the keyboard is asked again for one wish. */
 private const val MAX_REQUESTS = 2
 
+/** Compose asks twice for a focused field, the window and the keyboard's process, and each request can open the keyboard. */
+private const val REQUESTS_PER_FIELD = 2
+
 /**
  * The keyboard of the search's fields. One that starts cold takes a second or more to open. When the app changes its wish meanwhile,
  * the requests overlap, and Android can carry out an earlier one last or drop the latest: the field stands without its keyboard, or the
- * keyboard over the planned route. So after such an overlap a keyboard that stays against the wish is asked again. Otherwise
- * whoever opens or closes it means it.
+ * keyboard over the planned route. So after such an overlap a keyboard nobody wants any more is hidden as soon as it opens, and one that
+ * stays away against the wish is asked again. Otherwise whoever opens or closes it means it.
  *
  * The window counts a keyboard as gone as soon as the app hides it. Its process can be behind and take the next field's keyboard along,
  * so [hideAndHear] hides it and calls back once the process has done so; it returns false when there is nothing to hide.
@@ -78,6 +81,9 @@ internal class PlannerKeyboard(private val android: SoftwareKeyboardController?,
     /** How often the keyboard was asked again for the current wish. */
     private var requests = 0
 
+    /** How many requests may still open the keyboard. */
+    private var coming = 0
+
     /**
      * [visible] is null while another window has the focus: the keyboard is then a dialog's. [hold] waits that many milliseconds in real
      * time, which the keyboard's process keeps to, not by the clock of the frames.
@@ -87,11 +93,13 @@ internal class PlannerKeyboard(private val android: SoftwareKeyboardController?,
         snapshotFlow { wanted to visible() }.collectLatest { (wanted, visible) ->
             if (wanted != wish) change(wanted)
             if (visible != null) {
+                // Without an overlap only one that was gone: right after the wish ends, the window can still count it as there.
+                val late = visible && !wanted && (overlap || followed && hiding != null)
                 followed = followed || visible == wanted
-                if (overlap) {
-                    settle(visible, hold)
-                } else if (hiding != null) {
-                    hold(LATE_MILLIS)
+                when {
+                    late -> sendAway(hold)
+                    overlap -> settle(visible, hold)
+                    hiding != null -> hold(LATE_MILLIS)
                 }
             }
             overlap = false
@@ -105,7 +113,12 @@ internal class PlannerKeyboard(private val android: SoftwareKeyboardController?,
         wish = wanted
         followed = false
         requests = 0
-        if (!wanted) hearOfTheHiding()
+        if (wanted) {
+            if (!overlap) coming = 0
+            coming += REQUESTS_PER_FIELD
+        } else {
+            hearOfTheHiding()
+        }
     }
 
     private fun hearOfTheHiding() {
@@ -114,16 +127,26 @@ internal class PlannerKeyboard(private val android: SoftwareKeyboardController?,
         if (!hideAndHear { if (hiding === mine) hiding = null }) hiding = null
     }
 
-    /** Waits until nothing can be on its way any more, and asks again for what stays against the wish. */
+    /** Hides a keyboard that opened late. Not more often than the app had asked for one: beyond that someone else opens it. */
+    private suspend fun sendAway(hold: suspend (Long) -> Unit) {
+        while (coming > 0) {
+            coming--
+            android?.hide()
+            hearOfTheHiding()
+            hold(HOLD_MILLIS)
+        }
+    }
+
+    /** Waits until nothing can be on its way any more, and asks again for a wanted keyboard that stays away. */
     private suspend fun settle(visible: Boolean, hold: suspend (Long) -> Unit) {
         if (visible && wish) return hold(ARRIVED_MILLIS)
         // One that never came is asked for more than once: it can come and go too quickly to be seen. One that came and went only once,
         // as the user may be the one who closed it.
-        while (visible != wish && requests < MAX_REQUESTS) {
+        while (wish && requests < MAX_REQUESTS) {
             hold(HOLD_MILLIS)
             requests++
-            if (wish) android?.show() else android?.hide()
-            if (visible) break
+            coming++
+            android?.show()
             if (followed) return
         }
         hold(LATE_MILLIS)

@@ -88,6 +88,8 @@ services:
       NRW_ROADWORKS_SUBSCRIPTION: ${NRW_ROADWORKS_SUBSCRIPTION:-}
       # The same for Bavaria's roadworks.
       BAVARIA_ROADWORKS_SUBSCRIPTION: ${BAVARIA_ROADWORKS_SUBSCRIPTION:-}
+      # The same for Saxony's.
+      SAXONY_ROADWORKS_SUBSCRIPTION: ${SAXONY_ROADWORKS_SUBSCRIPTION:-}
     volumes:
       - traffic:/traffic
       - ./data/traffic:/lcl:ro

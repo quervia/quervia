@@ -548,6 +548,8 @@ class RepeatTest(unittest.TestCase):
         for told, place, expected in (
             ("St2246", "St2245 Leutershausen", 2),
             ("L2246", "St2245 Leutershausen", 2),
+            ("S2246", "St2245 Leutershausen", 2),
+            ("S2245", "St2245 Leutershausen", 1),
             ("L2245", "St2245 Leutershausen", 1),
             ("St 2245", "St2245 Leutershausen", 1),
             ("B286", "St2245 Leutershausen", 2),

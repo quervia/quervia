@@ -677,14 +677,15 @@ def placed_works(report, record, affected, marked, number):
 def read_bavaria(body, points, now):
     """The same of Bavaria's works, a list of reports per situation, which speaks for one direction of a road. One that cannot be
     read is counted as unplaced."""
-    return kept_reports(bavarian(situation, points, now) for situation in situations(body))
+    return kept_reports(if_readable(bavarian_reports, situation, points, now) for situation in situations(body))
 
 
-def bavarian(situation, points, now):
+def if_readable(told, situation, *given):
+    """What told finds in the situation, if that is real; one that cannot be read is a report without a place."""
     if text(situation, "headerInformation", "informationStatus") != "real":
         return []
     try:
-        return bavarian_reports(situation, points, now)
+        return told(situation, *given)
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError):
         return [Report(NOTICE, (ALWAYS,), situation.get("id"))]
 
@@ -758,16 +759,7 @@ def bavarian_report(rank, soon, situation, record, sort, points):
 def read_saxony(body, now):
     """The same of Saxony's works, where a situation may hold several stretches, each a report of its own. One that cannot be read
     is counted as unplaced."""
-    return kept_reports([report] for situation in situations(body) for report in saxon(situation, now))
-
-
-def saxon(situation, now):
-    if text(situation, "headerInformation", "informationStatus") != "real":
-        return []
-    try:
-        return saxon_reports(situation, now)
-    except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError):
-        return [Report(NOTICE, (ALWAYS,), situation.get("id"))]
+    return kept_reports([report] for situation in situations(body) for report in if_readable(saxon_reports, situation, now))
 
 
 def saxon_reports(situation, now):
@@ -786,7 +778,7 @@ def saxon_reports(situation, now):
     closed, found, told = site.closes(now), [], []
     for record, line in lines:
         soon = within(works_windows(record), now)
-        if not soon or any(turned(line, other) for other in told if line):
+        if not soon or (line and any(turned(line, other) for other in told)):
             continue
         report = Report(CLOSURE if closed else NOTICE, soon, record.get("id"))
         if line:
@@ -825,15 +817,6 @@ def cause_of(record):
     return text(record, "cause", "causeDescription", "values", "value")
 
 
-def comments_of(record):
-    """The record's comments with their type."""
-    return [
-        (text(part, "commentExtension", "commentExtended", "commentType2"), text(part, "comment", "values", "value"))
-        for part in record
-        if siri.local(part.tag) == "generalPublicComment"
-    ]
-
-
 def turned(line, other):
     """Whether the other is the same line drawn the other way, give or take a rounding."""
     return len(line) == len(other) and all(metres(a, b) < 1 for a, b in zip(line, reversed(other), strict=True))
@@ -859,14 +842,17 @@ def within(times, now):
 
 def remark(record, sort):
     """The record's text of this sort, its lines joined."""
-    for comment in record:
-        if (
-            siri.local(comment.tag) == "generalPublicComment"
-            and text(comment, "commentExtension", "commentExtended", "commentType2") == sort
-        ):
-            lines = (text(comment, "comment", "values", "value") or "").splitlines()
-            return ", ".join(line.strip(" ,") for line in lines if line.strip(" ,")) or None
-    return None
+    lines = next((value or "" for its, value in comments_of(record) if its == sort), "").splitlines()
+    return ", ".join(line.strip(" ,") for line in lines if line.strip(" ,")) or None
+
+
+def comments_of(record):
+    """The record's comments with their type."""
+    return [
+        (text(part, "commentExtension", "commentExtended", "commentType2"), text(part, "comment", "values", "value"))
+        for part in record
+        if siri.local(part.tag) == "generalPublicComment"
+    ]
 
 
 def ranked(record):

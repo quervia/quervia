@@ -28,7 +28,7 @@ WORKS = re.compile(
     r"|Hangsicherung|(?:Leitungs|Stützwand)erneuerung|(?:Decken|Straßen|Fahrbahn|Brücken)sanierung|Stützwandinstandsetzung|Kanalauswechselung"
     r"|(?:(?:Teile|E)rsatzneubau|Neubau|Abriss|Verlegung|Erneuerung|Sanierung(?:sarbeiten)?|Havarie(?:beseitigung)?)"
     rf"(?= {OBJECT}(?![\w-])| {PIPES} ?-)|{OBJECT}|{PIPES} ?-(?= und)"
-    r"|Altbergbau|Fahrbahneinbruch|DN \d+|\d\. ?BA|(?:erster|zweiter|dritter) Bauabschnitt|\(RB\d+-\d+\)|und"
+    r"|Altbergbau|Fahrbahneinbruch|DN \d+|\d\. ?BA|zweiter Bauabschnitt|\(RB\d+-\d+\)|und"
     r")(?![\w-])"
     r"|^Aus Gründen der Verkehrssicherheit ist das Brückenbauwerk für den Fahrzeugverkehr gesperrt\.$"
 )

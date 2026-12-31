@@ -41,21 +41,21 @@ WHOM = (
     r"|Fahrzeuge mit einer Höhe von mehr als [\d,]+ m\b)"
 )
 NOBODY_ELSE = r"(?=\s*(?:[.,;(]|$))(?!,? ?(?:(?:und|sowie|oder) )?(?i:pkw|kfz|kraftfahrzeuge|alle\b))"
-LIMITED = re.compile(
+# What leaves the road open: a limit, one side closed, or only a car park or a rest area closed.
+OPEN = re.compile(
     rf"\bgesperrt für {WHOM}{NOBODY_ELSE}"
     rf"|\bfür {WHOM} (?:dauerhaft )?gesperrt\b"
     rf"|\bSperrung(?: [^.;,]+)?,? für {WHOM}{NOBODY_ELSE}"
     r"|(?<!weg )\bhalbseitig gesperrt\b|\bhalbseitige Sperrung\b(?! de[rs]\b)"
+    r"|\b(?:Sperrung|Vollsperrung)(?: de[rs])? Parkpl(?:atz|ätze)\b"
+    r"|\bA ?\d+ [^,]+, Rastplatz [^,]+, gesperrt\b"
 )
 # Without another word on a closure these say that only heavy vehicles must not pass.
 WEIGHT_LIMIT = re.compile(r"\bVerbot ab [\d,]+ ?t\b|\bTonnagen ?[Bb]egrenzung\b|\bTraglastbegrenzung\b")
 SIZE = re.compile(r"(\d+(?:,\d+)?) ?([tm])\b")
 HALF_OF = re.compile(r"\bhalbseitige Sperrung de[rs] (?P<road>[A-ZÄÖÜ][\w-]*(?: [A-ZÄÖÜ][\w-]*)*)")
 FULL_OF = re.compile(r"\bVollsperrung de[rs] [A-ZÄÖÜ]")
-# Beside the road: what is closed is only a car park, a rest area or a path.
-CAR_PARK = re.compile(r"\b(?:Sperrung|Vollsperrung)(?: de[rs])? Parkpl(?:atz|ätze)\b")
-REST_AREA = re.compile(r"A ?\d+ [^,]+, Rastplatz [^,]+, gesperrt\b")
-PATH = re.compile(r"\b(?:Sperrung|Einengung) des (?:Geh-/Radweges|Gehweges)")
+PATH = re.compile(r"\bSperrung des (?:Geh-/Radweges|Gehweges)")
 NARROWED = re.compile(r"\bEinengung der Fahrbahn\b")
 CLOSED = re.compile("sperr", re.I)
 # A road given over to one direction is closed to the other.
@@ -65,34 +65,30 @@ DETOUR = re.compile("umleitung|umfahr", re.I)
 
 
 def leaves_open(text: str) -> bool:
-    """Whether the text says of its road that cars get through. A limit counts only when nothing else in the text is closed."""
+    """Whether the text says of its road that cars get through. That counts only when nothing else in the text is closed."""
     text = " ".join(text.split())
     form = FORM.fullmatch(text)
     place, said = (form["place"], form["remark"]) if form else (text, text)
     if half_of_this_road(place, said):
         return True
-    rest, found = said, False
-    for limited in (*LIMITED.finditer(said), *CAR_PARK.finditer(said), *REST_AREA.finditer(said)):
-        if not spares_cars(limited.group()) or elsewhere(place, said, limited):
-            return False
-        rest, found = rest.replace(limited.group(), " "), True
-    rest = PATH.sub(" ", rest)
-    if CLOSED.search(rest):
+    if CLOSED.search(PATH.sub(" ", OPEN.sub(" ", said))) or not spares_cars(said):
         return False
-    weight = WEIGHT_LIMIT.search(rest)
-    if weight and not DETOUR.search(rest):
-        found = found or spares_cars(rest[weight.start() :])
-    return found or (NARROWED.search(rest) is not None and not ONE_WAY.search(rest))
+    found = list(OPEN.finditer(said))
+    if found:
+        return not any(elsewhere(place, said, part) for part in found)
+    limited = WEIGHT_LIMIT.search(said) and not DETOUR.search(said)
+    return bool(limited or (NARROWED.search(said) and not ONE_WAY.search(said)))
 
 
-def spares_cars(limit: str) -> bool:
-    return all(float(size.replace(",", ".")) >= (HEAVY if unit == "t" else HIGH) for size, unit in SIZE.findall(limit))
+def spares_cars(said: str) -> bool:
+    """Whether every weight and height in the text is one that cars stay below."""
+    return all(float(size.replace(",", ".")) >= (HEAVY if unit == "t" else HIGH) for size, unit in SIZE.findall(said))
 
 
-def elsewhere(place: str, said: str, limited: re.Match[str]) -> bool:
-    """Whether the clause of the limit is about a detour or names only roads by number that the report is not placed on."""
-    clause = re.split("[.,;]+ ", said[: limited.start()])[-1] + limited.group()
-    here, named = ({number.replace(" ", "") for number in NUMBER.findall(part)} for part in (place, clause))
+def elsewhere(place: str, said: str, part: re.Match[str]) -> bool:
+    """Whether the clause of this part is about a detour or names only roads by number that the report is not placed on."""
+    clause = re.split("[.,;]+ ", said[: part.start()])[-1] + part.group()
+    here, named = ({number.replace(" ", "") for number in NUMBER.findall(words)} for words in (place, clause))
     return DETOUR.search(clause) is not None or (bool(named) and not named & here)
 
 
@@ -101,6 +97,6 @@ def half_of_this_road(place: str, said: str) -> bool:
     half = HALF_OF.search(said)
     if half is None:
         return False
-    roads = re.split(r" zwischen | in Höhe ", place)[0].rpartition(", ")[2].split(" bis ")
+    road = place.partition(" zwischen ")[0].rpartition(", ")[2]
     rest = said.replace(half.group(), " ")
-    return roads == [half["road"]] and half["road"] not in rest and not CLOSED.search(FULL_OF.sub(" ", rest))
+    return road == half["road"] and road not in rest and not CLOSED.search(FULL_OF.sub(" ", rest))

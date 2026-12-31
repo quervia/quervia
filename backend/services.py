@@ -835,7 +835,8 @@ def coded_spans(course: Course, hits: dict[tuple[int, int], list[tuple[float, fl
 
 
 def motorway_road(road: object) -> bool:
-    return isinstance(road, str) and road.startswith("A")
+    # Bavarian districts name their roads "AIC7" or "AN50".
+    return isinstance(road, str) and re.match(r"A ?\d", road) is not None
 
 
 # Half the length and width of the spot that blocks a closed road: the carriageway of the other direction lies 15 m and more

@@ -1099,9 +1099,16 @@ class RoadworksTest(unittest.TestCase):
         works = nrw_situation(site("Weg", "1n + 0", "ux", ("LOC",)))
         result = self.published(works, cities=[self.elsewhere(ROUTE, closed=False)])
         self.assertEqual(["viz"], [item["id"] for item in result["notices"]])
-        # A second report of the same place, only a notice, says less than the closure.
-        both = self.published(nrw_situation(site("Umleitung", ident="NRW/2"), site("Vollsperrung")))
-        self.assertEqual((["NRW/1"], []), tuple([item["id"] for item in both[key]] for key in ("closures", "notices")))
+        # Two sites of the publication are the same only when all of it is.
+        for other, expected in (
+            (site("Vollsperrung", ident="NRW/2"), (["NRW/1"], [])),
+            (site("Vollsperrung", ident="NRW/2", end="2027-02-28T22:59:00Z"), (["NRW/1", "NRW/2"], [])),
+            (site("Vollsperrung", ident="NRW/2", shut=("LOC",)), (["NRW/1", "NRW/2"], [])),
+            (site("Umleitung", ident="NRW/2"), (["NRW/1"], ["NRW/2"])),
+        ):
+            with self.subTest(expected):
+                both = self.published(nrw_situation(site("Vollsperrung"), other))
+                self.assertEqual(expected, tuple([item["id"] for item in both[key]] for key in ("closures", "notices")))
 
     def fetched(self, subscription, deliveries, minutes):
         """What the fetchers write minute by minute when NRW's works answer with these deliveries, and what was asked for."""

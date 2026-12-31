@@ -23,6 +23,9 @@ NRW's own publication of the works off its motorways (ROADWORKS_SUBSCRIPTION, of
 roads, every five minutes. It marks a road closed on one side like one closed altogether, so there the text and the lanes left
 decide what closes a road (nrw_works.py); everything else is a notice.
 
+Bavaria's publication of its roadworks (BAVARIA_SUBSCRIPTION, off unless set) adds that state's roads in the same way. A report
+there speaks for one direction, whose line it draws; the other direction has a report of its own (bavaria_works.py).
+
 Every delivery is read once, when it arrives, as a stream and one delivery at a time. Kept is only what can be published within
 HORIZON, together with the times it holds; what holds now is chosen from that every minute, also while a delivery stays
 unchanged. The text of the delivery is dropped, so an unchanged one is asked for in full again every REREAD, long before
@@ -47,6 +50,7 @@ import zipfile
 from datetime import UTC, datetime
 from typing import NamedTuple
 
+import bavaria_works
 import nrw_works
 import realtime
 import siri
@@ -71,12 +75,15 @@ CITY_SUBSCRIPTIONS = (
 )
 # Works off the motorways in NRW (offer 648508602333433856), DATEX II 2.2: the number of the operator's own subscription.
 ROADWORKS_SUBSCRIPTION = os.environ.get("NRW_ROADWORKS_SUBSCRIPTION", "").strip()
-# This publication answers only under this form of address.
+# Bavaria's roadworks (offer 110000000002507001), DATEX II 2.2: likewise.
+BAVARIA_SUBSCRIPTION = os.environ.get("BAVARIA_ROADWORKS_SUBSCRIPTION", "").strip()
+# These publications answer only under this form of address.
 ROADWORKS_URL = "https://mobilithek.info:8443/mobilithek/api/v1.0/subscription/{0}/clientPullService?subscriptionID={0}"
 INCIDENTS_FILE = os.environ.get("INCIDENTS_FILE", "/traffic/nrw.json")
 # The records a driver is told about on the way, by their kind element; a jam comes from the motorway feed with its delay, a
 # lane closure from the roadworks it belongs to.
 NOTICE_KINDS = ("accidentType", "roadMaintenanceType", "constructionWorkType", "vehicleObstructionType", "obstructionType")
+MANAGEMENT = "roadOrCarriagewayOrLaneManagementType"
 ROAD = re.compile(r"[ABLK] ?\d+")
 # Congestion becomes a notice only on a named road off the motorways; the motorway feed knows the delay there.
 QUEUES = ("stationaryTraffic", "queuingTraffic", "slowTraffic")
@@ -90,14 +97,14 @@ HORIZON = 14 * 24 * 3600
 REREAD = 24 * 3600
 # A city's delivery counts until this many seconds after it was last fetched or confirmed unchanged.
 CITY_KEPT = 300
-# NRW's works change a few times an hour and are entered days ahead. Two fetches in a row may fail and the third take its whole
-# TIMEOUT before they are dropped.
+# NRW's and Bavaria's works change a few times an hour and are entered days ahead. Two fetches in a row may fail and the third
+# take its whole TIMEOUT before they are dropped.
 ROADWORKS_INTERVAL = 300
 ROADWORKS_KEPT = 1200
 # Bounds on what one delivery may take of the fetcher's memory; one that needs more counts as broken. Bytes as sent (Bavaria's is
 # 5 MB, or 52 MB if it came unpacked), of XML held as a tree at a time (the largest situation of 30.12.2026 had 0.2 MB) and in
 # the publication of jams (26 KB for 7 jams), and of what is kept of its reports (4.4 MB of VIZ.NRW's in the quiet
-# days after Christmas).
+# days after Christmas; 1.7 MB of Bavaria's, and 7.5 MB if all its reports, most of them for the summer, held at once).
 MAX_SENT = 64 << 20
 MAX_TREE = 2 << 20
 MAX_JAMS = 8 << 20
@@ -287,10 +294,10 @@ def epoch(value, missing):
     return (found if found.tzinfo else found.replace(tzinfo=UTC)).timestamp()
 
 
-def description(record):
-    """The record's German text, its lines joined."""
+def description(record, sorts=(None, "description")):
+    """The record's German text of one of these sorts, its lines joined."""
     for comment in record:
-        if siri.local(comment.tag) == "generalPublicComment" and text(comment, "commentType") in (None, "description"):
+        if siri.local(comment.tag) == "generalPublicComment" and text(comment, "commentType") in sorts:
             value = text(comment, "comment", "values", "value")
             if value:
                 return ", ".join(line.strip() for line in value.splitlines() if line.strip())
@@ -535,7 +542,7 @@ def reports(situation, points, now, national):
         rank = ranked(record) if siri.local(record.tag) == "situationRecord" else None
         if rank is None:
             continue
-        soon = tuple((since, until) for since, until in windows(record) if since < until and since <= now + HORIZON and until > now)
+        soon = within(windows(record), now)
         if not soon:
             continue
         words = description(record) or common
@@ -572,10 +579,10 @@ def roadworks(situation, now):
 def site_report(record, only, others, overall, now):
     """The report of one site; None when it does not hold within HORIZON or does not concern cars."""
     times = works_windows(record)
-    soon = tuple((since, until) for since, until in times if since < until and since <= now + HORIZON and until > now)
+    soon = within(times, now)
     if not soon:
         return None
-    given = [other for other in others if text(other, "roadOrCarriagewayOrLaneManagementType") == "roadClosed"]
+    given = [other for other in others if text(other, MANAGEMENT) == "roadClosed"]
     # Each speaks only for the time it holds itself.
     lines = {id(other): way_of(other) for other in others if throughout(other, soon)}
     shut = [lines[id(other)] for other in given if lines.get(id(other))]
@@ -656,6 +663,105 @@ def placed_works(report, record, affected, marked, number):
     return complete(report, "roadworks", line, [0, 0], road, "ends" if sparse(line) else "line", traits)
 
 
+def read_bavaria(body, points, now):
+    """The same of Bavaria's works, a list of reports per situation, which speaks for one direction of a road. One that cannot be
+    read is counted as unplaced."""
+    return kept_reports(bavarian(situation, points, now) for situation in situations(body))
+
+
+def bavarian(situation, points, now):
+    if text(situation, "headerInformation", "informationStatus") != "real":
+        return []
+    try:
+        return bavarian_reports(situation, points, now)
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError):
+        return [Report(NOTICE, (ALWAYS,), situation.get("id"))]
+
+
+def bavarian_reports(situation, points, now):
+    """A closure for each record that surely closes the road, and a notice for the times beyond that. All records of a situation
+    describe one state of the road, so each of them may take a closure back."""
+    records = [record for record in situation if siri.local(record.tag) == "situationRecord"]
+    held = [(record, soon, works_kind(record)) for record in records if (soon := within(works_windows(record), now))]
+    # While several notices hold, the first speaks: the one that names the kind of works.
+    held.sort(key=lambda item: item[2] is None)
+    told, found = set(), []
+    for record, soon, _ in held:
+        if text(record, MANAGEMENT) == "roadClosed":
+            ends = tpeg_ends(child(record, "groupOfLocations"))
+            if bavarian_site(record, records).closes(now) and ends and heading(numbered_line(record), ends) > 0:
+                told.add(soon)
+                found.append(bavarian_report(CLOSURE, soon, situation, record, None, points))
+    for record, soon, sort in held:
+        # Limits for lorries or for those who leave a jammed motorway, without works a car would meet, are left out.
+        limit = text(record, MANAGEMENT) in (None, "other") or bavaria_works.for_lorries(description(record) or "")
+        if soon not in told and (sort or not limit):
+            told.add(soon)
+            found.append(bavarian_report(NOTICE, soon, situation, record, sort or "other", points))
+    return found
+
+
+def works_kind(record):
+    return next((value for name in NOTICE_KINDS if (value := text(record, name))), None)
+
+
+def bavarian_site(record, beside):
+    """What the closing record and all of its situation, itself among them, say of the closure."""
+    spec = child(record, "validity", "validityTimeSpecification")
+    comments = [part for other in beside for part in other if siri.local(part.tag) == "generalPublicComment"]
+    positions = [part for other in beside if (part := child(other, "groupOfLocations", "supplementaryPositionalDescription")) is not None]
+    parts = [part for other in beside for part in other] + [part for position in positions for part in position.iter()]
+    carriageways = {text(part, "affectedCarriagewayAndLanes", "carriageway") for part in positions}
+    return bavaria_works.Site(
+        texts=frozenset((text(part, "commentType"), text(part, "comment", "values", "value")) for part in comments),
+        fields=frozenset(siri.local(part.tag) for part in parts),
+        managements=frozenset(text(other, MANAGEMENT) for other in beside) - {None},
+        uniform=len({times_given(other) for other in beside}) == 1,
+        certain=all(text(other, "probabilityOfOccurrence") == "certain" for other in beside)
+        and text(record, "complianceOption") in (None, "mandatory"),
+        carriageway=carriageways.pop() if len(carriageways) == 1 else "several" if carriageways else None,
+        start=epoch(text(spec, "overallStartTime"), -math.inf),
+        end=epoch(text(spec, "overallEndTime"), math.inf),
+        written=epoch(text(record, "situationRecordVersionTime"), -math.inf),
+    )
+
+
+def times_given(record):
+    """All that the record says of when it holds, also what is not read, for comparing."""
+    return tuple((siri.local(part.tag), (part.text or "").strip()) for part in child(record, "validity").iter())
+
+
+def bavarian_report(rank, soon, situation, record, sort, points):
+    words = description(record)
+    report = Report(rank, soon, situation.get("id"))
+    if words is None:
+        return report
+    line, places = numbered_line(record), child(record, "groupOfLocations")
+    descriptor = description(record, ("locationDescriptor",)) or ""
+    found = coded(places, points)
+    road = bavaria_works.road(words, descriptor, found[2] if found else None)
+    report = report._replace(text=bavaria_works.named(words, descriptor))
+    return complete(report, sort, line, [0, 0], road, "ends" if sparse(line) else "line", traits(record, line))
+
+
+def numbered_line(record):
+    """The line of start, numbered intermediate points and end a Bavarian record is drawn along in its direction."""
+    [drawing] = child(record, "groupOfLocations", "linearExtension", "extendedLinear")
+    start, *between, end = drawing
+    names, numbers = [siri.local(part.tag) for part in (drawing, start, end)], [part.get("index") for part in between]
+    line = [coordinates(start), *(coordinates(child(part, "pointCoordinates")) for part in between), coordinates(end)]
+    if names != ["linearByCoordinates", "start", "end"] or numbers != [str(index + 1) for index in range(len(between))]:
+        raise ValueError("points missing")
+    if line[0] == line[-1] or any(None in point or abs(point[0]) > 180 or abs(point[1]) > 90 for point in line):
+        raise ValueError("no line")
+    return line
+
+
+def within(times, now):
+    """Those of the times that hold now or begin within HORIZON."""
+    return tuple((since, until) for since, until in times if since < until and since <= now + HORIZON and until > now)
+
+
 def remark(record, sort):
     """The record's text of this sort, its lines joined."""
     for comment in record:
@@ -669,7 +775,7 @@ def remark(record, sort):
 
 
 def ranked(record):
-    if text(record, "roadOrCarriagewayOrLaneManagementType") == "roadClosed":
+    if text(record, MANAGEMENT) == "roadClosed":
         return CLOSURE
     if any(child(record, name) is not None for name in NOTICE_KINDS):
         return NOTICE
@@ -724,14 +830,21 @@ def nearby(line, other):
     return all(((line[i][0] - other[i][0]) * across) ** 2 + ((line[i][1] - other[i][1]) * 111200) ** 2 <= 100**2 for i in (0, -1))
 
 
-def incidents_snapshot(national, now, cities=(), works=()):
-    """What holds at now of the national reading and of the cities' and NRW works' (time, reading) that are still fresh, as JSON.
+def incidents_snapshot(national, now, cities=(), works=(), directed=()):
+    """What holds at now of the national reading and of the cities' and works' (time, reading) that are still fresh, as JSON. Works
+    in directed, Bavaria's, tell of the other direction in a report of its own.
     A report published under several situations is listed once; a situation that holds but cannot be placed or read is counted as
     unplaced."""
     # As JSON one by one: the objects of all reports together would take several times the memory.
     published, unplaced = {"closures": [], "notices": []}, 0
     ids, covered = set(), {"closures": [], "notices": []}
-    works = [reading for fetched, reading in works if now - fetched < ROADWORKS_KEPT]
+    works = [
+        (reading, area, oneway)
+        for readings, area, oneway in ((works, NRW, False), (directed, BAVARIA, True))
+        for fetched, reading in readings
+        if now - fetched < ROADWORKS_KEPT
+    ]
+    areas = {area for _, area, _ in works}
     listed_lines = {"closures": [], "notices": []}
     for reading in (national, *(reading for fetched, reading in cities if now - fetched < CITY_KEPT)):
         # VIZ.NRW publishes one report under several situations (one per source and record), identical in text and place.
@@ -750,7 +863,7 @@ def incidents_snapshot(national, now, cities=(), works=()):
                 item = {**json.loads(report.entry), "id": report.id, "text": report.text}
                 published[key].append(as_json(item))
                 # The points of location codes lie at the junctions around, not on the road.
-                if works and in_nrw(item) and ("line" in item or item["placed"] == "ends"):
+                if any(inside(item, area) for area in areas) and ("line" in item or item["placed"] == "ends"):
                     listed_lines[key].append(Listed.of(item))
             # A national report covers a city's under each of its ids.
             if listed or reading is national:
@@ -758,27 +871,34 @@ def incidents_snapshot(national, now, cities=(), works=()):
                     covered[key].append(report.ends)
                 if report.id:
                     ids.add(report.id)
-    for reading in works:
+    for reading, _, oneway in works:
+        seen, told = set(), {"closures": [], "notices": []}
         for report in sorted(holding(reading, now), key=lambda report: report.rank):
             if report.entry is None:
                 unplaced += 1
                 continue
+            # Within a source only what is the same altogether is a repeat: two sites may lie beside each other.
+            whole = (report.text, report.entry, report.windows)
+            if whole in seen:
+                continue
+            seen.add(whole)
             item = {**json.loads(report.entry), "id": report.id, "text": report.text}
             line = Listed.of(item)
-            if any(line.repeats(other, report.rank) for other in listed_lines["closures"]):
+            keys = ("closures",) if report.rank == CLOSURE else ("closures", "notices")
+            if any(line.repeats(other, report.rank, oneway) for key in keys for other in listed_lines[key]):
                 continue
-            if report.rank == CLOSURE:
-                listed_lines["closures"].append(line)
-            elif any(line.repeats(other, report.rank) for other in listed_lines["notices"]):
-                continue
-            published["closures" if report.rank == CLOSURE else "notices"].append(as_json(item))
+            told[keys[-1]].append(line)
+            published[keys[-1]].append(as_json(item))
+        for key, lines in told.items():
+            listed_lines[key] += lines
     closures, notices = (",".join(published[key]) for key in ("closures", "notices"))
     return f'{{"fetched":{as_json(now)},"closures":[{closures}],"notices":[{notices}],"unplaced":{unplaced}}}'
 
 
 # West, south, east, north, with some room.
 NRW = (5.8, 50.2, 9.6, 52.6)
-# A report of NRW's works repeats a listed one that runs within this many metres of this share of its line: publishers draw the
+BAVARIA = (8.9, 47.2, 13.9, 50.7)
+# A report of these works repeats a listed one that runs within this many metres of this share of its line: publishers draw the
 # same works to different ends. No further than a route may run beside a closure (services.LINE_NEAR).
 ALONG = 20
 REPEATED = 0.8
@@ -787,9 +907,10 @@ SHORT = 30
 CLOSE = 10
 
 
-def in_nrw(item):
+def inside(item, area):
+    west, south, east, north = area
     lon, lat = item["points"][0]
-    return NRW[0] <= lon <= NRW[2] and NRW[1] <= lat <= NRW[3]
+    return west <= lon <= east and south <= lat <= north
 
 
 class Listed(NamedTuple):
@@ -797,37 +918,58 @@ class Listed(NamedTuple):
 
     line: list
     both: bool
-    road: str | None
+    slip: bool
+    road: tuple | None
     box: tuple
 
     @classmethod
     def of(cls, item):
         line = item.get("line") or item["points"]
-        lons, lats = zip(*line, strict=True)
-        road = item["road"] if ROAD.fullmatch(item["road"] or "") else None
-        # About ALONG metres in degrees, a little more to the north.
-        return cls(line, bool(item.get("both")), road, (min(lons) - 0.0004, min(lats) - 0.0004, max(lons) + 0.0004, max(lats) + 0.0004))
+        return cls(line, bool(item.get("both")), bool(item.get("slip")), numbered(item["road"]), around(line))
 
-    def repeats(self, other, rank):
-        """Whether the other already tells what this one would. A closure is only told by one for its directions."""
-        (west, south, east, north), box = self.box, other.box
-        if west > box[2] or east < box[0] or south > box[3] or north < box[1] or (rank == CLOSURE and self.both and not other.both):
+    def repeats(self, other, rank, oneway=False):
+        """Whether the other already tells what this one would. A closure, and any report of a source whose reports are oneway, is
+        only told by one for its directions."""
+        directed = (rank == CLOSURE or oneway) and not other.both
+        if not touch(self.box, other.box) or (directed and self.both):
             return False
-        if self.road and other.road and self.road != other.road.replace(" ", ""):
+        if self.slip != other.slip or other_road(self.road, other.road):
             return False
-        directed = rank == CLOSURE and not other.both
-        aside = []
+        aside, others = [], [(way, around(way)) for way in itertools.pairwise(other.line)]
         for a, b in itertools.pairwise(self.line):
-            steps = math.ceil(metres(a, b) / ALONG)
+            box, steps = around((a, b)), math.ceil(metres(a, b) / ALONG)
+            ways = [way for way, its in others if touch(box, its) and alike((a, b), way, directed)]
             for step in range(steps):
                 place = [a[0] + (b[0] - a[0]) * step / steps, a[1] + (b[1] - a[1]) * step / steps]
-                ways = (way for way in itertools.pairwise(other.line) if alike((a, b), way, directed))
                 aside.append(min((distance(place, *way) for way in ways), default=math.inf))
         near = [value for value in aside if value <= ALONG]
         if not near or len(near) < REPEATED * len(aside):
             return False
         together = sum(itertools.starmap(metres, itertools.pairwise(self.line))) * len(near) / len(aside)
         return together >= SHORT or sum(near) / len(near) <= CLOSE
+
+
+def numbered(road):
+    """The road's number in one form, or None: "St" roads are L roads in the location table, which writes a district's "K AIC7"."""
+    found = re.fullmatch(r"(?:K (?=[A-ZÄÖÜ]))?(St|[ABKL]|[A-ZÄÖÜ]{2,3}) ?(\d+)", road or "")
+    return ("L" if found[1] == "St" else found[1], found[2]) if found else None
+
+
+def other_road(road, other):
+    """Whether both have a number and these differ. A plain "K7" may be any district's road 7."""
+    if not road or not other or road == other:
+        return False
+    return road[1] != other[1] or not ("K" in (road[0], other[0]) and not {road[0], other[0]} & {"A", "B", "L"})
+
+
+def around(line):
+    """West, south, east and north of the line with some room: lines whose boxes do not touch lie more than ALONG metres apart."""
+    lons, lats = zip(*line, strict=True)
+    return min(lons) - 0.0002, min(lats) - 0.0002, max(lons) + 0.0002, max(lats) + 0.0002
+
+
+def touch(box, other):
+    return box[0] <= other[2] and other[0] <= box[2] and box[1] <= other[3] and other[1] <= box[3]
 
 
 def alike(way, other, directed):
@@ -937,31 +1079,38 @@ def keep_fetching_city(subscription, points, latest, stopped, clock=time.time):
     poll(url, stopped, lambda body, now: read_incidents(body, points, now), remember, error_path, clock)
 
 
-def keep_fetching_roadworks(subscription, latest, stopped, clock=time.time):
-    """Keeps latest[0] at the same of NRW's works. The error file does not name the operator's subscription."""
+def keep_fetching_roadworks(subscription, latest, stopped, clock=time.time, read=read_roadworks, name="roadworks"):
+    """Keeps latest[0] at the same of a state's works. The error file does not name the operator's subscription."""
 
     def remember(reading, now):
         latest[0] = (now, reading)
 
-    url, error_path = ROADWORKS_URL.format(subscription), f"{INCIDENTS_FILE}.roadworks.error"
-    poll(url, stopped, read_roadworks, remember, error_path, clock, ROADWORKS_INTERVAL, hidden=(subscription, "mobilithek"))
+    url, error_path = ROADWORKS_URL.format(subscription), f"{INCIDENTS_FILE}.{name}.error"
+    poll(url, stopped, read, remember, error_path, clock, ROADWORKS_INTERVAL, hidden=(subscription, "mobilithek"))
 
 
 def start_incidents(points, stopped):
     latest = dict.fromkeys(os.environ.get("CITY_SUBSCRIPTIONS", " ".join(CITY_SUBSCRIPTIONS)).split())
 
-    works = [None]
+    works, directed = [None], [None]
 
     def combine(national, now):
-        return incidents_snapshot(national, now, filter(None, latest.copy().values()), filter(None, works))
+        return incidents_snapshot(national, now, filter(None, latest.copy().values()), filter(None, works), filter(None, directed))
 
-    if re.fullmatch("[0-9]+", ROADWORKS_SUBSCRIPTION):
-        threading.Thread(target=keep_fetching_roadworks, args=(ROADWORKS_SUBSCRIPTION, works, stopped), daemon=True).start()
-    elif ROADWORKS_SUBSCRIPTION:
-        with contextlib.suppress(OSError):
-            realtime.write_atomically(
-                f"{INCIDENTS_FILE}.roadworks.error", b"NRW_ROADWORKS_SUBSCRIPTION is not a number, the source stays off"
-            )
+    def bavaria(body, now):
+        return read_bavaria(body, points, now)
+
+    for variable, subscription, kept, read, name in (
+        ("NRW_ROADWORKS_SUBSCRIPTION", ROADWORKS_SUBSCRIPTION, works, read_roadworks, "roadworks"),
+        ("BAVARIA_ROADWORKS_SUBSCRIPTION", BAVARIA_SUBSCRIPTION, directed, bavaria, "bavaria"),
+    ):
+        if re.fullmatch("[0-9]+", subscription):
+            source = {"read": read, "name": name}
+            threading.Thread(target=keep_fetching_roadworks, args=(subscription, kept, stopped), kwargs=source, daemon=True).start()
+        elif subscription:
+            with contextlib.suppress(OSError):
+                error = f"{variable} is not a number, the source stays off"
+                realtime.write_atomically(f"{INCIDENTS_FILE}.{name}.error", error.encode())
     for subscription in latest:
         threading.Thread(target=keep_fetching_city, args=(subscription, points, latest, stopped), daemon=True).start()
     national = {"url": INCIDENTS_URL, "read": functools.partial(read_incidents, national=True), "convert": combine}

@@ -281,10 +281,13 @@ def windows(record):
     return without_exceptions(record, times_named(record))
 
 
-def without_exceptions(record, times):
+def without_exceptions(record, times, dated=False):
+    """The times without the record's exceptions; dated leaves aside those not named by a start and an end."""
     spec = child(record, "validity", "validityTimeSpecification")
     for exception in [part for part in spec if siri.local(part.tag) == "exceptionPeriod"] if spec is not None else ():
         if any(siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") for part in exception):
+            if dated:
+                continue
             return []
         start, end = epoch(text(exception, "startOfPeriod"), -math.inf), epoch(text(exception, "endOfPeriod"), math.inf)
         cut = [part for since, until in times for part in ((since, min(until, start)), (max(since, end), until))]
@@ -969,15 +972,12 @@ def hourly(record):
 
 
 def whole_windows(record):
-    """windows(), but for a record with hours or one called active, which close no road, its whole time; that of one without hours
-    is still cut by its exceptions."""
+    """windows(), but for a record with hours or one called active, which close no road, its whole time without the dated exceptions."""
     spec, status = child(record, "validity", "validityTimeSpecification"), text(record, "validity", "validityStatus")
     start, end = epoch(text(spec, "overallStartTime"), None), epoch(text(spec, "overallEndTime"), math.inf)
-    if start is None or status not in ("active", "definedByValidityTimeSpec"):
-        return windows(record)
-    if hourly(record):
-        return [(start, end)]
-    return without_exceptions(record, [(start, end)]) if status == "active" else windows(record)
+    if start is not None and (status == "active" or (status == "definedByValidityTimeSpec" and hourly(record))):
+        return without_exceptions(record, [(start, end)], dated=True)
+    return windows(record)
 
 
 def grid_line(record):

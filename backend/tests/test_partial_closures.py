@@ -156,6 +156,41 @@ class PartialClosuresTest(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(["closure"], self.outcome(record(text), record(text, WORKS)))
 
+    def test_a_statement_in_the_place_leaves_the_road_closed(self):
+        for statement in (
+            "Verbot der Durchfahrt Richtung Westen",
+            "Verbot der Durchfahrt",
+            "Durchfahrtsverbot Hauptstraße",
+            "Durchfahrt von Autos und Lastwagen gesperrt",
+            "Durchfahrt Autos",
+            "Passage Personenwagen",
+            "Umfahrung über die Hauptstraße",
+            "Umfahrung Hauptstraße",
+            "Hauptstraße Umleitung",
+            "Die Ausweichstraße",
+            "Fahrbahn Richtung Osten",
+            "Richtung Westen",
+            "Nordseite",
+            "Einbahnstraße",
+        ):
+            for text in (
+                f"{statement}, K69, {{}}",
+                f"{statement} K69, {{}}",
+                f"K69, {statement}, {{}}",
+                f"K69 {statement}, {{}}",
+                f"K69, {statement} {{}}",
+                f"Kreis Harburg, K69, zwischen Tötensen und Maldfeldstraße, {statement}, {{}}",
+                f"Kreis Harburg, K69, zwischen Tötensen und {statement}, {{}}",
+                f"Hamburg, Oberstraße, {statement}, zwischen Grindelberg und Brahmsallee, {{}}",
+                f"K69, {{}}, {statement}",
+            ):
+                for limit in ("halbseitig gesperrt", "gesperrt für LKW", "für LKW gesperrt"):
+                    with self.subTest(text.format(limit)):
+                        self.assertEqual(["closure"], self.outcome(record(text.format(limit))))
+            with self.subTest(statement, field="lorry"):
+                lorries = vehicles("<vehicleType>lorry</vehicleType>")
+                self.assertEqual(["closure"], self.outcome(record(f"K69, {statement.removesuffix(' gesperrt')} gesperrt", lorries)))
+
     def test_a_closure_for_heavy_vehicles_by_its_fields_is_a_notice(self):
         lorry, car = "<vehicleType>lorry</vehicleType>", "<vehicleType>car</vehicleType>"
         for case, inner, expected in (

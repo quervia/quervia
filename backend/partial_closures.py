@@ -7,6 +7,7 @@ import re
 from typing import NamedTuple
 
 import bavaria_works
+import saxony_works
 
 # From this limit on, in tonnes, a car gets through.
 HEAVY = 3.0
@@ -36,10 +37,9 @@ WHOM = (
     rf"für (?:(?:LKW|Schwer(?:last)?verkehr)(?: mit Anhänger)?(?: über {WEIGHT})?|(?:Kraftf|F)ahrzeuge über {WEIGHT}"
     rf"|Fahrzeuge mit einer Höhe von mehr als {HEIGHT})"
 )
-# A road named right before the limit must be the report's own, not one at its ends.
 SPARING = (
-    rf"halbseitig gesperrt|halbseitige Sperrung|(?:Durchfahrt )?gesperrt {WHOM}|(?<!\d ){WHOM} gesperrt|Sperrung {WHOM}|Sperrung Parkplätze"
-    rf"|(?<=, )Rastplatz [\w-]+, gesperrt"
+    rf"halbseitig gesperrt|halbseitige Sperrung|(?:Durchfahrt )?gesperrt {WHOM}|Sperrung {WHOM}|Sperrung Parkplätze|Rastplatz [\w-]+, gesperrt"
+    # The road is the report's own, not one at its ends.
     rf"|Aufgrund (?:Straßenschäden|der Durchfahrtshöhe von {HEIGHT}) (?:wird|ist) die (?:(?P=road)|Unterführung) {WHOM} (?:dauerhaft )?gesperrt"
 )
 DATE, TIME = r"\d\d\.\d\d\.\d{4}", r"\d\d:\d\d"
@@ -55,22 +55,40 @@ HARMLESS = (
     r"|Ausgenommen von der Lastbeschränkung ist der ÖPNV"
     r"|Land- und Forstwirtschaftliche Fahrzeuge sowie der Linienverkehr sind ausgenommen"
 )
+# German writes every noun with a capital, so one that says something looks like a name. A place therefore has one of the forms
+# places have, and none of its names may hold a word on passing, vehicles, bans, detours, directions or sides.
+REFUSED = (
+    r"fahr|auto|fußgänger|verbot|erlaub|umweg|umleit|passier|passage|vorrang|gebot|kein|nicht|ausweich|umgehung|ersatz|neben|bypass|durchlass"
+    r"|unterführung|geschlossen|\b(?:nur|alle|niemand|zu|dicht|tagsüber|die|der|das)\b"
+    rf"|{bavaria_works.LIMIT.pattern}|{saxony_works.LIMITED.pattern}"
+)
+# Mitte and Rechteck are districts.
+NAME = rf"(?:Mitte\b|Rechteck\b|(?!\w*?(?i:{REFUSED}))[A-ZÄÖÜ][a-zäöüß]+)"
+NUMBER = r"[ABLK]\d+"
+TOWN = rf"(?:Bad )?{NAME}(?:-{NAME})*(?: (?:am|im) {NAME}| \({NAME}\))?"
+REGION = rf"(?:(?:Kreis|{NAME}kreis) )?{TOWN}"
+STREET = (
+    rf"(?:Im {NAME}|In der {NAME} {NAME}|(?:{NAME} )?(?:{NAME}-)*(?!\w*?(?i:{REFUSED}))"
+    r"(?:[A-ZÄÖÜ][a-zäöüß]*)?(?:[Ss]traße|[Ss]tr\.|[Bb]rücken?|[Ww]eg|[Rr]ing|[Dd]eich|[Dd]rift|[Gg]arten))"
+)
+END = rf"(?:{NUMBER}(?:, (?:{TOWN}/)?{STREET})?|Abzweig nach {TOWN}|(?:An der |Am |Im )?{NAME}(?:[ -]{NAME})*(?: im {NAME})?)"
+BETWEEN = rf"(?:,? zwischen {END} und {END})?"
+PLACE = (
+    rf"(?:(?:{REGION}, )?(?P<road>{NUMBER})(?: {STREET}| Brücke über den {NAME} {NAME})?{BETWEEN}"
+    rf"|(?:{NUMBER} )?{REGION}(?: - {TOWN})?(?:, {STREET}(?: bis {STREET})?(?:, {TOWN} - {TOWN})?)?{BETWEEN}"
+    rf"|A\d+ (?:Abzweig )?{TOWN}(?:, {STREET})? Richtung {TOWN}(?:, Dreieck {TOWN} Überleitung zur A\d+ Richtung {TOWN})?)"
+)
+ENTRY = rf"(?:Ein|Durch)fahrt {STREET}(?:/{STREET})?(?: zum Gewerbegebiet {NAME} {NAME})? {WHOM} gesperrt"
 FORMS = {
     limited: re.compile(
-        rf"(?P<place>(?:(?:[^,]+, )?(?P<road>[ABLK]\d+) zwischen )?.+?)(?: Baustelle, (?:Richtungsfahrbahn )?gesperrt, (?:{PERIOD}))?"
-        rf",? (?:in beiden Richtungen )?(?:(?:{HARMLESS}), )*(?:{sparing})(?:[.,;]+ (?:{HARMLESS}))*\.?"
+        rf"(?:{ENTRY}|{PLACE}(?: Baustelle, (?:Richtungsfahrbahn )?gesperrt, (?:{PERIOD}) |, (?:in beiden Richtungen )?)"
+        rf"(?:(?:{HARMLESS}), )*(?:{sparing})(?:[.,;]+ (?:{HARMLESS}))*)\.?"
     )
     for limited, sparing in ((False, SPARING), (True, f"{SPARING}|gesperrt"))
 }
-# What stands in places beside the names and the words that link them.
-BESIDE = re.compile(r"\b(?:zum|den)\b")
-# These would pass for a name or a link, but make a statement of their own or speak of another road.
-DENIED = re.compile(r"\b(?:kein|nur|nicht|ist\b)|umleit", re.I)
 
 
 def leaves_open(text: str, limited: bool) -> bool:
     """Whether the text says of its road that cars get through and nothing that is not known; limited tells that the fields already
     close the road to other vehicles only."""
-    text = re.sub(r"\b([ABLK]) (?=\d)", r"\1", " ".join(text.split()))
-    found = FORMS[limited].fullmatch(text)
-    return found is not None and not DENIED.search(found["place"]) and bavaria_works.only_names(BESIDE.sub(" ", found["place"]), True)
+    return FORMS[limited].fullmatch(re.sub(r"\b([ABLK]) (?=\d)", r"\1", " ".join(text.split()))) is not None

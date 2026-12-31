@@ -44,6 +44,9 @@ class DataSourcesTest {
                 "Leihräder",
                 "Höhen der Radrouten",
                 "Staus auf Autobahnen",
+                "Baustellen und Sperrungen in Bayern",
+                "Baustellen und Sperrungen in Sachsen",
+                "Baustellen und Sperrungen in Mecklenburg-Vorpommern",
                 "Ungefährer Ort beim Start"
             ),
             sources.map(DataSource::subject)
@@ -58,6 +61,29 @@ class DataSourcesTest {
         assertEquals(
             "Die Autobahn GmbH des Bundes, verortet mit der Location Code List der BASt (CC BY 4.0)",
             sources[4].credit
+        )
+    }
+
+    @Test fun theStatesRoadworksAreCreditedWithTheirChangesAndBothPages() {
+        val states = dataSources(status(carArea = "Deutschland")).filter { it.links.isNotEmpty() }
+        assertEquals(
+            listOf(
+                "Bayerische Straßenbauverwaltung, Zentralstelle für Verkehrsmanagement, GeoNutzV. Daten verändert",
+                "Landesamt für Straßenbau und Verkehr des Freistaates Sachsen, „Arbeitsstellen längerer Dauer auf Bundes-, Staats-, " +
+                    "Kreis- und Gemeindestraßen in Sachsen“, CC BY 4.0. Daten verändert",
+                "Landesamt für Straßenbau und Verkehr Mecklenburg-Vorpommern, „Arbeitsstellen auf klassifizierten Straßen in " +
+                    "Mecklenburg-Vorpommern“, GeoNutzV. Daten verändert"
+            ),
+            states.map(DataSource::credit)
+        )
+        val geoNutzV = "https://www.gesetze-im-internet.de/geonutzv/"
+        assertEquals(
+            listOf(
+                listOf("https://mobilithek.info/offers/110000000002507001", geoNutzV),
+                listOf("https://mobilithek.info/offers/608439575154401280", "https://creativecommons.org/licenses/by/4.0/deed.de"),
+                listOf("https://mobilithek.info/offers/110000000002802000", geoNutzV)
+            ),
+            states.map { source -> source.links.map(SourceLink::url) }
         )
     }
 

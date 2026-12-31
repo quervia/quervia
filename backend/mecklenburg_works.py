@@ -25,17 +25,63 @@ WORKS = (
     "Brückeninstandsetzung",
     "Bauarbeiten durch DB-AG",
 )
-KINDS = ("constructionWork", "roadWideningWork", "resurfacingWork", "repairWork", "installationWork", "other")
-# "requested" and "approved" count: the publisher does not keep this field up (L131 in Bützow, closed since May by the town's own
-# word, is still requested; works of March 2027 are being implemented).
-STATUSES = ("beingImplemented", "approved", "requested")
+KINDS = "constructionWork|roadWideningWork|resurfacingWork|repairWork|installationWork|other"
 FINISHED = "implemented"
-# All that a closed road's records may consist of; any other field may limit the closure.
-FIELDS = re.compile(
-    "situationRecordCreationTime|situationRecordVersionTime|probabilityOfOccurrence|severity|validity|generalPublicComment|"
-    "groupOfLocations|linearWithinLinearElement|linearExtension|actionPlanIdentifier|operatorActionStatus|operatorActionExtension|"
-    "operatorActionExtended|mainSpeedLimit|constructionWorkType|roadMaintenanceType|impact|impactExtension|impactExtended|laneStatusCoded"
-)
+# Every element a closed road's records and the situation as a whole may consist of, by its path, with the values that leave the
+# closure whole. The texts of comments and the place's name are looked at by themselves. "requested" and "approved" count: the
+# publisher does not keep this field up (L131 in Bützow, closed since May by the town's own word, is still requested; works of
+# March 2027 are being implemented).
+ANY, NUMBER = ".+", r"-?\d+(?:\.\d+)?"
+COMMENT, ROAD = "/generalPublicComment", "/groupOfLocations/linearWithinLinearElement"
+SPEED = "/operatorActionExtension/operatorActionExtended/mainSpeedLimit"
+PLACE_NAME = f"{ROAD}/linearElement/roadName/values/value"
+START, END = (f"/validity/validityTimeSpecification/overall{name}Time" for name in ("Start", "End"))
+WORK_TYPES = {"/constructionWorkType", "/roadMaintenanceType"}
+VALUES = {
+    "/situationRecordCreationTime": ANY,
+    "/situationRecordVersionTime": ANY,
+    "/probabilityOfOccurrence": "certain",
+    "/severity": "unknown",
+    "/validity/validityStatus": "definedByValidityTimeSpec",
+    START: ANY,
+    END: ANY,
+    **{
+        f"/validity/validityTimeSpecification/{period}/{name}OfPeriod": ANY
+        for period in ("validPeriod", "exceptionPeriod")
+        for name in ("start", "end")
+    },
+    "/impact/impactExtension/impactExtended/laneStatusCoded": "",
+    f"{COMMENT}/comment/values/value": ".*",
+    f"{COMMENT}/commentExtension/commentExtended/commentType2": ANY,
+    f"{ROAD}/linearElement/roadNumber": ANY,
+    PLACE_NAME: ANY,
+    **{
+        f"{ROAD}/{end}/{path}": value
+        for end in ("fromPoint", "toPoint")
+        for path, value in (
+            ("distanceAlong", NUMBER),
+            *(
+                (f"{referent}/{name}", value)
+                for referent in ("fromReferent", "towardsReferent")
+                for name, value in (
+                    ("referentIdentifier", ANY),
+                    ("referentType", "referenceMarker"),
+                    ("pointCoordinates/latitude", NUMBER),
+                    ("pointCoordinates/longitude", NUMBER),
+                )
+            ),
+        )
+    },
+    "/groupOfLocations/linearExtension/linearExtended/gmlLineString/srsName": "ETRS89 EPSG 5650",
+    "/groupOfLocations/linearExtension/linearExtended/gmlLineString/posList": f"{NUMBER}(?:\\s+{NUMBER})+",
+    "/actionPlanIdentifier": ANY,
+    "/operatorActionStatus": "beingImplemented|approved|requested",
+    SPEED: r"0\.0",
+    **dict.fromkeys(WORK_TYPES, KINDS),
+}
+PARTS = {"/".join(path.split("/")[:end]) for path in VALUES for end in range(2, path.count("/") + 2)}
+# What a record may hold several of; the texts and times in them are looked at by themselves.
+REPEATED = {COMMENT, "/validity/validityTimeSpecification/validPeriod", "/validity/validityTimeSpecification/exceptionPeriod"}
 # The place has Saxony's form for one, or is one of these two.
 WHERE = re.compile(rf"vor dem Rostocker Tor|{saxony_works.NAME} Bahnübergang")
 # What stands in detours beside the names.
@@ -45,40 +91,44 @@ DISTRICT_ROAD = re.compile(r"\bKreisstraße (?=\d)")
 AXIS, FLATTENING, SCALE = 6378137.0, 1 / 298.257222101, 0.9996
 # The state with some room, in degrees.
 WEST, SOUTH, EAST, NORTH = AREA = (10.5, 53.0, 14.5, 54.8)
+# Between two points of a line lie at most 1.1 km in the deliveries; one that leaps further, in metres, is no line of a road.
+LEAP = 3000
 
 
 class Site(NamedTuple):
     """What the records of a situation say of it."""
 
-    named: bool  # whether each record says what holds
-    speeds: frozenset[str | None]  # the limit of each record, 0 where nobody may drive
-    texts: frozenset[tuple[str | None, str | None]]  # the comments with their type
-    places: frozenset[str | None]
-    kinds: frozenset[str | None]
-    statuses: frozenset[str | None]
-    lanes: frozenset[str]  # what is told of single lanes
-    fields: frozenset[str]
-    uniform: bool  # whether all of them hold at the same times, which are plain ones that can be read
-    certain: bool
+    records: tuple[dict[str, str], ...]  # the values of each record by their path; a second value has a path nobody knows
+    overall: dict[str, str]  # the same of the situation as a whole
+    comments: tuple[tuple[tuple[str | None, str | None], ...], ...]  # of each of them, with their type
+    uniform: bool  # whether all of them hold at the same times, which can be read
     written: float  # when it was last written, in epoch seconds
 
     def closes(self, now: float) -> bool:
-        """Whether the road is surely closed: no record, no field and no part of a text says anything else. A road wrongly taken as
+        """Whether the road is surely closed: no element of a record and no part of a text says anything else. A road wrongly taken as
         closed is worse than a closure given as a notice."""
+        said = (*self.records, self.overall)
         return (
-            self.named
-            and self.speeds == {"0.0"}
-            and self.kinds <= set(KINDS)
-            and self.statuses <= set(STATUSES)
-            and self.lanes <= {""}
+            all(harmless(path, value) for values in said for path, value in values.items())
+            and all(START in values and END in values and WORK_TYPES & values.keys() for values in said)
+            and all(SPEED in values for values in self.records)
+            and len({place_of(values) for values in said}) == 1
             and self.uniform
-            and self.certain
-            and all(map(FIELDS.fullmatch, self.fields))
             and now - self.written <= bavaria_works.FORGOTTEN
-            and all(place is None or known_place(place) for place in self.places)
-            and any(sort == "roadworksType" for sort, _ in self.texts)
-            and all(known(sort, value) for sort, value in self.texts)
+            and all(len({sort for sort, _ in comments}) == len(comments) for comments in self.comments)
+            and all("roadworksType" in dict(comments) for comments in self.comments)
+            and all(RESTRICTION in dict(comments) for comments in self.comments[: len(self.records)])
+            and all(known(sort, value) for comments in self.comments for sort, value in comments)
         )
+
+
+def harmless(path: str, value: str) -> bool:
+    return path in VALUES and re.fullmatch(VALUES[path], value, re.DOTALL) is not None and (path != PLACE_NAME or known_place(value))
+
+
+def place_of(values: dict[str, str]) -> frozenset[tuple[str, str]]:
+    """All that a record says of where it lies."""
+    return frozenset((path, value) for path, value in values.items() if path.startswith("/groupOfLocations"))
 
 
 def known(sort: str | None, value: str | None) -> bool:
@@ -89,7 +139,7 @@ def known(sort: str | None, value: str | None) -> bool:
     if sort == "roadworksType":
         return said in WORKS
     if sort == "routeRecommendation":
-        return said != "" and only_names(said)
+        return said != "" and bavaria_works.FOR_WHOM.match(said) is None and only_names(said)
     return sort == "trafficInformation" and said in ("", ".")
 
 

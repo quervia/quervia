@@ -1,7 +1,9 @@
+import copy
 import json
 import sys
 import threading
 import unittest
+import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 from unittest import mock
@@ -156,6 +158,9 @@ class ClosureTest(unittest.TestCase):
             {"detour": "über die L 11 Richtung Teterow und umgekehrt"},
             {"detour": "Mo bis Fr über die L 11"},
             {"detour": "Radbrücke Warin"},
+            {"detour": "Fahrräder über die L 11"},
+            {"detour": "Anrainer über die L 11"},
+            {"detour": "L 11 Fahrräder"},
             {"detour": ""},
             {"place": "Radweg"},
             {"place": "Fahrtrichtung Schwerin"},
@@ -186,6 +191,55 @@ class ClosureTest(unittest.TestCase):
         self.assertEqual(["notice"], outcome(situation(record(), works="Sonstiges")))
         self.assertEqual([], outcome(situation(real="test")))
         self.assertEqual([], outcome(situation(status="implemented")))
+
+    def test_an_element_not_known_or_given_twice_closes_no_road_wherever_it_stands(self):
+        """Tried in every element of the record and of the situation as a whole."""
+        whole = situation(place="Mühlenstraße", detour="über L04", times=PERIOD.format("validPeriod", START, END, ""))
+        self.assertEqual(["closure"], outcome(whole))
+        for tag in ("situationRecord", "overallSituation"):
+            record_of = ET.fromstring(whole).find(f".//{tag}")
+            for index, element in enumerate(record_of.iter()):
+                copies = {"unknown": ET.Element("directionBoundOnLinearSection")}
+                if len(element):
+                    copies["twice"] = copy.deepcopy(element[0])
+                for how, added in copies.items():
+                    root = ET.fromstring(whole)
+                    [*root.find(f".//{tag}").iter()][index].append(added)
+                    with self.subTest(tag, element=element.tag, how=how):
+                        self.assertEqual(["notice"], outcome(ET.tostring(root, encoding="unicode")))
+
+    def test_another_value_closes_no_road_wherever_it_stands(self):
+        """Every value but those that name a time, a place or a plan is one of a few."""
+        free = ("Time", "posList", "roadNumber", "actionPlanIdentifier")
+        whole = situation()
+        for tag in ("situationRecord", "overallSituation"):
+            for index, element in enumerate(ET.fromstring(whole).find(f".//{tag}").iter()):
+                if len(element) or element.tag.endswith(free) or element.tag == "srsName":
+                    continue
+                root = ET.fromstring(whole)
+                [*root.find(f".//{tag}").iter()][index].text = "50.0"
+                with self.subTest(tag, element=element.tag):
+                    self.assertNotIn("closure", outcome(ET.tostring(root, encoding="unicode")))
+
+    def test_the_situation_as_a_whole_has_a_say(self):
+        limit = "<operatorActionExtension><operatorActionExtended><mainSpeedLimit>{}</mainSpeedLimit></operatorActionExtended></operatorActionExtension>"
+        for speed, expected in (("0.0", "closure"), ("50.0", "notice")):
+            with self.subTest(speed):
+                self.assertEqual(
+                    [expected], outcome(situation().replace("</overallSituation>", f"{limit.format(speed)}</overallSituation>"))
+                )
+        self.assertEqual(["notice"], outcome(situation(record(), grid=ELSEWHERE)))
+        self.assertEqual(["notice"], outcome(situation(record(), road="L06")))
+        self.assertEqual(["notice"], outcome(situation(record(), detour=None, works=None)))
+
+    def test_a_second_value_of_a_comment_counts(self):
+        second = '<value lang="de">Vollsperrung</value><value lang="en">Northbound only</value>'
+        self.assertEqual(["notice"], outcome(situation().replace('<value lang="de">Vollsperrung</value>', second)))
+
+        again = comment("roadworksType", "Leitungsarbeiten")
+        self.assertEqual(["notice"], outcome(situation().replace("<groupOfLocations>", f"{again}<groupOfLocations>", 1)))
+        beside = situation().replace("<groupOfLocations>", "<groupOfLocations>nur Radweg", 1)
+        self.assertEqual(["notice"], outcome(beside))
 
     def test_the_road_is_closed_only_when_every_record_says_so(self):
         """The B192 at Warin: one record spans all states of the site, some of them closures."""
@@ -236,6 +290,13 @@ class TimeTest(unittest.TestCase):
         self.assertEqual(["notice"], outcome(situation(record(), end="2027-01-22T00:00:00+01:00")))
         self.assertEqual([], outcome(situation(start="2027-01-19T00:00:00+01:00", end="2026-12-22T00:00:00+01:00")))
 
+    def test_a_record_called_active_or_without_an_end_closes_no_road(self):
+        """Every record of the deliveries has both times and leaves its state to them."""
+        active = situation(start="2027-01-07T00:00:00+01:00").replace("definedByValidityTimeSpec", "active")
+        self.assertEqual([], outcome(active))
+        self.assertEqual(["notice"], outcome(active, now=NOW + 9 * DAY, time="2027-01-07T09:00:00+01:00"))
+        self.assertEqual(["notice"], outcome(situation().replace(f"<overallEndTime>{END}</overallEndTime>", "")))
+
     def test_an_old_publication_closes_no_road_and_an_older_one_is_dropped(self):
         since = datetime.fromisoformat(PUBLISHED).timestamp()
         found = reading(situation())
@@ -249,6 +310,15 @@ class TimeTest(unittest.TestCase):
         for time in ("", "yesterday", "2027-12-29T09:41:47+01:00"):
             with self.subTest(time), self.assertRaises(ValueError):
                 reading(situation(), time=time)
+        # The clocks may lie five minutes apart.
+        self.assertEqual(["closure"], outcome(situation(), time="2026-12-30T17:05:00+01:00"))
+        with self.assertRaises(ValueError):
+            reading(situation(), time="2026-12-30T17:05:01+01:00")
+
+    def test_what_cannot_be_read_does_not_outlast_a_dropped_publication(self):
+        since, broken = datetime.fromisoformat(PUBLISHED).timestamp(), situation(grid="")
+        self.assertEqual(["unplaced"], outcome(broken, now=since + 14 * DAY - 1))
+        self.assertEqual([], outcome(broken, now=since + 14 * DAY))
 
 
 class PlaceTest(unittest.TestCase):
@@ -267,6 +337,9 @@ class PlaceTest(unittest.TestCase):
             {"grid": "33260338.99 5914864.67"},
             {"grid": "33260338.99 5914864.67 33260903.03"},
             {"grid": ""},
+            # Out to a point 100 km away and back.
+            {"grid": "33260338.99 5914864.67 33360903.03 5915211.37 33261569.98 5915651.53"},
+            {"grid": "33260338.99 5914864.67 33160903.03 5915211.37 33261569.98 5915651.53"},
         ):
             with self.subTest(**case):
                 self.assertEqual(["closure", "unplaced"], outcome(situation(), situation(ident="2", **case)))
@@ -280,6 +353,13 @@ class PlaceTest(unittest.TestCase):
             with self.subTest(road):
                 entry = json.dumps({**json.loads(national.entry), "both": True, "road": road})
                 result = listed(found, national=[[national._replace(entry=entry)]])
+                self.assertEqual(expected, len(result["closures"]))
+        [closure] = listed(reading(situation(road="L07a")))["closures"]
+        self.assertEqual("L07a", closure["road"])
+        for road, expected in (("B 5", 2), ("I3500", 2), ("L 07", 2), ("L 07a", 1), (None, 1)):
+            with self.subTest("L07a", other=road):
+                entry = json.dumps({**json.loads(national.entry), "both": True, "road": road})
+                result = listed(reading(situation(road="L07a")), national=[[national._replace(entry=entry)]])
                 self.assertEqual(expected, len(result["closures"]))
 
 

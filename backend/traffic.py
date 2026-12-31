@@ -121,6 +121,8 @@ SAXONY_KEPT = 7200
 # after two weeks, about as long as its publication of planned works had stood, it is dropped.
 MECKLENBURG_SURE = 7 * 24 * 3600
 MECKLENBURG_KEPT = 14 * 24 * 3600
+# How far in seconds the publisher's clock may run ahead of this one.
+CLOCKS_APART = 300
 # Bounds on what one delivery may take of the fetcher's memory; one that needs more counts as broken. Bytes as sent (Bavaria's is
 # 5 MB, or 52 MB if it came unpacked), of XML held as a tree at a time (the largest situation of 30.12.2026 had 0.2 MB) and in
 # the publication of jams (26 KB for 7 jams), and of what is kept of its reports (4.4 MB of VIZ.NRW's in the quiet
@@ -852,8 +854,10 @@ def saxon_site(said, both):
 def read_mecklenburg(body, now):
     """The same of Mecklenburg-Vorpommern's works, a list of reports per situation, whose age counts from their publication on."""
     since = published(body)
-    if since is None or since > now + 3600:
+    if since is None or since > now + CLOCKS_APART:
         raise ValueError("no time of publication")
+    if since + MECKLENBURG_KEPT <= now:
+        return []
     return kept_reports(if_readable(mecklenburg_reports, situation, since, now) for situation in situations(body))
 
 
@@ -896,23 +900,34 @@ def mecklenburg_reports(situation, since, now):
 def mecklenburg_site(records, overall):
     """What the records of a situation and what it says of itself as a whole say together."""
     said = [*records, overall]
-    parts = [part for record in said for part in record]
-    places = [part for part in parts if siri.local(part.tag) == "groupOfLocations"]
-    limits = [part for part in parts if siri.local(part.tag) in ("impact", "operatorActionExtension")]
-    parts += [part for place in places for part in place] + [part for limit in limits for part in limit.iter()]
     return mecklenburg_works.Site(
-        named=all(any(sort == mecklenburg_works.RESTRICTION for sort, _ in comments_of(record)) for record in records),
-        speeds=frozenset(text(record, "operatorActionExtension", "operatorActionExtended", "mainSpeedLimit") for record in records),
-        texts=frozenset(comment for record in said for comment in comments_of(record)),
-        places=frozenset(text(record, *ELEMENT, *NAME) for record in said),
-        kinds=frozenset(works_kind(record) for record in said),
-        statuses=frozenset(text(record, "operatorActionStatus") for record in said),
-        lanes=frozenset(part.text.strip() for part in parts if siri.local(part.tag) == "laneStatusCoded" and part.text),
-        fields=frozenset(siri.local(part.tag) for part in parts),
-        uniform=len({times_given(record) for record in said}) == 1 and all(legible(record) and not hourly(record) for record in said),
-        certain=all(text(record, "probabilityOfOccurrence") == "certain" for record in said),
+        records=tuple(map(values_of, records)),
+        overall=values_of(overall),
+        comments=tuple(tuple(comments_of(record)) for record in said),
+        uniform=len({times_given(record) for record in said}) == 1 and all(map(legible, said)),
         written=min(epoch(text(record, "situationRecordVersionTime"), -math.inf) for record in said),
     )
+
+
+def values_of(record):
+    """Every value anywhere in the record by its path. What the module does not know, a second element where only one belongs and a
+    text beside elements get a path that no value is known for."""
+    values, left = {}, [("", record)]
+    while left:
+        path, element = left.pop()
+        value, met = (element.text or "").strip(), set()
+        if value or not len(element):
+            values[f"{path}/text" if len(element) else path] = value
+        for part in element:
+            its = f"{path}/{siri.local(part.tag)}"
+            if its not in mecklenburg_works.PARTS:
+                values[its] = ""
+            elif its in met and its not in mecklenburg_works.REPEATED:
+                values[f"{its}/again"] = ""
+            else:
+                left.append((its, part))
+            met.add(its)
+    return values
 
 
 def hourly(record):
@@ -922,12 +937,12 @@ def hourly(record):
 
 
 def whole_windows(record):
-    """works_windows(), or for a record with hours, which closes no road, its whole time."""
-    if text(record, "validity", "validityStatus") != "definedByValidityTimeSpec" or not hourly(record):
-        return works_windows(record)
-    spec = child(record, "validity", "validityTimeSpecification")
+    """works_windows(), or for a record with hours or one called active, which close no road, its whole time."""
+    spec, status = child(record, "validity", "validityTimeSpecification"), text(record, "validity", "validityStatus")
     start, end = epoch(text(spec, "overallStartTime"), None), epoch(text(spec, "overallEndTime"), math.inf)
-    return [] if start is None else [(start, end)]
+    if start is not None and (status == "active" or (status == "definedByValidityTimeSpec" and hourly(record))):
+        return [(start, end)]
+    return works_windows(record)
 
 
 def grid_line(record):
@@ -937,7 +952,7 @@ def grid_line(record):
         raise ValueError("other coordinates")
     values = [float(value) for value in text(drawing, "posList").split()]
     line = [mecklenburg_works.degrees(east, north) for east, north in zip(values[::2], values[1::2], strict=True)]
-    if len(line) < 2 or line[0] == line[-1]:
+    if len(line) < 2 or line[0] == line[-1] or any(metres(a, b) > mecklenburg_works.LEAP for a, b in itertools.pairwise(line)):
         raise ValueError("no line")
     return line
 
@@ -1172,8 +1187,9 @@ class Listed(NamedTuple):
 
 def numbered(road):
     """The road's number in one form, or None: a state's road is an L, an S or in Bavaria an "St" road, which the location table
-    writes as S. It writes a district's as "K AIC7"."""
-    found = re.fullmatch(r"(?:K (?=[A-ZÄÖÜ]))?(St|[ABKLS]|[A-ZÄÖÜ]{2,3}) ?(\d+)", road or "")
+    writes as S. It writes a district's as "K AIC7". Of other numbers, such as VIZ.NRW's "I3500", nothing is known but
+    that they are not another's."""
+    found = re.fullmatch(r"(?:K (?=[A-ZÄÖÜ]))?(St|[A-ZÄÖÜ]{1,3}) ?(\d+[A-Za-z]?)", road or "")
     return ("L" if found[1] in ("S", "St") else found[1], found[2]) if found else None
 
 

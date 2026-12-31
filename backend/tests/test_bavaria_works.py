@@ -148,6 +148,7 @@ class ClosureTest(unittest.TestCase):
             "\nEine Umleitung ist eingerichtet.\n\nEs wird ggf. weitere Bauphasen geben. Bitte informieren Sie sich auf unserem Baustellenkalender.",
             ", empfohlene Umleitung: Großhabersdorf - St 2410 - FÜ 19 und umgekehrt.\nEine Umleitung ist ausgeschildert.",
             ", empfohlene Umleitung: über Hofer Str. - Abzw. Mainbach - A 9 AS Hof - GVS Grafengars",
+            ", empfohlene Umleitung: Ab Eggenthal über die OAL 12 nach Irsee - B 16 Leinau und umgekehrt.",
             ", empfohlene Umleitung: Wird durch Gesamtumleitung der Maßnahmen StBA N und StBA AN abgedeckt.",
         ):
             with self.subTest(tail):
@@ -229,6 +230,9 @@ class ClosureTest(unittest.TestCase):
             ", empfohlene Umleitung: über Hofmannstraße in Richtung Markt",
             ", empfohlene Umleitung: in Fahrtrichtung Markt über Hofmannstraße",
             ", empfohlene Umleitung: Stadteinwärts über Hofmannstraße",
+            ", empfohlene Umleitung: Fahrräder über die B 19",
+            ", empfohlene Umleitung: Anrainer über die B 19",
+            ", empfohlene Umleitung: B 19 Fahrräder",
         )
         places = (
             "B286 Bad Kissingen, Radweg\nzwischen Arnshausen und Oerlenbach",

@@ -300,6 +300,16 @@ class TimeTest(unittest.TestCase):
         self.assertEqual(["notice"], outcome(active, now=NOW + 9 * DAY, time="2027-01-07T09:00:00+01:00"))
         self.assertEqual(["notice"], outcome(situation().replace(f"<overallEndTime>{END}</overallEndTime>", "")))
 
+    def test_a_record_called_active_pauses_during_its_exceptions(self):
+        for start, end, hours, expected in (
+            ("2026-12-24", "2027-01-02", "", []),
+            ("2026-10-14", "2026-10-26", "", ["notice"]),
+            ("2026-12-24", "2027-01-02", MIDNIGHT, ["notice"]),
+        ):
+            with self.subTest(start, hours=hours):
+                pause = PERIOD.format("exceptionPeriod", f"{start}T00:00:00+01:00", f"{end}T00:00:00+01:00", hours)
+                self.assertEqual(expected, outcome(situation(times=pause).replace("definedByValidityTimeSpec", "active")))
+
     def test_an_old_publication_closes_no_road_and_an_older_one_is_dropped(self):
         since = datetime.fromisoformat(PUBLISHED).timestamp()
         found = reading(situation())

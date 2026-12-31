@@ -56,8 +56,6 @@ class PartialClosuresTest(unittest.TestCase):
             "Polizei ist benachrichtigt",
             "Hamburg, Billhorner Deich, zwischen Marckmannstraße und Billstraße, in beiden Richtungen halbseitig gesperrt, Blockabfertigung, "
             "vorübergehende Regelung durch provisorische Ampelanlagen, Dauerbaustelle, bis voraussichtlich 31.03.2027",
-            "Hamburg, Brödermannsweg, zwischen Borsteler Chaussee und Holunderweg, halbseitig gesperrt, Blockabfertigung, Bauarbeiten, "
-            "Blockverkehr über die Winterpause # bisherige Einbahnstraßenregelung wird ab 06.01.2027 wieder eingerichtet",
             "Hamburg, Saarlandstraße bis Schleidenstraße, zwischen Jarrestraße und Brucknerstraße, in beiden Richtungen Fahrbahn auf einen "
             "Fahrstreifen verengt, gesperrt für Fahrzeuge über 7,5 t, Brückenarbeiten",
             "Kreis Harburg, K69, zwischen Tötensen und Maldfeldstraße, in beiden Richtungen gesperrt für LKW, vorübergehende Beschränkung des "
@@ -67,28 +65,12 @@ class PartialClosuresTest(unittest.TestCase):
             "Einfahrt Heidenkopfstraße/Ochshäuser Straße für LKW gesperrt.",
             f"Rhein-Lahn-Kreis, K4 zwischen Abzweig nach Winden und Abzweig nach Hübingen {RP} Aufgrund Straßenschäden wird die K 4  für "
             "Kraftfahrzeuge über 3,5 t gesperrt.",
-            "B42 Koblenz Richtung Rüdesheim zwischen Sankt Goarshausen und Abzweig nach Kaub Baustelle, gesperrt, von 28.09.2026 08:30 Uhr bis "
-            '30.11.2026 23:59 Uhr B 42 "Loreley" nach Felsbruch halbseitige Sperrung; Die genaue Dauer kann aktuell noch nicht benannt werden.',
-            f"B410 Gerolstein, Sarresdorfer Straße bis Brunnenstraße zwischen Kreisverkehr und Kyllweg {RP} Sperrung der Hochbrücke Gerolstein "
-            "für Schwerlastverkehr., Eine Umleitung wird großräumig über Dohm-Lammersdorf und Rockeskyll eingerichtet.",
-            f"Kreis Kaiserslautern, L363 zwischen A6, Ramstein-Miesenbach und Landstuhl {RP} Sperrung der L 363 in Landstuhl von dem "
-            "Brückenbauwerk 6511538, für Fahrzeuge über 3,5t., Die Umleitung ist auch in die Gegenrichtung befahrbar.",
             "Ludwigshafen am Rhein, Hemshofstraße zwischen Carl-Bosch-Straße und Böhlstraße Baustelle, Richtungsfahrbahn gesperrt, bis "
             "31.12.2032 23:30 Uhr Sperrung für LKW mit Anhänger",
             f"Kreis Bad Dürkheim, Im Diedel zwischen Ruppertsberg und Abzweig nach Deidesheim {RP} Aufgrund der Durchfahrtshöhe von 2,9 m ist "
             "die Unterführung für Fahrzeuge mit einer Höhe von mehr als 2,9 m dauerhaft gesperrt.",
-            f"Asselheim, Langgasse zwischen Ostergasse und Im Auweg {RP} Tonnagen Begrenzung wegen Brückenschäden",
-            f"Obernhof, Alte Poststraße zwischen Neuer Weg und Ende der Straße {RP} Gelbachbrücke Weinähr, Traglastbegrenzung aufgrund "
-            "Brückenschäden auf 7,5t zulässiges Gewicht.",
-            "B49 Koblenz Richtung Montabaur zwischen LKW-Umgehung und Abzweig nach Niederelbert Baustelle, gesperrt, von 27.11.2026 00:00 Uhr "
-            'bis 31.12.2030 23:59 Uhr Verbot ab 3 t tatsächlichem Gewicht wg. Gefälle/Steigung "Großer Herrgott"',
-            f"Gillenfeld, Pulvermaarstraße zwischen Am Kirchberg und Holzmaarstraße {RP} Vollsperrung der Straße am Kirchberg, sowie halbseitige "
-            "Sperrung der Pulvermaarstraße im Einmündungsbereich aufgrund eines Straßenausbaus",
             f"Oberlahnstein zwischen Pfarrgasse und Ortsausgang {RP} Sperrung Parkplätze",
-            f"Unkel, Rabenhorststraße zwischen Am Schröterkreuz und In der Persch {RP} Vollsperrung Parkplatz am Güterbahnhof in 53572 Unkel, "
-            "Rabenhorststraße, Einrichten eines Baustellenlagers. Verlegung einer Bushaltestelle",
             "A71 Suhl Richtung Schweinfurt, Rastplatz Dolmar, gesperrt, Bauarbeiten, PWC Dolmar / FR: SW",
-            "Einengung der Fahrbahn; einseitig Sperrung des Geh-/Radweges; bitte Gegenseite nutzen! Halteverbot",
         ):
             with self.subTest(text):
                 for city in (False, True):
@@ -111,6 +93,8 @@ class PartialClosuresTest(unittest.TestCase):
             f"Ludwigshafen am Rhein, Von-der-Tann-Straße bis Gräfenaustraße zwischen Limburgstraße und Kanalstraße {RP} Gehwegsperrung/Sperrung "
             "einer Fahrtrichtung",
             "Apfelallee: Einbahnstraßenregelung in Richtung Oberneulander Landstraße An den Wühren: Einengung der Fahrbahn; Halteverbot;",
+            f"Bad Kreuznach, Mannheimer Straße bis Bosenheimer Straße zwischen Wilhelmstraße und Alzeyer Straße {RP} Sperrung der "
+            '"Ochsenbrücke" in Bad Kreuznach in Fahrtrichtung Innenstadt. Umleitung erfolgt über Mannheimer Straße, Ringstraße',
             # Only residents, or cars at some hours.
             f"Rhein-Lahn-Kreis, K30 zwischen Abzweig nach Aull und Altendiez {RP} Aufgrund gravierender Straßenschäden im Zuge der K30 wird diese "
             "für den Durchgangsverkehr voll gesperrt. Für Anlieger und Busse ist der Verkehr frei.",
@@ -125,6 +109,25 @@ class PartialClosuresTest(unittest.TestCase):
             f"Kreis Bernkastel-Wittlich, K121 zwischen Abzweig nach Bäsch und Ende der Straße {RP} Vollsperrung der K 121 / K 50 im "
             "Zufahrtsbereich zum Erbeskopf und K 130 zw. Parkplatz und Hunsrückhaus",
             "A71 Suhl Richtung Schweinfurt, zwischen Rastplatz Dolmar und Meiningen-Süd, gesperrt, Bauarbeiten",
+            # Cars get through here, but the text also says what is not known.
+            "Hamburg, Brödermannsweg, zwischen Borsteler Chaussee und Holunderweg, halbseitig gesperrt, Blockabfertigung, Bauarbeiten, "
+            "Blockverkehr über die Winterpause # bisherige Einbahnstraßenregelung wird ab 06.01.2027 wieder eingerichtet",
+            "B42 Koblenz Richtung Rüdesheim zwischen Sankt Goarshausen und Abzweig nach Kaub Baustelle, gesperrt, von 28.09.2026 08:30 Uhr bis "
+            '30.11.2026 23:59 Uhr B 42 "Loreley" nach Felsbruch halbseitige Sperrung; Die genaue Dauer kann aktuell noch nicht benannt werden.',
+            f"B410 Gerolstein, Sarresdorfer Straße bis Brunnenstraße zwischen Kreisverkehr und Kyllweg {RP} Sperrung der Hochbrücke Gerolstein "
+            "für Schwerlastverkehr., Eine Umleitung wird großräumig über Dohm-Lammersdorf und Rockeskyll eingerichtet.",
+            f"Kreis Kaiserslautern, L363 zwischen A6, Ramstein-Miesenbach und Landstuhl {RP} Sperrung der L 363 in Landstuhl von dem "
+            "Brückenbauwerk 6511538, für Fahrzeuge über 3,5t., Die Umleitung ist auch in die Gegenrichtung befahrbar.",
+            f"Asselheim, Langgasse zwischen Ostergasse und Im Auweg {RP} Tonnagen Begrenzung wegen Brückenschäden",
+            f"Obernhof, Alte Poststraße zwischen Neuer Weg und Ende der Straße {RP} Gelbachbrücke Weinähr, Traglastbegrenzung aufgrund "
+            "Brückenschäden auf 7,5t zulässiges Gewicht.",
+            "B49 Koblenz Richtung Montabaur zwischen LKW-Umgehung und Abzweig nach Niederelbert Baustelle, gesperrt, von 27.11.2026 00:00 Uhr "
+            'bis 31.12.2030 23:59 Uhr Verbot ab 3 t tatsächlichem Gewicht wg. Gefälle/Steigung "Großer Herrgott"',
+            f"Gillenfeld, Pulvermaarstraße zwischen Am Kirchberg und Holzmaarstraße {RP} Vollsperrung der Straße am Kirchberg, sowie halbseitige "
+            "Sperrung der Pulvermaarstraße im Einmündungsbereich aufgrund eines Straßenausbaus",
+            f"Unkel, Rabenhorststraße zwischen Am Schröterkreuz und In der Persch {RP} Vollsperrung Parkplatz am Güterbahnhof in 53572 Unkel, "
+            "Rabenhorststraße, Einrichten eines Baustellenlagers. Verlegung einer Bushaltestelle",
+            "Einengung der Fahrbahn; einseitig Sperrung des Geh-/Radweges; bitte Gegenseite nutzen! Halteverbot",
             # Made up from those above, where one more word changes the meaning.
             "Kreis Harburg, K69, in beiden Richtungen gesperrt für LKW und PKW, Baustelle",
             "Kreis Harburg, K69, in beiden Richtungen gesperrt für LKW, PKW und Busse, Baustelle",
@@ -133,6 +136,22 @@ class PartialClosuresTest(unittest.TestCase):
             f"Kreis Harburg, K69 zwischen Tötensen und Leversen {RP} Vollausbau. Die Umleitung ist für LKW gesperrt.",
             f"Kreis Harburg, K69 zwischen Tötensen und Leversen {RP} Vollausbau, Umleitung mit Traglastbegrenzung auf 7,5 t",
             "Hamburg, Oberstraße, gesperrt, ab 15.01.2027 halbseitig gesperrt",
+            "Kreis Harburg, K69, gesperrt für LKW, Busse und PKW, Baustelle",
+            "Kreis Harburg, K69, gesperrt für LKW, Vollsperrung für alle Fahrzeuge",
+            "Hamburg, Oberstraße, halbseitig gesperrt, Einbahnstraße Richtung Westen",
+            "Hamburg, Oberstraße, Einbahnstraße Richtung Westen, halbseitig gesperrt",
+            "Hamburg, Oberstraße, Keine Durchfahrt, halbseitig gesperrt",
+            "Hamburg, Oberstraße, Die Umleitung für LKW gesperrt",
+            "Kreis Harburg, K69, Vollausbau, Die L 213 ist für LKW gesperrt",
+            "Kreis Harburg, K69, Vollausbau, L 213 für LKW gesperrt",
+            "Hamburg, Oberstraße, Bis 31.12.2026 keine Durchfahrt. Ab 01.01.2027 halbseitig gesperrt",
+            "A71 Suhl Richtung Schweinfurt, zwischen Meiningen-Süd und Rastplatz Dolmar, gesperrt, Bauarbeiten",
+            f"Kreis Harburg, K69 zwischen K1 und L213 {RP} Keine Durchfahrt. Die L 213 ist für LKW gesperrt",
+            f"Kreis Harburg, K69 zwischen K1 und L213 {RP} Aufgrund Straßenschäden wird die L 213 für Kraftfahrzeuge über 3,5 t gesperrt.",
+            f"Gillenfeld, Pulvermaarstraße zwischen Am Kirchberg und Holzmaarstraße {RP} Vollsperrung der Fahrbahn Richtung Osten, "
+            "halbseitige Sperrung der Pulvermaarstraße",
+            f"Obernhof, Alte Poststraße zwischen Neuer Weg und Ende der Straße {RP} Traglastbegrenzung auf 1.500 kg",
+            "Kreis Harburg, K69, gesperrt für Fahrzeuge über 1.500 kg, Baustelle",
         ):
             with self.subTest(text):
                 self.assertEqual(["closure"], self.outcome(record(text), record(text, WORKS)))
@@ -155,6 +174,17 @@ class PartialClosuresTest(unittest.TestCase):
         ):
             with self.subTest(case):
                 self.assertEqual([expected], self.outcome(record("B1 Berlin-Mitte, Gertraudenstraße, gesperrt, Brückenschäden", inner)))
+
+    def test_fields_and_text_that_contradict_each_other_leave_the_road_closed(self):
+        lorry, car = "<vehicleType>lorry</vehicleType>", "<vehicleType>car</vehicleType>"
+        for text, inner in (
+            ("K69, gesperrt, Vollsperrung für alle Fahrzeuge", lorry),
+            ("K69, gesperrt für LKW, Busse und PKW", lorry),
+            ("K69, gesperrt für Fahrzeuge über 1,5 t", weight(3.5)),
+            ("K69, gesperrt für LKW", car),
+        ):
+            with self.subTest(text):
+                self.assertEqual(["closure"], self.outcome(record(text, vehicles(inner))))
 
     def test_a_closure_keeps_its_directions_and_speaks_before_a_partial_one_of_its_situation(self):
         open_road, closed = record("K48, gesperrt für LKW, Baustelle", both=True), record("K48, gesperrt, Baustelle")

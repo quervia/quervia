@@ -278,7 +278,11 @@ def windows(record):
     """The times the record holds as (from, until) in epoch seconds: always when active, else its periods, or without any its
     whole time, within its overall time; without its exceptions. Suspended ones have none, nor has one with an exception that is
     not named by a start and an end."""
-    times, spec = times_named(record), child(record, "validity", "validityTimeSpecification")
+    return without_exceptions(record, times_named(record))
+
+
+def without_exceptions(record, times):
+    spec = child(record, "validity", "validityTimeSpecification")
     for exception in [part for part in spec if siri.local(part.tag) == "exceptionPeriod"] if spec is not None else ():
         if any(siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") for part in exception):
             return []
@@ -609,11 +613,11 @@ def reports(situation, points, now, national):
 
 
 def closed_to_cars(record, words):
-    """Whether a record given as a closed road closes it to cars too, by the vehicles it is for and by its text."""
-    named = [part for part in record if siri.local(part.tag) == "forVehiclesWithCharacteristicsOf"]
-    if named and all(limit_of(part).spares_cars() for part in named):
-        return False
-    return not (words and partial_closures.leaves_open(words))
+    """Whether a record given as a closed road closes it to cars too: unless its text spares them and the vehicles it is for, where
+    it names any, are no cars either."""
+    limits = [limit_of(part) for part in record if siri.local(part.tag) == "forVehiclesWithCharacteristicsOf"]
+    spared = all(limit.spares_cars() for limit in limits)
+    return not (words and spared and partial_closures.leaves_open(words, limited=bool(limits)))
 
 
 def limit_of(vehicles):
@@ -965,12 +969,15 @@ def hourly(record):
 
 
 def whole_windows(record):
-    """windows(), or for a record with hours or one called active, which close no road, its whole time."""
+    """windows(), but for a record with hours or one called active, which close no road, its whole time; that of one without hours
+    is still cut by its exceptions."""
     spec, status = child(record, "validity", "validityTimeSpecification"), text(record, "validity", "validityStatus")
     start, end = epoch(text(spec, "overallStartTime"), None), epoch(text(spec, "overallEndTime"), math.inf)
-    if start is not None and (status == "active" or (status == "definedByValidityTimeSpec" and hourly(record))):
+    if start is None or status not in ("active", "definedByValidityTimeSpec"):
+        return windows(record)
+    if hourly(record):
         return [(start, end)]
-    return windows(record)
+    return without_exceptions(record, [(start, end)]) if status == "active" else windows(record)
 
 
 def grid_line(record):
@@ -1293,6 +1300,8 @@ def poll(url, stopped, read, publish, error_path, clock=time.time, interval=INTE
                 read_at = now
             elif asked is None:
                 raise ValueError("unchanged though asked for in full")
+            elif now < read_at:
+                raise ValueError("the clock was set back")
             body = None
             publish(reading, now)
             realtime.discard_snapshot(error_path)
@@ -1304,7 +1313,8 @@ def poll(url, stopped, read, publish, error_path, clock=time.time, interval=INTE
                 reason = type(error).__name__
             with contextlib.suppress(OSError):
                 realtime.write_atomically(error_path, reason[:300].encode())
-        stopped.wait(max(1, interval - (clock() - started)))
+        # The clock may have been set back since started.
+        stopped.wait(min(interval, max(1, interval - (clock() - started))))
 
 
 def rows(archive, name):

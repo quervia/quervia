@@ -616,7 +616,7 @@ def site_report(record, only, others, overall, now):
     )
     if not site.for_cars():
         return None
-    closed = site.closes(now)
+    closed = site.closes(now) and all(map(legible, (record, *others, *([] if overall is None else [overall]))))
     report = Report(CLOSURE if closed else NOTICE, soon, record.get("id"), site.text(closed))
     if report.text is None or way_of(record) is None:
         return report
@@ -635,6 +635,18 @@ def works_windows(record):
         cut = [part for since, until in times for part in ((since, min(until, start)), (max(since, end), until))]
         times = [(since, until) for since, until in cut if since < until]
     return times
+
+
+def legible(record):
+    """Whether the times that bound the record can be read. windows() takes one that cannot for none at all, so the record would
+    hold longer than it is meant to; only without its start it leaves the record out."""
+    validity = child(record, "validity")
+    return validity is None or all(
+        siri.moment(siri.text(part, name)) for part in validity.iter() for name in TIMES if child(part, name) is not None
+    )
+
+
+TIMES = ("overallEndTime", "startOfPeriod", "endOfPeriod")
 
 
 def throughout(record, times):
@@ -728,7 +740,7 @@ def bavarian_site(record, beside):
         texts=frozenset((text(part, "commentType"), text(part, "comment", "values", "value")) for part in comments),
         fields=frozenset(siri.local(part.tag) for part in parts),
         managements=frozenset(text(other, MANAGEMENT) for other in beside) - {None},
-        uniform=len({times_given(other) for other in beside}) == 1,
+        uniform=len({times_given(other) for other in beside}) == 1 and legible(record),
         certain=all(text(other, "probabilityOfOccurrence") == "certain" for other in beside)
         and text(record, "complianceOption") in (None, "mandatory"),
         carriageway=carriageways.pop() if len(carriageways) == 1 else "several" if carriageways else None,
@@ -769,16 +781,21 @@ def saxon_reports(situation, now):
     records = [record for record in situation if siri.local(record.tag) == "situationRecord"]
     causes = {cause.get("id") for record in records if (cause := child(record, "cause", "managedCause")) is not None}
     lines = [(record, way_of(record)) for record in records if record.get("id") not in causes]
-    drawn = [line for _, line in lines if line]
-    both = all(line and any(turned(line, other) for other in drawn) for _, line in lines)
+    # A record of the works that no closing one names is among them too: it closes nothing itself.
+    shut = [line if text(record, MANAGEMENT) == "roadClosed" else None for record, line in lines]
+    both = all(line and any(other and turned(line, other) for other in shut) for line in shut)
     said = [*records, overall]
     site = saxon_site(said, both)
     if not site.for_cars():
         return []
     closed, found, told = site.closes(now), [], []
     for record, line in lines:
-        soon = within(works_windows(record), now)
-        if not soon or (line and any(turned(line, other) for other in told)):
+        if line and any(turned(line, other) for other in told):
+            continue
+        # Told once, the stretch is listed for as long as either direction is worked on.
+        ways = [record, *(other for other, its in lines if line and its and turned(line, its))]
+        soon = tuple(dict.fromkeys(window for way in ways for window in within(works_windows(way), now)))
+        if not soon:
             continue
         report = Report(CLOSURE if closed else NOTICE, soon, record.get("id"))
         if line:
@@ -805,7 +822,7 @@ def saxon_site(said, both):
         fields=frozenset(siri.local(part.tag) for part in parts),
         widths=frozenset(text(impact, "residualRoadWidth") for impact in impacts),
         carriageways=frozenset(text(place, "affectedCarriagewayAndLanes", "carriageway") for place in places),
-        uniform=len({times_given(record) for record in said}) == 1,
+        uniform=len({times_given(record) for record in said}) == 1 and all(map(legible, said)),
         certain=all(text(record, "probabilityOfOccurrence") == "certain" for record in said)
         and all(text(record, "complianceOption") in (None, "mandatory") for record in said),
         both=both,

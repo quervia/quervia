@@ -727,6 +727,28 @@ class RoadworksTest(unittest.TestCase):
         self.assertEqual("notice", self.sort(site("Vollsperrung Hafenstraße", "0 + 1", None, ())))
         self.assertEqual("notice", self.sort(site("Erneuerung einer Wasserleitung", shut=())))
 
+    def test_a_time_that_cannot_be_read_closes_no_road(self):
+        period = "<validPeriod><startOfPeriod>2026-12-01T00:00:00Z</startOfPeriod><endOfPeriod>{}</endOfPeriod></validPeriod>"
+        for case, more, expected in (
+            ("a period", {"more_times": period.format("2027-01-20T00:00:00Z")}, "closure"),
+            ("no end of the period", {"more_times": period.format("20.01.2027")}, "notice"),
+            ("no end", {"end": "29.01.2027"}, "notice"),
+            ("no end of a road called closed", {"name": "Meiningser Weg, Vollsperrung", "end": "29.01.2027"}, "notice"),
+            ("no end of the direction closed", {"shut": ("OPP",), "other": {"end": "29.01.2027"}}, "notice"),
+            ("no end of one of two directions", {"other": {"end": "29.01.2027"}}, "notice"),
+        ):
+            with self.subTest(case):
+                self.assertEqual(expected, self.sort(site(**more)))
+        # The measure as a whole names the closure for a time of its own.
+        for end, expected in (("2027-01-29T22:59:00Z", "closure"), ("29.01.2027", "notice")):
+            with self.subTest(end):
+                held = f"""<overallSituation><validity><validityStatus>definedByValidityTimeSpec</validityStatus><validityTimeSpecification>
+                    <overallStartTime>2026-10-25T23:00:00Z</overallStartTime><overallEndTime>{end}</overallEndTime>
+                    </validityTimeSpecification></validity>"""
+                measure = nrw_situation(site(), whole="Meiningser Weg, Vollsperrung").replace("<overallSituation>", held)
+                found = self.published(measure)
+                self.assertEqual([expected == "closure", expected == "notice"], [len(found[key]) == 1 for key in ("closures", "notices")])
+
     def test_a_text_closes_nothing_without_a_direction_given_as_closed_or_all_lanes_gone(self):
         for case, layout, lanes, shut, expected in (
             ("text alone", None, None, (), "notice"),

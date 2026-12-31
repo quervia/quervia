@@ -369,6 +369,13 @@ class TimeTest(unittest.TestCase):
         # An end told only in the text.
         self.assertEqual(["notice"], outcome(closure().replace(f"<overallEndTime>{END}</overallEndTime>", "")))
 
+    def test_a_time_that_cannot_be_read_closes_no_road(self):
+        for tag in ("startOfPeriod", "endOfPeriod"):
+            with self.subTest(tag):
+                time = START if tag == "startOfPeriod" else END
+                self.assertEqual(["notice"], outcome(closure().replace(f"<{tag}>{time}</{tag}>", f"<{tag}>soon</{tag}>")))
+        self.assertEqual(["notice"], outcome(closure(end="31.01.2027")))
+
     def test_exceptions_and_hours_of_the_day_do_not_close_the_road_all_day(self):
         self.assertEqual([], outcome(closure(times=NIGHTLY)))
         pause = "<startOfPeriod>2026-12-24T00:00:00Z</startOfPeriod><endOfPeriod>2027-01-06T00:00:00Z</endOfPeriod>"

@@ -133,6 +133,12 @@ class SaxonyTest(unittest.TestCase):
             "Annaberg-Buchholz, Bärensteiner Straße; Fahrbahneinbruch Altbergbau",
             "Mittelherwigsdorf; Aus Gründen der Verkehrssicherheit ist das Brückenbauwerk für den Fahrzeugverkehr gesperrt.",
             "Leipzig;\nGleisbau",
+            "OT Mühltroff, Dammbrücke Wisentastraße; Sanierungsarbeiten Brücke",
+            "Radeberg - Stadtteil Radeburg; Straßenbau",
+            "Neuhausen/Erzgeb., Friedrich-Ebert-Straße; Straßenbau",
+            "Wilkau-Haßlau; Straßenbau",
+            "Schkeuditz, außerorts; Straßenbau",
+            "S 85; Ausbau S 85, 2. BA",
         ):
             with self.subTest(cause):
                 self.assertEqual(["closure"], outcome(situation(cause)))
@@ -161,6 +167,31 @@ class SaxonyTest(unittest.TestCase):
             "Leipzig, Kranstellung; Straßenbau",
             "Leipzig, Halteverbot; Straßenbau",
             "Leipzig, Radweg; Straßenbau",
+            # One direction, some days or hours, some vehicles, one lane, said where the place stands.
+            "Leipzig, Fahrtrichtung Zentrum; Straßenbau",
+            "Leipzig, Fahrtrichtung; Straßenbau",
+            "Leipzig stadteinwärts; Straßenbau",
+            "Leipzig, Nordseite; Straßenbau",
+            "Leipzig, Seite Hauptstraße; Straßenbau",
+            "Westrampe; Straßenbau",
+            "Leipzig, Mo bis Fr; Straßenbau",
+            "Mo; Straßenbau",
+            "Ri; Straßenbau",
+            "Leipzig, Montag; Straßenbau",
+            "Wochentags; Straßenbau",
+            "Leipzig, Januar; Straßenbau",
+            "Leipzig, Vormittags; Straßenbau",
+            "Leipzig, Radbrücke; Straßenbau",
+            "Radbrücke; Straßenbau",
+            "Leipzig, Radbrücke Hauptstraße; Straßenbau",
+            "Leipzig, Lastwagen; Straßenbau",
+            "Lastwagen; Straßenbau",
+            "Leipzig, Busbrücke; Straßenbau",
+            "Leipzig, Überholspur; Straßenbau",
+            "Südfahrbahn; Straßenbau",
+            "Leipzig, Außenbahn Hauptstraße; Straßenbau",
+            "Leipzig, Tunnel; Straßenbau",
+            "; Straßenbau",
             "Leipzig, Lager; Straßenbau",
             "Leipzig, Gerüst; Straßenbau",
             "Leipzig, Container; Straßenbau",
@@ -208,6 +239,8 @@ class SaxonyTest(unittest.TestCase):
             ("Klinga - Am...", "routeRecommendation"),
             ("Klinga - K 7402 - B 183; i.R. Lutherstadt Wit...", "routeRecommendation"),
             ("", "routeRecommendation"),
+            ("Mo bis Fr S 80 - S 84", "routeRecommendation"),
+            ("S 80 - Radbrücke Klinga", "routeRecommendation"),
             ("Vollsperrung", "warning"),
         )
         for case in [{"cause": cause} for cause in causes] + [{"comments": [said]} for said in comments]:
@@ -215,6 +248,52 @@ class SaxonyTest(unittest.TestCase):
                 self.assertEqual(["notice"], outcome(situation(**case)))
         # What only a neighbouring record says counts as well.
         self.assertEqual(["notice"], outcome(situation(neighbour="Leipzig; Kraneinsatz")))
+
+    def test_a_text_as_long_as_the_publisher_allows_may_have_been_cut(self):
+        """It ends wherever the limit falls, with dots or without, and blanks and line breaks at its end are lost."""
+        for length, expected in ((150, "closure"), (197, "notice"), (199, "notice"), (200, "notice"), (201, "notice")):
+            with self.subTest(length):
+                said = ("Klinga - " * 30)[:length]
+                self.assertEqual([expected], outcome(situation(comments=[(said, "routeRecommendation")])))
+        for parts, expected in ((5, "closure"), (16, "notice")):
+            with self.subTest(parts):
+                self.assertEqual([expected], outcome(situation("Leipzig; " + ", ".join(["Straßenbau"] * parts))))
+
+    def test_each_closed_direction_needs_a_closed_record_of_its_own(self):
+        """Without it the record of the works is left, which is drawn along the same line and closes nothing."""
+        whole = situation(lines=(ROUTE, ROUTE[::-1]))
+        start = whole.index('<situationRecord id="GEOM_SPERR_1_1">')
+        without = whole[:start] + whole[whole.index("</situationRecord>", start) + len("</situationRecord>") :]
+        self.assertIn('id="GEOM_SPERR_1_1_CW"', without)
+        self.assertEqual(["closure"], outcome(whole))
+        self.assertEqual(["notice"], outcome(without))
+
+    def test_a_road_stays_listed_while_one_of_its_directions_is_worked_on(self):
+        first, last = "2026-12-30T18:10:00+01:00", "2026-12-30T20:00:00+01:00"
+        for name, ends in {"the first ends": (first, last), "the second ends": (last, first)}.items():
+            whole = situation(held=times(end=ends[0]))
+            start = whole.index('<situationRecord id="GEOM_SPERR_1_1">')
+            whole = whole[:start] + whole[start:].replace(times(end=ends[0]), times(end=ends[1]), 1)
+            reading = traffic.read_saxony(f"<publication>{whole}</publication>".encode(), NOW)
+            for moment, expected in (("18:05", 1), ("18:15", 1), ("20:01", 0)):
+                with self.subTest(name, moment=moment):
+                    now = datetime.fromisoformat(f"2026-12-30T{moment}:00+01:00").timestamp()
+                    found = json.loads(traffic.incidents_snapshot([], now, saxon=[(now, reading)]))
+                    self.assertEqual((0, expected), (len(found["closures"]), len(found["notices"])))
+
+    def test_a_time_that_cannot_be_read_closes_no_road(self):
+        period = "<validPeriod><startOfPeriod>{}</startOfPeriod><endOfPeriod>{}</endOfPeriod></validPeriod>"
+        for held, expected in (
+            (times(), "closure"),
+            (times(extra=period.format(START, END)), "closure"),
+            (times(end="31.01.2027"), "notice"),
+            (times(end=""), "notice"),
+            (times(extra=period.format(START, "soon")), "notice"),
+            (times(extra=period.format("soon", END)), "notice"),
+        ):
+            with self.subTest(held):
+                whole = situation(held=held, beside_held=held).replace(times(), held)
+                self.assertEqual([expected], outcome(whole))
 
     def test_fields_that_must_not_close_a_road(self):
         other = [[12.70, 51.29], [12.71, 51.30]]

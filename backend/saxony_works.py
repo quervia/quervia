@@ -32,6 +32,30 @@ WORKS = re.compile(
     r")(?![\w-])"
     r"|^Aus Gründen der Verkehrssicherheit ist das Brückenbauwerk für den Fahrzeugverkehr gesperrt\.$"
 )
+# The place is a town with a part of it, a road or a street, and nothing else: German writes every noun with a capital, so one that
+# limits the closure looks like a name. Within the place such a noun is left only where a name may stand (see LIMITED).
+NAME = "[A-ZÄÖÜ][a-zäöüß]{2,}"
+TOWN = rf"(?:Stadt |Bad )?{NAME}(?:-{NAME})*(?: ?/ ?(?:Bad )?{NAME}\.?)?"
+STREET = rf"(?:(?:{NAME}b|B)rücke )?(?:{NAME}(?:-{NAME})*(?: |-)Straße|{NAME}straße)"
+WHERE = re.compile(
+    rf"(?:{TOWN}(?:(?: [-/])? (?:OT:?|Stadtbezirk|Stadtteil|Ortschaft) {TOWN})?|OT:? {TOWN}|[BSK] ?\d+|(?:Kreis|Staats)straße|[Aa]ußerorts)"
+    rf"(?:, (?:{STREET}|[Aa]ußerorts|[Ii]nnerorts))*"
+)
+# What names one direction or side, some days or hours, some vehicles or one lane beyond the words that limit any closure
+# (bavaria_works.LIMIT). Towns such as Radebeul and Radibor are none of them.
+LIMITED = re.compile(
+    r"richtung|wärts|seite\b|rampe|hälfte|gegen|\blinke|\brechte|links|rechts|\binnen|\baußen|mitte\b"
+    r"|\b(?:nord|süd|ost|west)(?:en|teil|kopf|ast)\b"
+    r"|\b(?:Mo|Di|Mi|Do|Fr|Sa|So)\b|(?:mon|diens|donners|frei|sams|sonn|feier|werk|wochen|all)tag|mittwoch|sonnabend|täglich|stund"
+    r"|(?:abend|morgen|mittag|früh|woche|monat|jahr)s?\b"
+    r"|\b(?:januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)\b"
+    r"|\brad(?!e|ibor)|kraftr[aä]d|motorr[aä]d|\bkrad|\bbus(?!ch)|\btaxi|last(?:wagen|kraft|zug|züge)|\blaster|wagen\b|transport"
+    r"|gespann|anhänger|mobile?\b|traktor|reiter|\bgeh(?:steig|bahn|brücke)|tram\b|fahrbahn|bahn\b|spur\b|tunnel",
+    re.I,
+)
+# A longer text may have been cut: the publisher ends one after 200 characters, mostly but not always with dots, and blanks and
+# line breaks at the cut are lost.
+WHOLE = 194
 # Said of the place or in a detour beside the names.
 PLACE = re.compile(r"\b(?:OT|[Aa]ußerorts|[Ii]nnerorts|Kreisstraße|Staatsstraße)\b")
 # What names must not hold here beyond the words that limit any closure (bavaria_works.LIMIT): site equipment, what stands only
@@ -86,21 +110,22 @@ class Site(NamedTuple):
 
 def known_cause(value: str | None) -> bool:
     """Whether the cause names works that close a road, and before them only the place."""
+    if len(value or "") > WHOLE:
+        return False
     place, semicolon, works = joined(value).rpartition(";")
-    return known_works(works.strip()) and (not semicolon or only_names(place))
+    return known_works(works.strip()) and (not semicolon or (WHERE.fullmatch(place.strip()) is not None and only_names(place)))
 
 
 def known_comment(sort: str | None, value: str | None) -> bool:
     said = joined(value)
-    if sort not in (None, "routeRecommendation"):
+    if sort not in (None, "routeRecommendation") or len(value or "") > WHOLE:
         return False
     if said in REMARKS or (sort is None and known_works(said)):
         return True
     detour = DETOUR.fullmatch(said)
     if detour is None or (sort is None and detour["both"] is None):
         return False
-    way = detour["both"] or detour["way"]
-    return bavaria_works.WAY.search(way) is None and only_names(way)
+    return only_names(detour["both"] or detour["way"])
 
 
 def known_works(value: str) -> bool:
@@ -108,7 +133,9 @@ def known_works(value: str) -> bool:
 
 
 def only_names(value: str) -> bool:
-    return DOUBT.search(value) is None and bavaria_works.only_names(PLACE.sub(" ", value).replace("OT:", " "), False)
+    return not any(more.search(value) for more in (DOUBT, LIMITED)) and bavaria_works.only_names(
+        PLACE.sub(" ", value).replace("OT:", " "), False
+    )
 
 
 def joined(value: str | None) -> str:

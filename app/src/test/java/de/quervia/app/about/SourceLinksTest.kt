@@ -55,16 +55,13 @@ class SourceLinksTest {
         val state = PlannerState(mode = TravelMode.CAR, car = RouteAnswer(route))
         val now = ZonedDateTime.of(2026, 12, 1, 14, 0, 0, 0, PlanningZone)
         compose.setContent { QuerviaTheme(dark = false) { SheetFooter(state, now, settings = {}, about = {}) } }
-        for (
-        named in listOf(
+        val named = listOf(
             "Bayern, Sachsen und Mecklenburg-Vorpommern, Daten verändert",
             "Bayerische Straßenbauverwaltung, Zentralstelle für Verkehrsmanagement (GeoNutzV)",
             "Landesamt für Straßenbau und Verkehr des Freistaates Sachsen (CC BY 4.0)",
             "Landesamt für Straßenbau und Verkehr Mecklenburg-Vorpommern (GeoNutzV)",
             "Angebote und Lizenzen: „Über Quervia“"
         )
-        ) {
-            compose.onNodeWithTag("transitAttribution").assertTextContains(named, substring = true)
-        }
+        named.forEach { compose.onNodeWithTag("transitAttribution").assertTextContains(it, substring = true) }
     }
 }

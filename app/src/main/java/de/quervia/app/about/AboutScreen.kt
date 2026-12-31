@@ -97,7 +97,7 @@ internal fun AboutScreen(status: DataStatus?, close: () -> Unit) {
     val colors = Quervia.colors
     val uri = LocalUriHandler.current
     // No browser on the device: the row stays where it is instead of the app ending.
-    val open = { url: String -> runCatching { uri.openUri(url) } }
+    val open: (String) -> Unit = { url -> runCatching { uri.openUri(url) } }
     // The focus comes onto the page, so a keyboard or a D-pad goes on from here instead of from the planning below.
     val resting = remember { FocusRequester() }
     LaunchedEffect(resting) { resting.requestFocus() }
@@ -143,7 +143,7 @@ internal fun AboutScreen(status: DataStatus?, close: () -> Unit) {
                     ) {
                         Text(source.subject, style = Quervia.type.body, fontWeight = FontWeight.SemiBold)
                         Text(source.credit, style = Quervia.type.note, color = colors.muted)
-                        SourceLinks(source.links, open = { open(it) })
+                        SourceLinks(source.links, open)
                     }
                 }
             }
@@ -153,7 +153,6 @@ internal fun AboutScreen(status: DataStatus?, close: () -> Unit) {
 
 @Composable
 private fun SourceLinks(links: List<SourceLink>, open: (String) -> Unit) {
-    if (links.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         links.forEach { link ->
             TextButton(

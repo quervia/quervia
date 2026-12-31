@@ -554,8 +554,17 @@ def situations(body):
                 stream.restart()
 
 
+def records_of(situation):
+    return [record for record in situation if siri.local(record.tag) == "situationRecord"]
+
+
+def overall_of(situation):
+    """The record in which the situation speaks of itself as a whole, or None."""
+    return child(situation, "situationExtension", "situationExtended", "overallSituation")
+
+
 def reports(situation, points, now, national):
-    overall = child(situation, "situationExtension", "situationExtended", "overallSituation")
+    overall = overall_of(situation)
     common = description(overall) if overall is not None else None
     texts = {}
     for record in situation:
@@ -583,11 +592,10 @@ def roadworks(situation, now):
     """The sites of NRW's situation: each main record, with the records that name it as their cause. One that cannot be read is
     counted as unplaced and never takes the others along."""
     sites, caused = [], {}
-    for record in situation:
-        if siri.local(record.tag) == "situationRecord":
-            cause = child(record, "cause", "managedCause")
-            (sites if cause is None else caused.setdefault(cause.get("id"), [])).append(record)
-    overall = child(situation, "situationExtension", "situationExtended", "overallSituation")
+    for record in records_of(situation):
+        cause = child(record, "cause", "managedCause")
+        (sites if cause is None else caused.setdefault(cause.get("id"), [])).append(record)
+    overall = overall_of(situation)
     for record in sites:
         try:
             others = caused.get(record.get("id"), []) if record.get("id") else []
@@ -694,7 +702,7 @@ def placed_works(report, record, affected, marked, number):
     named = WORKS_ROAD.search(report.text)
     road = number or (named.group().replace(" ", "") if named else None)
     traits = {**({"both": True} if both else {}), **slip(child(record, "groupOfLocations"))}
-    return complete(report, "roadworks", line, [0, 0], road, "ends" if sparse(line) else "line", traits)
+    return complete_line(report, "roadworks", line, road, traits)
 
 
 def read_bavaria(body, points, now):
@@ -716,7 +724,7 @@ def if_readable(told, situation, *given):
 def bavarian_reports(situation, points, now):
     """A closure for each record that surely closes the road, and a notice for the times beyond that. All records of a situation
     describe one state of the road, so each of them may take a closure back."""
-    records = [record for record in situation if siri.local(record.tag) == "situationRecord"]
+    records = records_of(situation)
     held = [(record, soon, works_kind(record)) for record in records if (soon := within(works_windows(record), now))]
     # While several notices hold, the first speaks: the one that names the kind of works.
     held.sort(key=lambda item: item[2] is None)
@@ -776,7 +784,7 @@ def bavarian_report(rank, soon, situation, record, sort, points):
     found = coded(places, points)
     road = bavaria_works.road(words, descriptor, found[2] if found else None)
     report = report._replace(text=bavaria_works.named(words, descriptor))
-    return complete(report, sort, line, [0, 0], road, "ends" if sparse(line) else "line", traits(record, line))
+    return complete_line(report, sort, line, road, traits(record, line))
 
 
 def read_saxony(body, now):
@@ -788,8 +796,8 @@ def read_saxony(body, now):
 def saxon_reports(situation, now):
     """A report for each stretch, always for both directions: a closure is one only when both are drawn, and a notice may be drawn
     against the direction it is about."""
-    overall = child(situation, "situationExtension", "situationExtended", "overallSituation")
-    records = [record for record in situation if siri.local(record.tag) == "situationRecord"]
+    overall = overall_of(situation)
+    records = records_of(situation)
     causes = {cause.get("id") for record in records if (cause := child(record, "cause", "managedCause")) is not None}
     lines = [(record, way_of(record)) for record in records if record.get("id") not in causes]
     # A record of the works that no closing one names is among them too: it closes nothing itself.
@@ -815,7 +823,7 @@ def saxon_reports(situation, now):
             doubtful = not closed and "roadClosed" in site.managements
             report = report._replace(text=saxony_works.text(number, cause_of(overall), comments_of(overall), doubtful))
             traits = {"both": True, **slip(child(record, "groupOfLocations"))}
-            report = complete(report, "roadworks", line, [0, 0], number, "ends" if sparse(line) else "line", traits)
+            report = complete_line(report, "roadworks", line, number, traits)
         found.append(report)
     return found
 
@@ -860,40 +868,43 @@ def published(body):
     return None
 
 
+# Where a record of Mecklenburg-Vorpommern names its road, and there its place.
+ELEMENT = ("groupOfLocations", "linearWithinLinearElement", "linearElement")
+NAME = ("roadName", "values", "value")
+
+
 def mecklenburg_reports(situation, since, now):
     """The reports of the site, the one that began last first: a site may go through several states, with one record that spans them
     all. Its road is closed only when every record says so, and only while the publication is young."""
-    overall = child(situation, "situationExtension", "situationExtended", "overallSituation")
-    records = [record for record in situation if siri.local(record.tag) == "situationRecord"]
+    overall = overall_of(situation)
+    records = records_of(situation)
     [line] = {as_json(line): line for line in map(grid_line, records)}.values()
     closed = mecklenburg_site(records, overall).closes(now)
     found = []
     for record in records:
-        element = child(record, "groupOfLocations", "linearWithinLinearElement", "linearElement")
-        road = LOCAL_ROAD.fullmatch(text(element, "roadNumber") or "")
-        number, name, comments = road and road.group(), text(element, "roadName", "values", "value"), dict(comments_of(record))
+        road = LOCAL_ROAD.fullmatch(text(record, *ELEMENT, "roadNumber") or "")
+        number, name, comments = road and road.group(), text(record, *ELEMENT, *NAME), dict(comments_of(record))
         for rank, kept in ((CLOSURE, MECKLENBURG_SURE), (NOTICE, MECKLENBURG_KEPT)):
             soon = within([(start, min(end, since + kept)) for start, end in whole_windows(record)], now)
             if not soon or (rank == CLOSURE and not closed) or text(record, "operatorActionStatus") == mecklenburg_works.FINISHED:
                 continue
             report = Report(rank, soon, record.get("id"), mecklenburg_works.text(number, name, comments, rank == CLOSURE))
-            found.append(complete(report, "roadworks", line, [0, 0], number, "ends" if sparse(line) else "line", {"both": True}))
+            found.append(complete_line(report, "roadworks", line, number, {"both": True}))
     return sorted(found, key=lambda report: report.windows[0], reverse=True)
 
 
 def mecklenburg_site(records, overall):
     """What the records of a situation and what it says of itself as a whole say together."""
     said = [*records, overall]
-    within = [part for record in said for part in record if siri.local(part.tag) in ("impact", "operatorActionExtension")]
-    places = [part for record in said for part in record if siri.local(part.tag) == "groupOfLocations"]
-    parts = [part for whole in (*said, *places) for part in whole] + [part for whole in within for part in whole.iter()]
+    parts = [part for record in said for part in record]
+    places = [part for part in parts if siri.local(part.tag) == "groupOfLocations"]
+    limits = [part for part in parts if siri.local(part.tag) in ("impact", "operatorActionExtension")]
+    parts += [part for place in places for part in place] + [part for limit in limits for part in limit.iter()]
     return mecklenburg_works.Site(
         named=all(any(sort == mecklenburg_works.RESTRICTION for sort, _ in comments_of(record)) for record in records),
         speeds=frozenset(text(record, "operatorActionExtension", "operatorActionExtended", "mainSpeedLimit") for record in records),
         texts=frozenset(comment for record in said for comment in comments_of(record)),
-        places=frozenset(
-            text(record, "groupOfLocations", "linearWithinLinearElement", "linearElement", "roadName", "values", "value") for record in said
-        ),
+        places=frozenset(text(record, *ELEMENT, *NAME) for record in said),
         kinds=frozenset(works_kind(record) for record in said),
         statuses=frozenset(text(record, "operatorActionStatus") for record in said),
         lanes=frozenset(part.text.strip() for part in parts if siri.local(part.tag) == "laneStatusCoded" and part.text),
@@ -906,8 +917,7 @@ def mecklenburg_site(records, overall):
 
 def hourly(record):
     """Whether the record holds or pauses only at some hours or days of a period."""
-    spec = child(record, "validity", "validityTimeSpecification")
-    periods = [part for part in (spec if spec is not None else ()) if siri.local(part.tag) in ("validPeriod", "exceptionPeriod")]
+    periods = [part for part in child(record, "validity").iter() if siri.local(part.tag) in ("validPeriod", "exceptionPeriod")]
     return any(siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") for period in periods for part in period)
 
 
@@ -1012,6 +1022,11 @@ def complete(report, sort, line, offsets, road, placed_by, more):
     }
     same = json.dumps([report.rank == CLOSURE, line, offsets, entry.get("line")])
     return report._replace(entry=as_json(entry), same=hashlib.blake2b(same.encode(), digest_size=16).digest())
+
+
+def complete_line(report, sort, line, road, more):
+    """complete() for works placed by the line they are drawn along."""
+    return complete(report, sort, line, [0, 0], road, "ends" if sparse(line) else "line", more)
 
 
 def holding(reading, now):

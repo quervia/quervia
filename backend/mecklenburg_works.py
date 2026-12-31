@@ -40,7 +40,7 @@ FIELDS = re.compile(
 WHERE = re.compile(rf"vor dem Rostocker Tor|{saxony_works.NAME} Bahnübergang")
 # What stands in detours beside the names.
 AROUND = re.compile(r"\bparallel verlaufende\b")
-DISTRICT_ROAD = re.compile(r"\b(?:Kreisstraße|K NWM) (?=\d)")
+DISTRICT_ROAD = re.compile(r"\bKreisstraße (?=\d)")
 # The ellipsoid GRS 80 and UTM's scale.
 AXIS, FLATTENING, SCALE = 6378137.0, 1 / 298.257222101, 0.9996
 # The state with some room, in degrees.

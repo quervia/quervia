@@ -88,6 +88,8 @@ services:
       NRW_ROADWORKS_SUBSCRIPTION: ${NRW_ROADWORKS_SUBSCRIPTION:-}
       # The same for Bavaria's roadworks.
       BAVARIA_ROADWORKS_SUBSCRIPTION: ${BAVARIA_ROADWORKS_SUBSCRIPTION:-}
+      # The same for Saxony's.
+      SAXONY_ROADWORKS_SUBSCRIPTION: ${SAXONY_ROADWORKS_SUBSCRIPTION:-}
     volumes:
       - traffic:/traffic
       - ./data/traffic:/lcl:ro
@@ -96,9 +98,9 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     # The location table (38,000 points) and what is kept of each delivery; deliveries are unpacked and read one situation and one
-    # delivery at a time. 69 MiB at the peak with VIZ.NRW (21 MB unpacked), the jams and ten cities, 82 MiB with NRW's
-    # secondary roads and Bavaria (52 MB) on top, 121 MiB if all of Bavaria's 3,461 reports held at once, each delivery new in every
-    # round, measured 31.12.2026.
+    # delivery at a time. 69 MiB at the peak with VIZ.NRW (21 MB unpacked), the jams and ten cities, 87 MiB with NRW's
+    # secondary roads, Bavaria (52 MB) and Saxony on top, 127 MiB if all of Bavaria's 3,461 reports held at once, each delivery new
+    # in every round, measured 31.12.2026.
     mem_limit: 256m
     logging:
       driver: none

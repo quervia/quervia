@@ -680,25 +680,22 @@ def bavarian(situation, points, now):
 
 def bavarian_reports(situation, points, now):
     """A closure for each record that surely closes the road, and a notice for the times beyond that. All records of a situation
-    describe one state of the road, so each that holds at the same time may take a closure back."""
-    held = [
-        (record, soon, works_kind(record))
-        for record in situation
-        if siri.local(record.tag) == "situationRecord"
-        if (soon := within(works_windows(record), now))
-    ]
-    works, told, found = any(sort for *_, sort in held), set(), []
+    describe one state of the road, so each of them may take a closure back."""
+    records = [record for record in situation if siri.local(record.tag) == "situationRecord"]
+    held = [(record, soon, works_kind(record)) for record in records if (soon := within(works_windows(record), now))]
+    # While several notices hold, the first speaks: the one that names the kind of works.
+    held.sort(key=lambda item: item[2] is None)
+    told, found = set(), []
     for record, soon, _ in held:
         if text(record, MANAGEMENT) == "roadClosed":
-            beside = [other for other, times, _ in held if overlap(soon, times)]
             ends = tpeg_ends(child(record, "groupOfLocations"))
-            if bavarian_site(record, beside).closes(now) and ends and heading(numbered_line(record), ends) > 0:
+            if bavarian_site(record, records).closes(now) and ends and heading(numbered_line(record), ends) > 0:
                 told.add(soon)
                 found.append(bavarian_report(CLOSURE, soon, situation, record, None, points))
     for record, soon, sort in held:
         # Limits for lorries or for those who leave a jammed motorway, without works a car would meet, are left out.
         limit = text(record, MANAGEMENT) in (None, "other") or bavaria_works.for_lorries(description(record) or "")
-        if soon not in told and (sort or not (works or limit)):
+        if soon not in told and (sort or not limit):
             told.add(soon)
             found.append(bavarian_report(NOTICE, soon, situation, record, sort or "other", points))
     return found
@@ -709,7 +706,7 @@ def works_kind(record):
 
 
 def bavarian_site(record, beside):
-    """What the closing record and those that hold beside it, itself among them, say of the closure."""
+    """What the closing record and all of its situation, itself among them, say of the closure."""
     spec = child(record, "validity", "validityTimeSpecification")
     comments = [part for other in beside for part in other if siri.local(part.tag) == "generalPublicComment"]
     positions = [part for other in beside if (part := child(other, "groupOfLocations", "supplementaryPositionalDescription")) is not None]
@@ -719,6 +716,7 @@ def bavarian_site(record, beside):
         texts=frozenset((text(part, "commentType"), text(part, "comment", "values", "value")) for part in comments),
         fields=frozenset(siri.local(part.tag) for part in parts),
         managements=frozenset(text(other, MANAGEMENT) for other in beside) - {None},
+        uniform=len({times_given(other) for other in beside}) == 1,
         certain=all(text(other, "probabilityOfOccurrence") == "certain" for other in beside)
         and text(record, "complianceOption") in (None, "mandatory"),
         carriageway=carriageways.pop() if len(carriageways) == 1 else "several" if carriageways else None,
@@ -726,6 +724,11 @@ def bavarian_site(record, beside):
         end=epoch(text(spec, "overallEndTime"), math.inf),
         written=epoch(text(record, "situationRecordVersionTime"), -math.inf),
     )
+
+
+def times_given(record):
+    """All that the record says of when it holds, also what is not read, for comparing."""
+    return tuple((siri.local(part.tag), (part.text or "").strip()) for part in child(record, "validity").iter())
 
 
 def bavarian_report(rank, soon, situation, record, sort, points):
@@ -757,10 +760,6 @@ def numbered_line(record):
 def within(times, now):
     """Those of the times that hold now or begin within HORIZON."""
     return tuple((since, until) for since, until in times if since < until and since <= now + HORIZON and until > now)
-
-
-def overlap(times, others):
-    return any(since < end and start < until for since, until in times for start, end in others)
 
 
 def remark(record, sort):
@@ -873,24 +872,25 @@ def incidents_snapshot(national, now, cities=(), works=(), directed=()):
                 if report.id:
                     ids.add(report.id)
     for reading, _, oneway in works:
-        told = []
+        seen, told = set(), {"closures": [], "notices": []}
         for report in sorted(holding(reading, now), key=lambda report: report.rank):
             if report.entry is None:
                 unplaced += 1
                 continue
+            # Within a source only what is the same altogether is a repeat: two sites may lie beside each other.
+            whole = (report.text, report.entry, report.windows)
+            if whole in seen:
+                continue
+            seen.add(whole)
             item = {**json.loads(report.entry), "id": report.id, "text": report.text}
             line = Listed.of(item)
-            if any(line.repeats(other, report.rank, oneway) for other in listed_lines["closures"]):
+            keys = ("closures",) if report.rank == CLOSURE else ("closures", "notices")
+            if any(line.repeats(other, report.rank, oneway) for key in keys for other in listed_lines[key]):
                 continue
-            if report.rank == CLOSURE:
-                listed_lines["closures"].append(line)
-            elif any(line.repeats(other, report.rank, oneway) for other in listed_lines["notices"]):
-                continue
-            else:
-                told.append(line)
-            published["closures" if report.rank == CLOSURE else "notices"].append(as_json(item))
-        # A source does not repeat its own notices.
-        listed_lines["notices"] += told
+            told[keys[-1]].append(line)
+            published[keys[-1]].append(as_json(item))
+        for key, lines in told.items():
+            listed_lines[key] += lines
     closures, notices = (",".join(published[key]) for key in ("closures", "notices"))
     return f'{{"fetched":{as_json(now)},"closures":[{closures}],"notices":[{notices}],"unplaced":{unplaced}}}'
 
@@ -918,14 +918,14 @@ class Listed(NamedTuple):
 
     line: list
     both: bool
-    road: str | None
+    slip: bool
+    road: tuple | None
     box: tuple
 
     @classmethod
     def of(cls, item):
         line = item.get("line") or item["points"]
-        road = item["road"] if ROAD.fullmatch(item["road"] or "") else None
-        return cls(line, bool(item.get("both")), road, around(line))
+        return cls(line, bool(item.get("both")), bool(item.get("slip")), numbered(item["road"]), around(line))
 
     def repeats(self, other, rank, oneway=False):
         """Whether the other already tells what this one would. A closure, and any report of a source whose reports are oneway, is
@@ -933,7 +933,7 @@ class Listed(NamedTuple):
         directed = (rank == CLOSURE or oneway) and not other.both
         if not touch(self.box, other.box) or (directed and self.both):
             return False
-        if self.road and other.road and self.road != other.road.replace(" ", ""):
+        if self.slip != other.slip or other_road(self.road, other.road):
             return False
         aside, others = [], [(way, around(way)) for way in itertools.pairwise(other.line)]
         for a, b in itertools.pairwise(self.line):
@@ -947,6 +947,19 @@ class Listed(NamedTuple):
             return False
         together = sum(itertools.starmap(metres, itertools.pairwise(self.line))) * len(near) / len(aside)
         return together >= SHORT or sum(near) / len(near) <= CLOSE
+
+
+def numbered(road):
+    """The road's number in one form, or None: "St" roads are L roads in the location table, which writes a district's "K AIC7"."""
+    found = re.fullmatch(r"(?:K (?=[A-ZÄÖÜ]))?(St|[ABKL]|[A-ZÄÖÜ]{2,3}) ?(\d+)", road or "")
+    return ("L" if found[1] == "St" else found[1], found[2]) if found else None
+
+
+def other_road(road, other):
+    """Whether both have a number and these differ. A plain "K7" may be any district's road 7."""
+    if not road or not other or road == other:
+        return False
+    return road[1] != other[1] or not ("K" in (road[0], other[0]) and not {road[0], other[0]} & {"A", "B", "L"})
 
 
 def around(line):

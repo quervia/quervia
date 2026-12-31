@@ -138,6 +138,8 @@ class ClosureTest(unittest.TestCase):
             "St2245 Leutershausen Richtung Oberdachstetten\nzwischen Unterfelden und Abzweig nach Spielberg",
             "B26 Weiden i.d.OPf., Christian-Seltmann-Straße bis Etzenrichter Straße\nin Höhe Kreisverkehr",
             "Neustadt a.d.Donau, Bahnhofstraße (KEH 19)\nzwischen Freihalder Straße und Marktplatz",
+            "B299 Neumarkt i.d.OPf. Richtung Neustadt a.d.Donau\nzwischen Sandersdorf und Abzweig nach Mendorf",
+            "St2216 Oettingen i.Bay. Richtung Suffersheim\nzwischen Steinhart und Abzweig nach Zirndorf",
         ):
             with self.subTest(place):
                 self.assertEqual(["closure"], outcome(closure(place=place)))
@@ -145,6 +147,7 @@ class ClosureTest(unittest.TestCase):
             "\nEine Umleitung ist ausgeschildert.",
             "\nEine Umleitung ist eingerichtet.\n\nEs wird ggf. weitere Bauphasen geben. Bitte informieren Sie sich auf unserem Baustellenkalender.",
             ", empfohlene Umleitung: Großhabersdorf - St 2410 - FÜ 19 und umgekehrt.\nEine Umleitung ist ausgeschildert.",
+            ", empfohlene Umleitung: über Hofer Str. - Abzw. Mainbach - A 9 AS Hof - GVS Grafengars",
             ", empfohlene Umleitung: Wird durch Gesamtumleitung der Maßnahmen StBA N und StBA AN abgedeckt.",
         ):
             with self.subTest(tail):
@@ -217,6 +220,15 @@ class ClosureTest(unittest.TestCase):
             ", empfohlene Umleitung: über St 2292 (20-5)",
             ", empfohlene Umleitung: über St 2292*",
             ", empfohlene Umleitung: über die Behelfsumfahrung.",
+            ", empfohlene Umleitung: über Hofmannstraße – Im Häspelein. Richtung Markt OFFEN",
+            ", empfohlene Umleitung: über Hofmannstraße – Im Häspelein. Durch den Markt",
+            ", empfohlene Umleitung: über Hofmannstraße - Markt OFFEN",
+            ", empfohlene Umleitung: über Hofmannstraße - Markt ZUGÄNGLICH",
+            ", empfohlene Umleitung: über Hofmannstraße. Markt",
+            ", empfohlene Umleitung: über Hofmannstraße - Markt Offen",
+            ", empfohlene Umleitung: über Hofmannstraße in Richtung Markt",
+            ", empfohlene Umleitung: in Fahrtrichtung Markt über Hofmannstraße",
+            ", empfohlene Umleitung: Stadteinwärts über Hofmannstraße",
         )
         places = (
             "B286 Bad Kissingen, Radweg\nzwischen Arnshausen und Oerlenbach",
@@ -224,6 +236,8 @@ class ClosureTest(unittest.TestCase):
             "B286 Bad Kissingen, linker Fahrstreifen\nzwischen Arnshausen und Oerlenbach",
             "B286 Bad Kissingen Richtung Schweinfurt\nEinfahrt Oerlenbach",
             "A3 Passau Richtung Nürnberg\nKreuz Regensburg Überleitung zur A93 Richtung Holledau",
+            "B286 Bad Kissingen OFFEN\nzwischen Arnshausen und Oerlenbach",
+            "B286 Bad Kissingen. Durch Oerlenbach\nzwischen Arnshausen und Oerlenbach",
             "B286 Bad Kissingen, nur Gegenrichtung\nzwischen Arnshausen und Oerlenbach",
             "",
         )
@@ -250,6 +264,7 @@ class ClosureTest(unittest.TestCase):
             "a slip road by its field alone": {"carriageway": "exitSlipRoad"},
             "a service road": {"carriageway": "serviceRoad"},
             "a line against its ends": {"ends": (ROUTE[-1], ROUTE[0])},
+            "an end an hour after the text's": {"end": "2027-02-26T17:00:00Z"},
             "another period in the text": {"period": "von 14.12.2026 07:00 Uhr bis 15.12.2026 17:00 Uhr"},
             "hours of one day in the text": {"period": "am 30.12.2026 von 09:00 Uhr bis 15:00 Uhr"},
             "a remark in a field of its own": {"remark": "Anlieger frei."},
@@ -267,11 +282,26 @@ class ClosureTest(unittest.TestCase):
             with self.subTest(other):
                 found = situation(record(CLOSED, text), record(CLOSED.replace("roadClosed", other), text))
                 self.assertEqual(["notice"], outcome(found))
-                # Not when it is over or withdrawn.
-                early = {"start": "2026-11-01T06:00:00Z", "end": "2026-12-01T06:00:00Z"}
-                for gone in (early, {"status": "suspended"}):
-                    found = situation(record(CLOSED, text), record(CLOSED.replace("roadClosed", other), text, **gone))
-                    self.assertEqual(["closure"], outcome(found))
+                # Also when it holds only at some hours or days, or at another time: how the two go together is not told.
+                days = "<recurringDayWeekMonthPeriod><applicableDay>wednesday</applicableDay></recurringDayWeekMonthPeriod>"
+                for times in (
+                    {"times": NIGHTLY},
+                    {"times": days},
+                    {"start": "2026-11-01T06:00:00Z", "end": "2026-12-01T06:00:00Z"},
+                    {"start": "2027-02-01T06:00:00Z"},
+                    {"status": "suspended"},
+                    {"status": "active"},
+                ):
+                    with self.subTest(times):
+                        found = situation(record(CLOSED, text), record(CLOSED.replace("roadClosed", other), text, **times))
+                        self.assertEqual(["notice"], outcome(found))
+
+    def test_a_closure_whose_records_hold_at_different_times_is_a_notice(self):
+        text = f"{PLACE}\ngesperrt, Baustelle, {PERIOD}"
+        self.assertEqual(["closure"], outcome(situation(record(CLOSED, text), record(WORKS, text))))
+        for times in ({"times": NIGHTLY}, {"end": "2027-03-26T16:00:00Z"}, {"status": "active"}):
+            with self.subTest(times):
+                self.assertEqual(["notice"], outcome(situation(record(CLOSED, text), record(WORKS, text, **times))))
 
     def test_a_limit_for_lorries_without_works_is_no_news_for_a_car(self):
         limit = {"works": None, "inner": CLOSED + LORRIES}
@@ -325,6 +355,20 @@ class TimeTest(unittest.TestCase):
         until = {**times, "period": "bis 30.06.2027 17:00 Uhr"}
         self.assertEqual(["closure"], outcome(closure(**until), now=datetime(2027, 6, 2, tzinfo=UTC).timestamp()))
 
+    def test_the_time_in_the_text_is_the_local_time_of_that_day(self):
+        def summer(end, told):
+            period = f"bis {told} Uhr"
+            return outcome(closure(start="2027-06-01T05:00:00Z", end=end, period=period), now=datetime(2027, 6, 2, tzinfo=UTC).timestamp())
+
+        self.assertEqual(["closure"], summer("2027-06-30T14:00:00Z", "30.06.2027 16:00"))
+        self.assertEqual(["notice"], summer("2027-06-30T15:00:00Z", "30.06.2027 16:00"))
+        # The day the clocks go back, before and after that hour.
+        self.assertEqual(["closure"], summer("2027-10-30T22:00:00Z", "31.10.2027 00:00"))
+        self.assertEqual(["closure"], summer("2027-10-31T04:00:00Z", "31.10.2027 05:00"))
+        self.assertEqual(["notice"], summer("2027-10-31T03:00:00Z", "31.10.2027 05:00"))
+        # An end told only in the text.
+        self.assertEqual(["notice"], outcome(closure().replace(f"<overallEndTime>{END}</overallEndTime>", "")))
+
     def test_exceptions_and_hours_of_the_day_do_not_close_the_road_all_day(self):
         self.assertEqual([], outcome(closure(times=NIGHTLY)))
         pause = "<startOfPeriod>2026-12-24T00:00:00Z</startOfPeriod><endOfPeriod>2027-01-06T00:00:00Z</endOfPeriod>"
@@ -332,13 +376,25 @@ class TimeTest(unittest.TestCase):
         self.assertEqual([], outcome(found))
         self.assertEqual(["closure"], outcome(found, now=NOW + timedelta(days=8).total_seconds()))
 
-    def test_what_holds_at_another_time_does_not_take_the_closure_back(self):
-        lane = CLOSED.replace("roadClosed", "singleAlternateLineTraffic")
-        first = record(CLOSED, f"{PLACE}\ngesperrt, Baustelle, bis 02.01.2027 07:00 Uhr", end="2027-01-02T06:00:00Z")
-        for start, expected in (("2027-01-02T06:00:00Z", "closure"), ("2027-01-01T06:00:00Z", "notice")):
+    def test_a_notice_stays_until_the_works_of_its_situation_begin(self):
+        first = record(CLOSED, f"{PLACE}\ngesperrt, bis 02.01.2027 07:00 Uhr\nAnlieger frei.", end="2027-01-02T06:00:00Z")
+        for start, kinds in (
+            ("2027-01-04T06:00:00Z", ["other", None, "resurfacingWork"]),
+            ("2027-01-01T06:00:00Z", ["other"] + 2 * ["resurfacingWork"]),
+        ):
+            works = record(WORKS, f"{PLACE}\nBaustelle, bis 26.02.2027 17:00 Uhr", start=start)
+            body = f"<publication>{situation(first, works)}</publication>".encode()
+            reading, found = traffic.read_bavaria(body, {}, NOW), []
+            for day in ("2026-12-31", "2027-01-03", "2027-01-05"):
+                now = datetime.fromisoformat(f"{day}T12:00:00+00:00").timestamp()
+                notices = json.loads(traffic.incidents_snapshot([], now, directed=[(now, reading)]))["notices"]
+                found.append(notices[0]["kind"] if notices else None)
             with self.subTest(start):
-                then = record(lane, f"{PLACE}\nBaustelle, {PERIOD}", start=start)
-                self.assertEqual([expected], outcome(situation(first, then)))
+                self.assertEqual(kinds, found)
+        # While both hold, the works name the kind.
+        now = datetime.fromisoformat("2027-01-01T12:00:00+00:00").timestamp()
+        [notice] = json.loads(traffic.incidents_snapshot([], now, directed=[(now, reading)]))["notices"]
+        self.assertEqual("resurfacingWork", notice["kind"])
 
     def test_works_that_last_as_long_as_the_closure_are_not_kept(self):
         [kept] = traffic.read_bavaria(f"<publication>{closure()}</publication>".encode(), {}, NOW)
@@ -473,6 +529,42 @@ class RepeatTest(unittest.TestCase):
             with self.subTest(aside):
                 beside = [[lon + aside, lat] for lon, lat in line]
                 self.assertEqual(expected, outcome(closure(line=line), national=self.national(beside, True)))
+
+    def test_reports_of_the_same_source_are_repeats_only_when_they_are_the_same(self):
+        beside = [[lon + 0.0001, lat] for lon, lat in ROUTE]
+        self.assertEqual(["closure"], outcome(closure(), closure(ident="BY/2")))
+        for name, other in {
+            "another street that runs into it": {"place": "Bad Windsheim, Külsheimer Straße", "line": [*beside, [10.14, 50.14]]},
+            "another line": {"line": beside},
+            "another text": {"place": "B286 Bad Kissingen Richtung Schweinfurt\nzwischen Arnshausen und Nüdlingen"},
+            "another period": {"end": "2027-02-26T16:00:30Z"},
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(["closure", "closure"], outcome(closure(), closure(ident="BY/2", **other)))
+        self.assertEqual(["closure", "notice"], outcome(closure(), closure("Baustelle", inner="", ident="BY/2")))
+
+    def test_another_road_or_a_slip_road_is_not_a_repeat(self):
+        national = self.national(ROUTE, True)
+        for told, place, expected in (
+            ("St2246", "St2245 Leutershausen", 2),
+            ("L2246", "St2245 Leutershausen", 2),
+            ("L2245", "St2245 Leutershausen", 1),
+            ("St 2245", "St2245 Leutershausen", 1),
+            ("B286", "St2245 Leutershausen", 2),
+            ("K DAH7", "AIC7 Friedberg", 2),
+            ("K AIC7", "AIC7 Friedberg", 1),
+            ("K7", "AIC7 Friedberg", 1),
+            ("K8", "AIC7 Friedberg", 2),
+            (None, "St2245 Leutershausen", 1),
+        ):
+            with self.subTest(told=told, place=place):
+                [[listed]] = traffic.read_incidents(national, {}, NOW, national=True)
+                listed = listed._replace(entry=json.dumps({**json.loads(listed.entry), "road": told}))
+                body = f"<publication>{closure(place=place)}</publication>".encode()
+                found = traffic.incidents_snapshot([[listed]], NOW, directed=[(NOW, traffic.read_bavaria(body, {}, NOW))])
+                self.assertEqual(expected, len(json.loads(found)["closures"]))
+        ramp = closure("Einfahrt gesperrt, Baustelle", place="B286 Bad Kissingen\nEinfahrt Oerlenbach", carriageway="entrySlipRoad")
+        self.assertEqual(["closure", "closure"], outcome(ramp, national=national))
 
     def test_what_nrws_works_list_is_not_listed_again(self):
         for site, case in (

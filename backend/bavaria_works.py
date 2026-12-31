@@ -3,10 +3,13 @@ publication marks a closure by a field of its own, and every text follows one fo
 there, the period, a detour and remarks. So the fields decide, and the text only takes a closure back: each of its parts must be
 of the known form as a whole. The patterns are read off the delivery of 30.12.2026 with 3,461 reports."""
 
+import math
 import re
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import NamedTuple
+from zoneinfo import ZoneInfo
 
+BERLIN = ZoneInfo("Europe/Berlin")
 # All that a record may consist of while the road is closed; any other field may limit the closure.
 FIELDS = re.compile(
     "situationRecordCreationTime|situationRecordVersionTime|probabilityOfOccurrence|validity|"
@@ -57,9 +60,14 @@ LIMIT = re.compile(
     r"(?<!kreis)verkehr|sperr|\bfrei(?:gabe|gegeben)?\b|anlieg|anwohn|\bbuss?e?\b|\b[lp]kws?\b|\bkfz|fahrzeug"
     r"|rad(?:weg|fahr|ler)|fahrrad|gehweg|fuß|spur|streifen|ampel|parkplatz|parkplätz|parkhaus|parkbucht|rastplatz|rastanlage|rasthof"
     r"|(?:ein|aus|auf|ab|zu)fahrt|einbahn|\bhalb|seitig|gegenrichtung|richtungsfahrbahn|seitenstr|betrieb|regelung|überleitung|behelf|provisor|schwerlast|tonnen|\buhr\b"
-    r"|nacht|\btags?\b|woche|ferien|durchgang|zeit(?:en|weise|weilig)?\b",
+    r"|\boffen\b|geöffnet|nacht|\btags?\b|woche|ferien|durchgang|zeit(?:en|weise|weilig)?\b",
     re.I,
 )
+# A second sentence or a word all in capitals says more than names do. A full stop also ends some short forms.
+SENTENCE = re.compile(r"(?<!\b[a-z])(?<![Ss]tr)(?<!Abzw)(?<!i\.Bay)(?<!i\.d\.OPf)\. *\w")
+CAPITALS = re.compile(r"\b(?!(?:AS|BAB|FC|GVS|KV|KVP|AN)\b)[A-ZÄÖÜ]{2,}\b")
+# Which way a detour is meant for may also be the only way that is closed.
+WAY = re.compile(r"richtung|wärts", re.I)
 # The slip road a closure of one is placed at.
 SLIP_PLACE = re.compile(r"\b(?:Einfahrt|Ausfahrt|Überleitung)\b")
 LORRIES = re.compile(r"LKW|Schwer(?:verkehr|last)")
@@ -68,11 +76,12 @@ FORGOTTEN = 2 * 365 * 24 * 3600
 
 
 class Site(NamedTuple):
-    """What the records that hold at the same time say of a road given as closed."""
+    """What the records of a situation say of a road given as closed."""
 
     texts: frozenset[tuple[str | None, str | None]]  # the comments with their type
     fields: frozenset[str]
     managements: frozenset[str | None]
+    uniform: bool  # whether all of them hold at the same times
     certain: bool  # whether each record is certain and what it demands mandatory
     carriageway: str | None
     start: float
@@ -84,6 +93,7 @@ class Site(NamedTuple):
         worse than a closure given as a notice."""
         if (
             self.managements != {"roadClosed"}
+            or not self.uniform
             or not self.certain
             or not all(map(FIELDS.fullmatch, self.fields))
             or now - self.written > FORGOTTEN
@@ -100,7 +110,9 @@ class Site(NamedTuple):
         if sort == "locationDescriptor":
             return only_names(text, slip)
         found = FORMS[self.carriageway].fullmatch(text) if sort == "description" and self.carriageway in FORMS else None
-        if not found or not only_names(found["place"], slip) or not only_names(found["detour"] or "", True):
+        if not found or not only_names(found["place"], slip):
+            return False
+        if found["detour"] and (WAY.search(found["detour"]) or not only_names(found["detour"], True)):
             return False
         day = found["day"]
         start, end = (f"{day} {found['since']}", f"{day} {found['until']}") if day else (found["start"], found["end"])
@@ -115,14 +127,13 @@ def only_names(text: str, slip: bool) -> bool:
         SIGNS.fullmatch(rest) is not None
         and not re.search(r"\d", rest)
         and all(word[0].isupper() or LINKS.fullmatch(word) for word in words)
-        and not LIMIT.search(rest)
+        and not any(more.search(rest) for more in (LIMIT, SENTENCE, CAPITALS))
     )
 
 
 def same_time(told: str, given: float) -> bool:
-    """Whether the German local time told is the time given to the minute: one hour ahead of UTC in winter, two in summer."""
-    clock = datetime.strptime(told, "%d.%m.%Y %H:%M").replace(tzinfo=UTC).timestamp()
-    return any(0 <= given + ahead - clock < 60 for ahead in (3600, 7200))
+    """Whether the German local time told is the time given to the minute."""
+    return math.isfinite(given) and datetime.fromtimestamp(given, BERLIN).strftime("%d.%m.%Y %H:%M") == told
 
 
 def for_lorries(text: str) -> bool:

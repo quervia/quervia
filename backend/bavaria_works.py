@@ -4,7 +4,6 @@ there, the period, a detour and remarks. So the fields decide, and the text only
 of the known form as a whole. The patterns are read off the delivery of 30.12.2026 with 3,461 reports."""
 
 import re
-from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import NamedTuple
 
@@ -12,7 +11,7 @@ from typing import NamedTuple
 FIELDS = re.compile(
     "situationRecordCreationTime|situationRecordVersionTime|probabilityOfOccurrence|validity|"
     "generalPublicComment|groupOfLocations|complianceOption|roadOrCarriagewayOrLaneManagementType|"
-    "roadMaintenanceType|constructionWorkType|subjects|publicEventType|publicEventExtension|"
+    "roadMaintenanceType|constructionWorkType|subjects|publicEventType|"
     "authorityOperationType|authorityOperationExtension|obstructionType|reroutingManagementType|"
     "reroutingItineraryDescription|alternativeRoute|supplementaryPositionalDescription|"
     "affectedCarriagewayAndLanes|carriageway"
@@ -20,14 +19,14 @@ FIELDS = re.compile(
 # What is closed, by the carriageway its field names.
 CLOSED = {
     None: "(?:Richtungsfahrbahn |in beiden Richtungen |Bahnübergang )?gesperrt",
-    "mainCarriageway": "(?:Richtungsfahrbahn |in beiden Richtungen )?gesperrt",
+    "mainCarriageway": "(?:Richtungsfahrbahn )?gesperrt",
     "entrySlipRoad": "Einfahrt gesperrt",
     "exitSlipRoad": "Ausfahrt gesperrt",
     "connectingCarriageway": "Verbindungsfahrbahn gesperrt",
 }
 REASON = (
     "Fahrbahnerneuerung|Baustelle|Brückenarbeiten|Brückenabriss|Tunnelwartungsarbeiten|Kraneinsatz|Baumfällarbeiten|Markt"
-    "|Karnevalsumzug|Veranstaltung|Treibjagd|(?:Radweg|Gehweg|Bahnübergang) gesperrt"
+    "|Karnevalsumzug|Veranstaltung|Treibjagd|(?:Radweg|Bahnübergang) gesperrt"
 )
 MOMENT = r"\d\d\.\d\d\.\d{4} \d\d:\d\d"
 REMARK = (
@@ -48,17 +47,16 @@ FORMS = {
 REMARKS = re.compile(rf"(?:{REMARK}| )*")
 # Places and detours are full of names, which cannot be listed. German writes only names and nouns with a capital, so the words
 # that link them are known one by one, numbers only as part of a road's, and nouns that may limit a closure are not allowed.
-ROAD_NUMBER = r"(?<!\w)(?:[A-ZÄÖÜ]{1,3}|St|Kr) ?\d+(?!\w|[.,:]\d)"
+ROAD_NUMBER = r"(?<!\w)(?:[A-ZÄÖÜ]{1,3}|St) ?\d+(?!\w|[.,:]\d)"
 LINKS = re.compile(
-    "a|ab|abgedeckt|am|an|auf|aus|ausgeschildert|b|bei|beide|bis|d|das|dem|den|der|des|die|dort|durch|eine|"
-    "führt|i|im|in|ist|kommend|nach|ob|ortsauswärts|ortseinwärts|sowie|u|über|umgekehrt|und|v|vom|von|vor|vorm|"
-    "weiter|weiträumig|wieder|wird|zu|zum|zur|zurück|zwischen"
+    "a|ab|abgedeckt|am|an|aus|ausgeschildert|b|bei|beide|bis|d|das|der|die|durch|i|im|in|ist|kommend|nach|ob|sowie|über|umgekehrt|"
+    "und|von|vor|vorm|weiträumig|zu|zur|zwischen"
 )
-SIGNS = re.compile(r"[\w ,;:./()&–-]*")
+SIGNS = re.compile(r"[\w ,:./()–-]*")
 LIMIT = re.compile(
-    r"(?<!kreis)verkehr|sperr(?!mühle)|\bfrei(?:gabe|gegeben)?\b|anlieg|anwohn|\bbuss?e?\b|busspur|\b[lp]kws?\b|\bkfz|fahrzeug"
-    r"|rad(?:weg|fahr|spur|ler)|fahrrad|gehweg|fuß(?!berg)|spur|streifen|ampel|parkplatz|parkplätz|parkhaus|parkbucht|rastplatz|rastanlage|rasthof"
-    r"|(?:ein|aus|auf|ab|zu)fahrt|einbahn|\bhalb|einseit|seitig|gegenrichtung|richtungsfahrbahn|seitenstr|betrieb|regelung|überleitung|behelf|provisor|schwerlast|tonnen|\buhr\b"
+    r"(?<!kreis)verkehr|sperr|\bfrei(?:gabe|gegeben)?\b|anlieg|anwohn|\bbuss?e?\b|\b[lp]kws?\b|\bkfz|fahrzeug"
+    r"|rad(?:weg|fahr|ler)|fahrrad|gehweg|fuß|spur|streifen|ampel|parkplatz|parkplätz|parkhaus|parkbucht|rastplatz|rastanlage|rasthof"
+    r"|(?:ein|aus|auf|ab|zu)fahrt|einbahn|\bhalb|seitig|gegenrichtung|richtungsfahrbahn|seitenstr|betrieb|regelung|überleitung|behelf|provisor|schwerlast|tonnen|\buhr\b"
     r"|nacht|\btags?\b|woche|ferien|durchgang|zeit(?:en|weise|weilig)?\b",
     re.I,
 )
@@ -112,7 +110,7 @@ class Site(NamedTuple):
 def only_names(text: str, slip: bool) -> bool:
     """Whether the text only names places and roads; slip allows the name of a slip road."""
     rest = re.sub(ROAD_NUMBER, " ", SLIP_PLACE.sub(" ", text) if slip else text)
-    words: Iterable[str] = re.findall(r"[^\W\d_]+", rest)
+    words: list[str] = re.findall(r"[^\W\d_]+", rest)
     return (
         SIGNS.fullmatch(rest) is not None
         and not re.search(r"\d", rest)

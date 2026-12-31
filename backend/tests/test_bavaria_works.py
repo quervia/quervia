@@ -466,6 +466,14 @@ class RepeatTest(unittest.TestCase):
             with self.subTest(line=line, closed=closed, case=case):
                 self.assertEqual(expected, outcome(closure(**case), national=self.national(line, closed)))
 
+    def test_a_line_drawn_beside_the_other_is_the_same_road_only_when_it_is_near(self):
+        # Straight to the north, and about 18 and 25 m east of it.
+        line = [[10.12, 50.16], [10.12, 50.165], [10.12, 50.17]]
+        for aside, expected in ((0.00025, ["closure"]), (0.00035, ["closure", "closure"])):
+            with self.subTest(aside):
+                beside = [[lon + aside, lat] for lon, lat in line]
+                self.assertEqual(expected, outcome(closure(line=line), national=self.national(beside, True)))
+
     def test_what_nrws_works_list_is_not_listed_again(self):
         for site, case in (
             (test_traffic.site("Vollsperrung", line=ROUTE, road="B286"), {}),

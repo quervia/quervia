@@ -284,6 +284,10 @@ class SaxonyTest(unittest.TestCase):
                     found = json.loads(traffic.incidents_snapshot([], now, saxon=[(now, reading)]))
                     self.assertEqual((0, expected), (len(found["closures"]), len(found["notices"])))
 
+    def test_a_second_value_of_a_comment_takes_the_closure_back(self):
+        limited = situation(comments=[(DETOUR,)]).replace("</value></values>", "</value><value>Northbound only</value></values>")
+        self.assertEqual(["notice"], outcome(limited))
+
     def test_a_time_that_cannot_be_read_closes_no_road(self):
         period = "<validPeriod><startOfPeriod>{}</startOfPeriod><endOfPeriod>{}</endOfPeriod></validPeriod>"
         for held, expected in (

@@ -749,6 +749,13 @@ class RoadworksTest(unittest.TestCase):
                 found = self.published(measure)
                 self.assertEqual([expected == "closure", expected == "notice"], [len(found[key]) == 1 for key in ("closures", "notices")])
 
+    def test_a_second_value_of_a_comment_takes_the_closure_back(self):
+        second = nrw_situation(site("Hauptstraße, Vollsperrung")).replace(
+            "</value></values>", "</value><value>Northbound only</value></values>"
+        )
+        self.assertEqual([], self.published(second)["closures"])
+        self.assertEqual(["Hauptstraße, Vollsperrung, Northbound only"], [item["text"] for item in self.published(second)["notices"]])
+
     def test_a_text_closes_nothing_without_a_direction_given_as_closed_or_all_lanes_gone(self):
         for case, layout, lanes, shut, expected in (
             ("text alone", None, None, (), "notice"),

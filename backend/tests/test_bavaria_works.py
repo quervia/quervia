@@ -380,6 +380,9 @@ class TimeTest(unittest.TestCase):
                 self.assertEqual(["notice"], outcome(closure().replace(f"<{tag}>{time}</{tag}>", f"<{tag}>soon</{tag}>")))
         self.assertEqual(["notice"], outcome(closure(end="31.01.2027")))
 
+    def test_a_second_value_of_a_comment_takes_the_closure_back(self):
+        self.assertEqual(["notice"], outcome(closure().replace("</value></values>", "</value><value>Northbound only</value></values>")))
+
     def test_exceptions_and_hours_of_the_day_do_not_close_the_road_all_day(self):
         self.assertEqual([], outcome(closure(times=NIGHTLY)))
         pause = "<startOfPeriod>2026-12-24T00:00:00Z</startOfPeriod><endOfPeriod>2027-01-06T00:00:00Z</endOfPeriod>"

@@ -13,7 +13,7 @@ The closures, roadworks and accidents come from the Mobilithek subscription of t
 DATEX II 2.2, also a whole publication every minute. Each situation there carries a German text, and its place both as ALERT-C
 codes of the same table and as TPEG coordinates from start to end in the direction of travel, and nearly always as a line drawn
 along the road, which a route is compared with first; it affects one direction or, marked so, both. Much of it is planned for
-later; only what holds now is written.
+later; only what holds now is written. One that leaves the road open to cars is a notice (partial_closures.py).
 
 Municipal subscriptions (CITY_SUBSCRIPTIONS) add the reports of some cities, placed by the coordinates of a street section
 (a linear element or a GML line) without a direction; a section counts in the order it is drawn. A city report the national
@@ -59,6 +59,7 @@ from typing import NamedTuple
 import bavaria_works
 import mecklenburg_works
 import nrw_works
+import partial_closures
 import realtime
 import saxony_works
 import siri
@@ -121,7 +122,8 @@ SAXONY_KEPT = 7200
 # after two weeks, about as long as its publication of planned works had stood, it is dropped.
 MECKLENBURG_SURE = 7 * 24 * 3600
 MECKLENBURG_KEPT = 14 * 24 * 3600
-# How far in seconds the publisher's clock may run ahead of this one.
+# How far in seconds a time given may lie ahead of this clock: the publisher's may be fast, and a source may be fetched while another
+# is read.
 CLOCKS_APART = 300
 # Bounds on what one delivery may take of the fetcher's memory; one that needs more counts as broken. Bytes as sent (Bavaria's is
 # 5 MB, or 52 MB if it came unpacked), of XML held as a tree at a time (the largest situation of 30.12.2026 had 0.2 MB) and in
@@ -274,7 +276,20 @@ def as_json(value):
 
 def windows(record):
     """The times the record holds as (from, until) in epoch seconds: always when active, else its periods, or without any its
-    whole time, within its overall time. Suspended ones have none."""
+    whole time, within its overall time; without its exceptions. Suspended ones have none, nor has one with an exception that is
+    not named by a start and an end."""
+    times, spec = times_named(record), child(record, "validity", "validityTimeSpecification")
+    for exception in [part for part in spec if siri.local(part.tag) == "exceptionPeriod"] if spec is not None else ():
+        if any(siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") for part in exception):
+            return []
+        start, end = epoch(text(exception, "startOfPeriod"), -math.inf), epoch(text(exception, "endOfPeriod"), math.inf)
+        cut = [part for since, until in times for part in ((since, min(until, start)), (max(since, end), until))]
+        times = [(since, until) for since, until in cut if since < until]
+    return times
+
+
+def times_named(record):
+    """windows() with the exceptions in them."""
     validity = child(record, "validity")
     status = text(validity, "validityStatus")
     if status == "active":
@@ -286,7 +301,7 @@ def windows(record):
     if start is None:
         return []
     periods = [element for element in spec if siri.local(element.tag) == "validPeriod"]
-    # Hours of the day or exceptions within a period are not read: such a record is left out rather than taken to hold all day.
+    # Hours of the day within a period are not read: such a record is left out rather than taken to hold all day.
     if any(
         siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") and not unrestricted(part) for period in periods for part in period
     ):
@@ -320,10 +335,17 @@ def description(record, sorts=(None, "description")):
     """The record's German text of one of these sorts, its lines joined."""
     for comment in record:
         if siri.local(comment.tag) == "generalPublicComment" and text(comment, "commentType") in sorts:
-            value = text(comment, "comment", "values", "value")
+            value = words_of(comment)
             if value:
                 return ", ".join(line.strip() for line in value.splitlines() if line.strip())
     return None
+
+
+def words_of(comment):
+    """All values of a comment, a line each, or None: a second one may limit what the first says."""
+    values = child(comment, "comment", "values")
+    lines = [(value.text or "").strip() for value in values if siri.local(value.tag) == "value"] if values is not None else []
+    return "\n".join(filter(None, lines)) or None
 
 
 def kind(record):
@@ -576,12 +598,31 @@ def reports(situation, points, now, national):
         soon = within(windows(record), now)
         if not soon:
             continue
-        words = description(record) or common
+        words, sort = description(record) or common, kind(record)
+        if rank == CLOSURE and not (legible(record) and closed_to_cars(record, words)):
+            rank, sort = NOTICE, next(filter(None, map(works_kind, records_of(situation))), "other")
         # One object for a text that several records repeat.
         report = Report(rank, soon, situation.get("id"), texts.setdefault(words, words))
         with contextlib.suppress(ValueError, TypeError, KeyError, IndexError):
-            report = described(report, record, points, national)
+            report = described(report, record, sort, points, national)
         yield report
+
+
+def closed_to_cars(record, words):
+    """Whether a record given as a closed road closes it to cars too, by the vehicles it is for and by its text."""
+    named = [part for part in record if siri.local(part.tag) == "forVehiclesWithCharacteristicsOf"]
+    if named and all(limit_of(part).spares_cars() for part in named):
+        return False
+    return not (words and partial_closures.leaves_open(words))
+
+
+def limit_of(vehicles):
+    return partial_closures.Limit(
+        types=frozenset((part.text or "").strip() for part in vehicles if siri.local(part.tag) == "vehicleType"),
+        load=text(vehicles, "loadType"),
+        comparison=text(vehicles, "grossWeightCharacteristic", "comparisonOperator"),
+        weight=number(text(vehicles, "grossWeightCharacteristic", "grossVehicleWeight")),
+    )
 
 
 RELATIVE = ("linearExtension", "linearExtended", "gmlLineString", "roadInformation", "directionRelativeOnLinearSection")
@@ -610,7 +651,7 @@ def roadworks(situation, now):
 
 def site_report(record, only, others, overall, now):
     """The report of one site; None when it does not hold within HORIZON or does not concern cars."""
-    times = works_windows(record)
+    times = windows(record)
     soon = within(times, now)
     if not soon:
         return None
@@ -645,19 +686,6 @@ def site_report(record, only, others, overall, now):
     return placed_works(report, record, shut if closed else [line for line in lines.values() if line], marked, road_number(record))
 
 
-def works_windows(record):
-    """windows() without the exceptions NRW names; one it does not name by a start and an end leaves no time at all."""
-    times = windows(record)
-    spec = child(record, "validity", "validityTimeSpecification")
-    for exception in [part for part in spec if siri.local(part.tag) == "exceptionPeriod"] if spec is not None else ():
-        if any(siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") for part in exception):
-            return []
-        start, end = epoch(text(exception, "startOfPeriod"), -math.inf), epoch(text(exception, "endOfPeriod"), math.inf)
-        cut = [part for since, until in times for part in ((since, min(until, start)), (max(since, end), until))]
-        times = [(since, until) for since, until in cut if since < until]
-    return times
-
-
 def legible(record):
     """Whether the times that bound the record can be read. windows() takes one that cannot for none at all, so the record would
     hold longer than it is meant to; only without its start it leaves the record out."""
@@ -672,7 +700,7 @@ TIMES = ("overallEndTime", "startOfPeriod", "endOfPeriod")
 
 def throughout(record, times):
     """Whether the record holds for all of these times."""
-    own = works_windows(record)
+    own = windows(record)
     return all(any(since <= start and end <= until for since, until in own) for start, end in times)
 
 
@@ -727,7 +755,7 @@ def bavarian_reports(situation, points, now):
     """A closure for each record that surely closes the road, and a notice for the times beyond that. All records of a situation
     describe one state of the road, so each of them may take a closure back."""
     records = records_of(situation)
-    held = [(record, soon, works_kind(record)) for record in records if (soon := within(works_windows(record), now))]
+    held = [(record, soon, works_kind(record)) for record in records if (soon := within(windows(record), now))]
     # While several notices hold, the first speaks: the one that names the kind of works.
     held.sort(key=lambda item: item[2] is None)
     told, found = set(), []
@@ -758,7 +786,7 @@ def bavarian_site(record, beside):
     parts = [part for other in beside for part in other] + [part for position in positions for part in position.iter()]
     carriageways = {text(part, "affectedCarriagewayAndLanes", "carriageway") for part in positions}
     return bavaria_works.Site(
-        texts=frozenset((text(part, "commentType"), text(part, "comment", "values", "value")) for part in comments),
+        texts=frozenset((text(part, "commentType"), words_of(part)) for part in comments),
         fields=frozenset(siri.local(part.tag) for part in parts),
         managements=frozenset(text(other, MANAGEMENT) for other in beside) - {None},
         uniform=len({times_given(other) for other in beside}) == 1 and legible(record),
@@ -815,7 +843,7 @@ def saxon_reports(situation, now):
             continue
         # Told once, the stretch is listed for as long as either direction is worked on.
         ways = [record, *(other for other, its in lines if line and its and turned(line, its))]
-        soon = tuple(dict.fromkeys(window for way in ways for window in within(works_windows(way), now)))
+        soon = tuple(dict.fromkeys(window for way in ways for window in within(windows(way), now)))
         if not soon:
             continue
         report = Report(CLOSURE if closed else NOTICE, soon, record.get("id"))
@@ -937,12 +965,12 @@ def hourly(record):
 
 
 def whole_windows(record):
-    """works_windows(), or for a record with hours or one called active, which close no road, its whole time."""
+    """windows(), or for a record with hours or one called active, which close no road, its whole time."""
     spec, status = child(record, "validity", "validityTimeSpecification"), text(record, "validity", "validityStatus")
     start, end = epoch(text(spec, "overallStartTime"), None), epoch(text(spec, "overallEndTime"), math.inf)
     if start is not None and (status == "active" or (status == "definedByValidityTimeSpec" and hourly(record))):
         return [(start, end)]
-    return works_windows(record)
+    return windows(record)
 
 
 def grid_line(record):
@@ -993,7 +1021,7 @@ def remark(record, sort):
 def comments_of(record):
     """The record's comments with their type."""
     return [
-        (text(part, "commentExtension", "commentExtended", "commentType2"), text(part, "comment", "values", "value"))
+        (text(part, "commentExtension", "commentExtended", "commentType2"), words_of(part))
         for part in record
         if siri.local(part.tag) == "generalPublicComment"
     ]
@@ -1007,7 +1035,7 @@ def ranked(record):
     return QUEUE if text(record, "abnormalTrafficType") in QUEUES and LOCAL_ROAD.match(description(record) or "") else None
 
 
-def described(report, record, points, national):
+def described(report, record, sort, points, national):
     """The report with id, road, kind, text, points and offsets like a jam, how these are placed (stretch), and its traits; as
     it is when it has no place this service can read or no text."""
     place = stretch(record, points)
@@ -1018,7 +1046,7 @@ def described(report, record, points, national):
     own = stretch(record, {}) if national else place
     begins = ROAD.match(report.text)
     road = road or (begins.group().replace(" ", "") if begins else None)
-    report = complete(report, kind(record), line, offsets, road, placed_by, traits(record, line))
+    report = complete(report, sort, line, offsets, road, placed_by, traits(record, line))
     return report._replace(ends=[own[0][0], own[0][-1]] if own else None)
 
 
@@ -1060,6 +1088,12 @@ def nearby(line, other):
     return all(((line[i][0] - other[i][0]) * across) ** 2 + ((line[i][1] - other[i][1]) * 111200) ** 2 <= 100**2 for i in (0, -1))
 
 
+def fresh(fetched, now, kept):
+    """Whether what was fetched is not too old. A time further ahead than the feeds' threads can be apart means that the clock was
+    set back since: nobody knows how old it is, and it is fetched anew at the next round."""
+    return -CLOCKS_APART < now - fetched < kept
+
+
 def incidents_snapshot(national, now, cities=(), works=(), directed=(), saxon=(), mecklenburg=()):
     """What holds at now of the national reading and of the cities' and works' (time, reading) that are still fresh, as JSON. Works
     in directed, Bavaria's, tell of the other direction in a report of its own; saxon are Saxony's, mecklenburg Mecklenburg-Vorpommern's.
@@ -1077,11 +1111,11 @@ def incidents_snapshot(national, now, cities=(), works=(), directed=(), saxon=()
             (mecklenburg, mecklenburg_works.AREA, False, SAXONY_KEPT),
         )
         for fetched, reading in readings
-        if now - fetched < kept
+        if fresh(fetched, now, kept)
     ]
     areas = {area for _, area, _ in works}
     listed_lines = {"closures": [], "notices": []}
-    for reading in (national, *(reading for fetched, reading in cities if now - fetched < CITY_KEPT)):
+    for reading in (national, *(reading for fetched, reading in cities if fresh(fetched, now, CITY_KEPT))):
         # VIZ.NRW publishes one report under several situations (one per source and record), identical in text and place.
         seen = set()
         # Closures first: a report that a city repeats under one id is listed as the closure.

@@ -109,6 +109,9 @@ class ClosureTest(unittest.TestCase):
         )
         self.assertEqual(3, len(found["line"]))
 
+    def test_a_second_value_of_a_comment_takes_the_closure_back(self):
+        self.assertEqual(["notice"], outcome(situation().replace("</value></values>", "</value><value>Northbound only</value></values>")))
+
     def test_the_known_wordings_close_the_road(self):
         for case in (
             *({"works": works} for works in mecklenburg_works.WORKS),

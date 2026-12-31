@@ -6,7 +6,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -43,11 +43,17 @@ class SourceLinksTest {
         compose.setContent {
             CompositionLocalProvider(LocalUriHandler provides browser) { QuerviaTheme(dark = false) { AboutScreen(status) {} } }
         }
-        val links = compose.onAllNodesWithTag("aboutDataLink")
-        val expected = dataSources(status).flatMap(DataSource::links).map(SourceLink::url)
-        repeat(links.fetchSemanticsNodes().size) { links[it].performScrollTo().performClick() }
-        assertEquals(6, expected.size)
-        assertEquals(expected, opened)
+        // A screen reader hears the state with each button, as three of them read the same on screen.
+        val spoken = listOf(
+            "Angebot in der Mobilithek, Bayern",
+            "GeoNutzV, Bayern",
+            "Angebot in der Mobilithek, Sachsen",
+            "CC BY 4.0, Sachsen",
+            "Angebot in der Mobilithek, Mecklenburg-Vorpommern",
+            "GeoNutzV, Mecklenburg-Vorpommern"
+        )
+        spoken.forEach { compose.onNodeWithContentDescription(it).performScrollTo().performClick() }
+        assertEquals(dataSources(status).flatMap(DataSource::links).map(SourceLink::url), opened)
     }
 
     @Test fun theNotesBelowACarRouteNameTheStatesSources() {

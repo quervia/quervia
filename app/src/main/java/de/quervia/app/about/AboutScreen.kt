@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -39,38 +40,49 @@ internal const val PRIVACY_URL = "https://quervia.de/datenschutz"
 /** A link as the row names it, without the scheme. */
 private val String.shown get() = removePrefix("https://")
 
-/** A page a source asks to be linked, named as its button says it. */
-internal data class SourceLink(val name: String, val url: String)
+/** A page a source asks to be linked: [name] as its button shows it, [spoken] as a screen reader says it, telling it apart. */
+internal data class SourceLink(val name: String, val url: String, val spoken: String = name)
 
 /** One source of the data the app shows: what it supplies, and the name and licence it asks to be credited with. */
 internal data class DataSource(val subject: String, val credit: String, val links: List<SourceLink> = emptyList())
 
 private val GEO_NUTZ_V = SourceLink("GeoNutzV", "https://www.gesetze-im-internet.de/geonutzv/")
 
-private fun offer(id: String) = SourceLink("Angebot in der Mobilithek", "https://mobilithek.info/offers/$id")
+/** A state whose roadworks licence asks for the source, both pages and the note that the data was changed. */
+private fun stateRoadworks(state: String, credit: String, offerId: String, licence: SourceLink) = DataSource(
+    "Baustellen und Sperrungen in $state",
+    "$credit. Daten verändert",
+    listOf(SourceLink("Angebot in der Mobilithek", "https://mobilithek.info/offers/$offerId"), licence)
+        .map { it.copy(spoken = "${it.name}, $state") }
+)
 
-/** The states whose roadworks licence asks for the source, both pages and the note that the data was changed. */
 private val STATE_ROADWORKS = listOf(
-    DataSource(
-        "Baustellen und Sperrungen in Bayern",
-        "Bayerische Straßenbauverwaltung, Zentralstelle für Verkehrsmanagement, GeoNutzV. Daten verändert",
-        listOf(offer("110000000002507001"), GEO_NUTZ_V)
+    stateRoadworks(
+        "Bayern",
+        "Bayerische Straßenbauverwaltung, Zentralstelle für Verkehrsmanagement, GeoNutzV",
+        "110000000002507001",
+        GEO_NUTZ_V
     ),
-    DataSource(
-        "Baustellen und Sperrungen in Sachsen",
+    stateRoadworks(
+        "Sachsen",
         "Landesamt für Straßenbau und Verkehr des Freistaates Sachsen, „Arbeitsstellen längerer Dauer auf Bundes-, Staats-, " +
-            "Kreis- und Gemeindestraßen in Sachsen“, CC BY 4.0. Daten verändert",
-        listOf(offer("608439575154401280"), SourceLink("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/deed.de"))
+            "Kreis- und Gemeindestraßen in Sachsen“, CC BY 4.0",
+        "608439575154401280",
+        SourceLink("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/deed.de")
     ),
-    DataSource(
-        "Baustellen und Sperrungen in Mecklenburg-Vorpommern",
+    stateRoadworks(
+        "Mecklenburg-Vorpommern",
         "Landesamt für Straßenbau und Verkehr Mecklenburg-Vorpommern, „Arbeitsstellen auf klassifizierten Straßen in " +
-            "Mecklenburg-Vorpommern“, GeoNutzV. Daten verändert",
-        listOf(offer("110000000002802000"), GEO_NUTZ_V)
+            "Mecklenburg-Vorpommern“, GeoNutzV",
+        "110000000002802000",
+        GEO_NUTZ_V
     )
 )
 
-/** The sources behind what the app shows, as far as the active data release of the own service names them. */
+/**
+ * The sources behind what the app shows, as far as the active data release of the own service names them. Without a status those
+ * of a car route's traffic are named too: a route may show them although the status request failed.
+ */
 internal fun dataSources(status: DataStatus?): List<DataSource> = buildList {
     add(
         DataSource(
@@ -81,7 +93,7 @@ internal fun dataSources(status: DataStatus?): List<DataSource> = buildList {
     status?.transitAttribution?.let { add(DataSource("Fahrpläne", it)) }
     status?.rentalAttribution?.takeIf { status.rental }?.let { add(DataSource("Leihräder", it)) }
     if (status?.heights == true) add(DataSource("Höhen der Radrouten", HEIGHTS_ATTRIBUTION))
-    if (status?.carArea != null) {
+    if (status == null || status.carArea != null) {
         add(DataSource("Staus auf Autobahnen", JAM_ATTRIBUTION))
         addAll(STATE_ROADWORKS)
     }
@@ -158,7 +170,7 @@ private fun SourceLinks(links: List<SourceLink>, open: (String) -> Unit) {
             TextButton(
                 onClick = { open(link.url) },
                 contentPadding = PaddingValues(0.dp),
-                modifier = Modifier.heightIn(min = 48.dp).testTag("aboutDataLink")
+                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = link.spoken }
             ) {
                 Text(link.name, style = Quervia.type.note.inControl(), color = Quervia.colors.accent, fontWeight = FontWeight.SemiBold)
             }

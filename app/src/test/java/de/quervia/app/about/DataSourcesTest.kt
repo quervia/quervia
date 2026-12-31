@@ -17,14 +17,22 @@ class DataSourcesTest {
         mapDate = mapDate, transitAttribution = transit, carArea = carArea, rental = rental, rentalAttribution = rentalAttribution
     )
 
-    @Test fun withoutAnAnswerFromTheServiceOnlyTheSourcesTheAppAlwaysUsesAreNamed() {
+    @Test fun withoutAnAnswerFromTheServiceTheTrafficSourcesAreNamedAsACarRouteMayShowThem() {
+        val sources = dataSources(null)
         assertEquals(
             listOf(
-                DataSource("Karte, Suche und Routen", "© OpenMapTiles © OpenStreetMap contributors · ODbL"),
-                DataSource("Ungefährer Ort beim Start", "IP Geolocation by DB-IP (db-ip.com), CC BY 4.0")
+                "Karte, Suche und Routen",
+                "Staus auf Autobahnen",
+                "Baustellen und Sperrungen in Bayern",
+                "Baustellen und Sperrungen in Sachsen",
+                "Baustellen und Sperrungen in Mecklenburg-Vorpommern",
+                "Ungefährer Ort beim Start"
             ),
-            dataSources(null)
+            sources.map(DataSource::subject)
         )
+        assertEquals("© OpenMapTiles © OpenStreetMap contributors · ODbL", sources.first().credit)
+        assertEquals("IP Geolocation by DB-IP (db-ip.com), CC BY 4.0", sources.last().credit)
+        assertEquals(6, sources.flatMap(DataSource::links).size)
     }
 
     @Test fun eachSourceTheActiveDataReleaseNamesIsCreditedWithItsMapDate() {

@@ -177,6 +177,40 @@ test("tells search engines what the page is about", async ({ page }) => {
   }
 });
 
+test("credits the publishers of the traffic reports, the states with their offer, licence and note of changes", async ({ page }) => {
+  await page.goto("/");
+  const sources = page.getByRole("region", { name: "Woher die Daten kommen" }).getByRole("listitem");
+  await expect(sources.filter({ hasText: "Verkehr für das Auto" })).toContainText("Verkehrsmanagementzentrale Bremen");
+  await expect(sources.filter({ hasText: "abseits der Autobahnen in Nordrhein-Westfalen" })).toContainText(
+    "Landesbetrieb Straßenbau Nordrhein-Westfalen, „LVZ.NRW Arbeitsstellen im nachgeordneten Netz in Nordrhein-Westfalen“",
+  );
+  const geoNutzV = ["GeoNutzV", "https://www.gesetze-im-internet.de/geonutzv/"] as const;
+  for (const [state, publisher, offer, [licence, text]] of [
+    ["Bayern", "Bayerische Straßenbauverwaltung, Zentralstelle für Verkehrsmanagement", "110000000002507001", geoNutzV],
+    [
+      "Sachsen",
+      "Landesamt für Straßenbau und Verkehr des Freistaates Sachsen, „Arbeitsstellen längerer Dauer auf Bundes-, Staats-, Kreis- und Gemeindestraßen in Sachsen“",
+      "608439575154401280",
+      ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/deed.de"],
+    ],
+    [
+      "Mecklenburg-Vorpommern",
+      "Landesamt für Straßenbau und Verkehr Mecklenburg-Vorpommern, „Arbeitsstellen auf klassifizierten Straßen in Mecklenburg-Vorpommern“",
+      "110000000002802000",
+      geoNutzV,
+    ],
+  ] as const) {
+    const credit = sources.filter({ hasText: `Sperrungen in ${state}:` });
+    await expect(credit).toContainText(publisher);
+    await expect(credit).toContainText("Daten verändert");
+    await expect(credit.getByRole("link", { name: "Angebot in der Mobilithek" })).toHaveAttribute(
+      "href",
+      `https://mobilithek.info/offers/${offer}`,
+    );
+    await expect(credit.getByRole("link", { name: licence })).toHaveAttribute("href", text);
+  }
+});
+
 for (const scheme of ["light", "dark"] as const) {
   test.describe(`page about Quervia (${scheme})`, () => {
     test.use({ colorScheme: scheme });

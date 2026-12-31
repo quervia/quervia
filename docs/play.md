@@ -121,6 +121,9 @@ Quellen der Daten
 • Echtzeitdaten (Verspätungen, Ausfälle): Echtzeitdaten der Verkehrsunternehmen und Verkehrsverbünde von DELFI e.V. über den Nationalen Zugangspunkt (https://mobilithek.info), Lizenz CC BY-SA. Fernverkehr der Deutschen Bahn: gtfs.de (https://gtfs.de/de/realtime/), Lizenz CC BY-SA 4.0.
 • Leihräder: nextbike GmbH (https://www.nextbike.de) und Call a Bike über MobiData BW, die Mobilitätsdatenplattform der Nahverkehrsgesellschaft Baden-Württemberg (NVBW) im Auftrag des Verkehrsministeriums Baden-Württemberg (https://www.mobidata-bw.de).
 • Karte, Adressen und Orte: © OpenStreetMap-Mitwirkende (https://www.openstreetmap.org/copyright), © OpenMapTiles.
+• Baustellen und Sperrungen in Bayern: Bayerische Straßenbauverwaltung, Zentralstelle für Verkehrsmanagement, https://mobilithek.info/offers/110000000002507001, GeoNutzV (https://www.gesetze-im-internet.de/geonutzv/), Daten verändert.
+• Baustellen und Sperrungen in Sachsen: Landesamt für Straßenbau und Verkehr des Freistaates Sachsen, „Arbeitsstellen längerer Dauer auf Bundes-, Staats-, Kreis- und Gemeindestraßen in Sachsen“, https://mobilithek.info/offers/608439575154401280, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.de), Daten verändert.
+• Baustellen und Sperrungen in Mecklenburg-Vorpommern: Landesamt für Straßenbau und Verkehr Mecklenburg-Vorpommern, „Arbeitsstellen auf klassifizierten Straßen in Mecklenburg-Vorpommern“, https://mobilithek.info/offers/110000000002802000, GeoNutzV (https://www.gesetze-im-internet.de/geonutzv/), Daten verändert.
 
 Quervia ist kostenlos und werbefrei. Es ist noch früh: Wenn etwas nicht klappt, freuen wir uns über eine Nachricht.
 ```

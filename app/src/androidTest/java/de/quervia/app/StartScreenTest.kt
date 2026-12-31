@@ -82,6 +82,16 @@ import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Point
 
+/** A service that gives no status: the sources of a car route are named too. */
+private val SOURCES_WITHOUT_STATUS = listOf(
+    "Karte, Suche und Routen",
+    "Staus auf Autobahnen",
+    "Baustellen und Sperrungen in Bayern",
+    "Baustellen und Sperrungen in Sachsen",
+    "Baustellen und Sperrungen in Mecklenburg-Vorpommern",
+    "Ungefährer Ort beim Start"
+)
+
 /**
  * The start screen asks only "Wohin?", fixed at the top, with the saved destinations at the thumb; start, mode and route
  * appear once a destination is chosen and go again on close.
@@ -310,7 +320,7 @@ class StartScreenTest {
                 compose.onNode(isFocused()).assert(hasTestTag(tag) and hasAnyAncestor(hasTestTag("aboutScreen")))
             }
             assertEquals(
-                listOf("Karte, Suche und Routen", "Ungefährer Ort beim Start"),
+                SOURCES_WITHOUT_STATUS,
                 compose.onAllNodesWithTag("aboutDataSource").fetchSemanticsNodes().map { texts(it).first() }
             )
             compose.onAllNodesWithTag("aboutDataSource")[0].performScrollTo().assertIsDisplayed()

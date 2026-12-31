@@ -209,7 +209,10 @@ private const val INCIDENT_ATTRIBUTION =
     "Verkehrsmeldungen für ganz Deutschland von der Verkehrsinformationszentrale NRW (VIZ.NRW), " +
         "dazu Baustellen und Sperrungen der Städte Bremen, Flensburg, Karlsruhe, Kassel, Köln, Leipzig und " +
         "Rüsselsheim am Main und des Landkreises Heidekreis (Mobilithek; Bremen, Kassel: DL-DE-BY 2.0). " +
-        "Verortet mit der Location Code List der BASt (CC BY 4.0)."
+        "Baustellen und Sperrungen in Bayern, Sachsen und Mecklenburg-Vorpommern, Daten verändert: Bayerische Straßenbauverwaltung, " +
+        "Zentralstelle für Verkehrsmanagement (GeoNutzV); Landesamt für Straßenbau und Verkehr des Freistaates Sachsen (CC BY 4.0); " +
+        "Landesamt für Straßenbau und Verkehr Mecklenburg-Vorpommern (GeoNutzV). " +
+        "Verortet mit der Location Code List der BASt (CC BY 4.0). Angebote und Lizenzen: „Über Quervia“."
 
 /** Where the shown answer comes from and how far to trust it. */
 private fun sourceText(state: PlannerState): String = when (state.mode) {

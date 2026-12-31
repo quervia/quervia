@@ -125,7 +125,8 @@ def known_comment(sort: str | None, value: str | None) -> bool:
     detour = DETOUR.fullmatch(said)
     if detour is None or (sort is None and detour["both"] is None):
         return False
-    return only_names(detour["both"] or detour["way"])
+    way = detour["both"] or detour["way"]
+    return bavaria_works.FOR_WHOM.match(way) is None and only_names(way)
 
 
 def known_works(value: str) -> bool:

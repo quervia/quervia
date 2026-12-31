@@ -58,7 +58,7 @@ LINKS = re.compile(
 SIGNS = re.compile(r"[\w ,:./()–-]*")
 LIMIT = re.compile(
     r"(?<!kreis)verkehr|sperr|\bfrei(?:gabe|gegeben)?\b|anlieg|anwohn|\bbuss?e?\b|\b[lp]kws?\b|\bkfz|fahrzeug"
-    r"|rad(?:weg|fahr|ler)|fahrrad|gehweg|fuß|spur|streifen|ampel|parkplatz|parkplätz|parkhaus|parkbucht|rastplatz|rastanlage|rasthof"
+    r"|rad(?:weg|fahr|ler)|fahrrad|rädern?\b|moped|mofa|(?:schul|linien|reise)bus|gehweg|fuß|spur|streifen|ampel|parkplatz|parkplätz|parkhaus|parkbucht|rastplatz|rastanlage|rasthof"
     r"|(?:ein|aus|auf|ab|zu)fahrt|einbahn|\bhalb|seitig|gegenrichtung|richtungsfahrbahn|seitenstr|betrieb|regelung|überleitung|behelf|provisor|schwerlast|tonnen|\buhr\b"
     r"|\boffen\b|geöffnet|nacht|\btags?\b|woche|ferien|durchgang|zeit(?:en|weise|weilig)?\b",
     re.I,
@@ -68,6 +68,8 @@ SENTENCE = re.compile(r"(?<!\b[a-z])(?<![Ss]tr)(?<!Abzw)(?<!i\.Bay)(?<!i\.d\.OPf
 CAPITALS = re.compile(r"\b(?!(?:AS|BAB|FC|GVS|KV|KVP|AN)\b)[A-ZÄÖÜ]{2,}\b")
 # Which way a detour is meant for may also be the only way that is closed.
 WAY = re.compile(r"richtung|wärts", re.I)
+# A detour that begins with a noun and goes on "über" may name for whom it is ("Fahrräder über die L 11") as well as a place.
+FOR_WHOM = re.compile(r"(?!Ab\b)[A-ZÄÖÜ].*\büber\b")
 # The slip road a closure of one is placed at.
 SLIP_PLACE = re.compile(r"\b(?:Einfahrt|Ausfahrt|Überleitung)\b")
 LORRIES = re.compile(r"LKW|Schwer(?:verkehr|last)")
@@ -112,7 +114,7 @@ class Site(NamedTuple):
         found = FORMS[self.carriageway].fullmatch(text) if sort == "description" and self.carriageway in FORMS else None
         if not found or not only_names(found["place"], slip):
             return False
-        if found["detour"] and (WAY.search(found["detour"]) or not only_names(found["detour"], True)):
+        if found["detour"] and (WAY.search(found["detour"]) or FOR_WHOM.match(found["detour"]) or not only_names(found["detour"], True)):
             return False
         day = found["day"]
         start, end = (f"{day} {found['since']}", f"{day} {found['until']}") if day else (found["start"], found["end"])

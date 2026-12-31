@@ -29,6 +29,9 @@ there speaks for one direction, whose line it draws; the other direction has a r
 Saxony's (SAXONY_SUBSCRIPTION, off unless set) adds that state's. A situation there holds each closed stretch once per direction,
 and what the works are stands in a record beside it (saxony_works.py).
 
+Mecklenburg-Vorpommern's (MECKLENBURG_SUBSCRIPTION, off unless set) adds the current works on that state's roads. It calls a road
+closed only in words and draws each site once, in coordinates of its own (mecklenburg_works.py).
+
 Every delivery is read once, when it arrives, as a stream and one delivery at a time. Kept is only what can be published within
 HORIZON, together with the times it holds; what holds now is chosen from that every minute, also while a delivery stays
 unchanged. The text of the delivery is dropped, so an unchanged one is asked for in full again every REREAD, long before
@@ -54,6 +57,7 @@ from datetime import UTC, datetime
 from typing import NamedTuple
 
 import bavaria_works
+import mecklenburg_works
 import nrw_works
 import realtime
 import saxony_works
@@ -83,6 +87,8 @@ ROADWORKS_SUBSCRIPTION = os.environ.get("NRW_ROADWORKS_SUBSCRIPTION", "").strip(
 BAVARIA_SUBSCRIPTION = os.environ.get("BAVARIA_ROADWORKS_SUBSCRIPTION", "").strip()
 # Saxony's roadworks (offer 608439575154401280), DATEX II 2.0: likewise.
 SAXONY_SUBSCRIPTION = os.environ.get("SAXONY_ROADWORKS_SUBSCRIPTION", "").strip()
+# Mecklenburg-Vorpommern's current roadworks (offer 110000000002802000), DATEX II 2.0: likewise.
+MECKLENBURG_SUBSCRIPTION = os.environ.get("MECKLENBURG_ROADWORKS_SUBSCRIPTION", "").strip()
 # These publications answer only under this form of address.
 ROADWORKS_URL = "https://mobilithek.info:8443/mobilithek/api/v1.0/subscription/{0}/clientPullService?subscriptionID={0}"
 INCIDENTS_FILE = os.environ.get("INCIDENTS_FILE", "/traffic/nrw.json")
@@ -110,6 +116,13 @@ ROADWORKS_KEPT = 1200
 # Saxony publishes every three hours. As above, two fetches in a row may fail.
 SAXONY_INTERVAL = 1800
 SAXONY_KEPT = 7200
+# Mecklenburg-Vorpommern is asked as often, but issues a new publication only when a report changes, however often that is said to
+# be: in December 2026 almost a week passed between two. What is older than a week is no longer sure enough to close a road, and
+# after two weeks, about as long as its publication of planned works had stood, it is dropped.
+MECKLENBURG_SURE = 7 * 24 * 3600
+MECKLENBURG_KEPT = 14 * 24 * 3600
+# How far in seconds the publisher's clock may run ahead of this one.
+CLOCKS_APART = 300
 # Bounds on what one delivery may take of the fetcher's memory; one that needs more counts as broken. Bytes as sent (Bavaria's is
 # 5 MB, or 52 MB if it came unpacked), of XML held as a tree at a time (the largest situation of 30.12.2026 had 0.2 MB) and in
 # the publication of jams (26 KB for 7 jams), and of what is kept of its reports (4.4 MB of VIZ.NRW's in the quiet
@@ -543,8 +556,17 @@ def situations(body):
                 stream.restart()
 
 
+def records_of(situation):
+    return [record for record in situation if siri.local(record.tag) == "situationRecord"]
+
+
+def overall_of(situation):
+    """The record in which the situation speaks of itself as a whole, or None."""
+    return child(situation, "situationExtension", "situationExtended", "overallSituation")
+
+
 def reports(situation, points, now, national):
-    overall = child(situation, "situationExtension", "situationExtended", "overallSituation")
+    overall = overall_of(situation)
     common = description(overall) if overall is not None else None
     texts = {}
     for record in situation:
@@ -572,11 +594,10 @@ def roadworks(situation, now):
     """The sites of NRW's situation: each main record, with the records that name it as their cause. One that cannot be read is
     counted as unplaced and never takes the others along."""
     sites, caused = [], {}
-    for record in situation:
-        if siri.local(record.tag) == "situationRecord":
-            cause = child(record, "cause", "managedCause")
-            (sites if cause is None else caused.setdefault(cause.get("id"), [])).append(record)
-    overall = child(situation, "situationExtension", "situationExtended", "overallSituation")
+    for record in records_of(situation):
+        cause = child(record, "cause", "managedCause")
+        (sites if cause is None else caused.setdefault(cause.get("id"), [])).append(record)
+    overall = overall_of(situation)
     for record in sites:
         try:
             others = caused.get(record.get("id"), []) if record.get("id") else []
@@ -683,7 +704,7 @@ def placed_works(report, record, affected, marked, number):
     named = WORKS_ROAD.search(report.text)
     road = number or (named.group().replace(" ", "") if named else None)
     traits = {**({"both": True} if both else {}), **slip(child(record, "groupOfLocations"))}
-    return complete(report, "roadworks", line, [0, 0], road, "ends" if sparse(line) else "line", traits)
+    return complete_line(report, "roadworks", line, road, traits)
 
 
 def read_bavaria(body, points, now):
@@ -705,7 +726,7 @@ def if_readable(told, situation, *given):
 def bavarian_reports(situation, points, now):
     """A closure for each record that surely closes the road, and a notice for the times beyond that. All records of a situation
     describe one state of the road, so each of them may take a closure back."""
-    records = [record for record in situation if siri.local(record.tag) == "situationRecord"]
+    records = records_of(situation)
     held = [(record, soon, works_kind(record)) for record in records if (soon := within(works_windows(record), now))]
     # While several notices hold, the first speaks: the one that names the kind of works.
     held.sort(key=lambda item: item[2] is None)
@@ -765,7 +786,7 @@ def bavarian_report(rank, soon, situation, record, sort, points):
     found = coded(places, points)
     road = bavaria_works.road(words, descriptor, found[2] if found else None)
     report = report._replace(text=bavaria_works.named(words, descriptor))
-    return complete(report, sort, line, [0, 0], road, "ends" if sparse(line) else "line", traits(record, line))
+    return complete_line(report, sort, line, road, traits(record, line))
 
 
 def read_saxony(body, now):
@@ -777,8 +798,8 @@ def read_saxony(body, now):
 def saxon_reports(situation, now):
     """A report for each stretch, always for both directions: a closure is one only when both are drawn, and a notice may be drawn
     against the direction it is about."""
-    overall = child(situation, "situationExtension", "situationExtended", "overallSituation")
-    records = [record for record in situation if siri.local(record.tag) == "situationRecord"]
+    overall = overall_of(situation)
+    records = records_of(situation)
     causes = {cause.get("id") for record in records if (cause := child(record, "cause", "managedCause")) is not None}
     lines = [(record, way_of(record)) for record in records if record.get("id") not in causes]
     # A record of the works that no closing one names is among them too: it closes nothing itself.
@@ -804,7 +825,7 @@ def saxon_reports(situation, now):
             doubtful = not closed and "roadClosed" in site.managements
             report = report._replace(text=saxony_works.text(number, cause_of(overall), comments_of(overall), doubtful))
             traits = {"both": True, **slip(child(record, "groupOfLocations"))}
-            report = complete(report, "roadworks", line, [0, 0], number, "ends" if sparse(line) else "line", traits)
+            report = complete_line(report, "roadworks", line, number, traits)
         found.append(report)
     return found
 
@@ -828,6 +849,112 @@ def saxon_site(said, both):
         both=both,
         written=min(epoch(text(record, "situationRecordVersionTime"), -math.inf) for record in said),
     )
+
+
+def read_mecklenburg(body, now):
+    """The same of Mecklenburg-Vorpommern's works, a list of reports per situation, whose age counts from their publication on."""
+    since = published(body)
+    if since is None or since > now + CLOCKS_APART:
+        raise ValueError("no time of publication")
+    if since + MECKLENBURG_KEPT <= now:
+        return []
+    return kept_reports(if_readable(mecklenburg_reports, situation, since, now) for situation in situations(body))
+
+
+def published(body):
+    """When the publication was made, in epoch seconds, or None."""
+    stream, parser = Unpacked(body, MAX_TREE), ET.XMLPullParser(("end",))
+    while piece := stream.read(16 * 1024):
+        parser.feed(piece)
+        for _, element in parser.read_events():
+            if siri.local(element.tag) == "publicationTime":
+                return epoch(element.text, None)
+    return None
+
+
+# Where a record of Mecklenburg-Vorpommern names its road, and there its place.
+ELEMENT = ("groupOfLocations", "linearWithinLinearElement", "linearElement")
+NAME = ("roadName", "values", "value")
+
+
+def mecklenburg_reports(situation, since, now):
+    """The reports of the site, the one that began last first: a site may go through several states, with one record that spans them
+    all. Its road is closed only when every record says so, and only while the publication is young."""
+    overall = overall_of(situation)
+    records = records_of(situation)
+    [line] = {as_json(line): line for line in map(grid_line, records)}.values()
+    closed = mecklenburg_site(records, overall).closes(now)
+    found = []
+    for record in records:
+        road = LOCAL_ROAD.fullmatch(text(record, *ELEMENT, "roadNumber") or "")
+        number, name, comments = road and road.group(), text(record, *ELEMENT, *NAME), dict(comments_of(record))
+        for rank, kept in ((CLOSURE, MECKLENBURG_SURE), (NOTICE, MECKLENBURG_KEPT)):
+            soon = within([(start, min(end, since + kept)) for start, end in whole_windows(record)], now)
+            if not soon or (rank == CLOSURE and not closed) or text(record, "operatorActionStatus") == mecklenburg_works.FINISHED:
+                continue
+            report = Report(rank, soon, record.get("id"), mecklenburg_works.text(number, name, comments, rank == CLOSURE))
+            found.append(complete_line(report, "roadworks", line, number, {"both": True}))
+    return sorted(found, key=lambda report: report.windows[0], reverse=True)
+
+
+def mecklenburg_site(records, overall):
+    """What the records of a situation and what it says of itself as a whole say together."""
+    said = [*records, overall]
+    return mecklenburg_works.Site(
+        records=tuple(map(values_of, records)),
+        overall=values_of(overall),
+        comments=tuple(tuple(comments_of(record)) for record in said),
+        uniform=len({times_given(record) for record in said}) == 1 and all(map(legible, said)),
+        written=min(epoch(text(record, "situationRecordVersionTime"), -math.inf) for record in said),
+    )
+
+
+def values_of(record):
+    """Every value anywhere in the record by its path. What the module does not know, a second element where only one belongs and a
+    text beside elements get a path that no value is known for."""
+    values, left = {}, [("", record)]
+    while left:
+        path, element = left.pop()
+        value, met = (element.text or "").strip(), set()
+        if value or not len(element):
+            values[f"{path}/text" if len(element) else path] = value
+        for part in element:
+            its = f"{path}/{siri.local(part.tag)}"
+            if its not in mecklenburg_works.PARTS:
+                values[its] = ""
+            elif its in met and its not in mecklenburg_works.REPEATED:
+                values[f"{its}/again"] = ""
+            else:
+                left.append((its, part))
+            met.add(its)
+    return values
+
+
+def hourly(record):
+    """Whether the record holds or pauses only at some hours or days of a period."""
+    periods = [part for part in child(record, "validity").iter() if siri.local(part.tag) in ("validPeriod", "exceptionPeriod")]
+    return any(siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") for period in periods for part in period)
+
+
+def whole_windows(record):
+    """works_windows(), or for a record with hours or one called active, which close no road, its whole time."""
+    spec, status = child(record, "validity", "validityTimeSpecification"), text(record, "validity", "validityStatus")
+    start, end = epoch(text(spec, "overallStartTime"), None), epoch(text(spec, "overallEndTime"), math.inf)
+    if start is not None and (status == "active" or (status == "definedByValidityTimeSpec" and hourly(record))):
+        return [(start, end)]
+    return works_windows(record)
+
+
+def grid_line(record):
+    """The line the record is drawn along, whose points are given east first."""
+    drawing = child(record, "groupOfLocations", "linearExtension", "linearExtended", "gmlLineString")
+    if text(drawing, "srsName") != "ETRS89 EPSG 5650":
+        raise ValueError("other coordinates")
+    values = [float(value) for value in text(drawing, "posList").split()]
+    line = [mecklenburg_works.degrees(east, north) for east, north in zip(values[::2], values[1::2], strict=True)]
+    if len(line) < 2 or line[0] == line[-1] or any(metres(a, b) > mecklenburg_works.LEAP for a, b in itertools.pairwise(line)):
+        raise ValueError("no line")
+    return line
 
 
 def cause_of(record):
@@ -912,6 +1039,11 @@ def complete(report, sort, line, offsets, road, placed_by, more):
     return report._replace(entry=as_json(entry), same=hashlib.blake2b(same.encode(), digest_size=16).digest())
 
 
+def complete_line(report, sort, line, road, more):
+    """complete() for works placed by the line they are drawn along."""
+    return complete(report, sort, line, [0, 0], road, "ends" if sparse(line) else "line", more)
+
+
 def holding(reading, now):
     """The report that speaks for each situation at now, if any does."""
     for situation in reading:
@@ -928,9 +1060,9 @@ def nearby(line, other):
     return all(((line[i][0] - other[i][0]) * across) ** 2 + ((line[i][1] - other[i][1]) * 111200) ** 2 <= 100**2 for i in (0, -1))
 
 
-def incidents_snapshot(national, now, cities=(), works=(), directed=(), saxon=()):
+def incidents_snapshot(national, now, cities=(), works=(), directed=(), saxon=(), mecklenburg=()):
     """What holds at now of the national reading and of the cities' and works' (time, reading) that are still fresh, as JSON. Works
-    in directed, Bavaria's, tell of the other direction in a report of its own; saxon are Saxony's.
+    in directed, Bavaria's, tell of the other direction in a report of its own; saxon are Saxony's, mecklenburg Mecklenburg-Vorpommern's.
     A report published under several situations is listed once; a situation that holds but cannot be placed or read is counted as
     unplaced."""
     # As JSON one by one: the objects of all reports together would take several times the memory.
@@ -942,6 +1074,7 @@ def incidents_snapshot(national, now, cities=(), works=(), directed=(), saxon=()
             (works, NRW, False, ROADWORKS_KEPT),
             (directed, BAVARIA, True, ROADWORKS_KEPT),
             (saxon, SAXONY, False, SAXONY_KEPT),
+            (mecklenburg, mecklenburg_works.AREA, False, SAXONY_KEPT),
         )
         for fetched, reading in readings
         if now - fetched < kept
@@ -1054,8 +1187,9 @@ class Listed(NamedTuple):
 
 def numbered(road):
     """The road's number in one form, or None: a state's road is an L, an S or in Bavaria an "St" road, which the location table
-    writes as S. It writes a district's as "K AIC7"."""
-    found = re.fullmatch(r"(?:K (?=[A-ZÄÖÜ]))?(St|[ABKLS]|[A-ZÄÖÜ]{2,3}) ?(\d+)", road or "")
+    writes as S. It writes a district's as "K AIC7". Of other numbers, such as VIZ.NRW's "I3500", nothing is known but
+    that they are not another's."""
+    found = re.fullmatch(r"(?:K (?=[A-ZÄÖÜ]))?(St|[A-ZÄÖÜ]{1,3}) ?(\d+[A-Za-z]?)", road or "")
     return ("L" if found[1] in ("S", "St") else found[1], found[2]) if found else None
 
 
@@ -1198,11 +1332,11 @@ def keep_fetching_roadworks(
 def start_incidents(points, stopped):
     latest = dict.fromkeys(os.environ.get("CITY_SUBSCRIPTIONS", " ".join(CITY_SUBSCRIPTIONS)).split())
 
-    works, directed, saxon = [None], [None], [None]
+    works, directed, saxon, mecklenburg = [None], [None], [None], [None]
 
     def combine(national, now):
         cities = filter(None, latest.copy().values())
-        return incidents_snapshot(national, now, cities, *(filter(None, kept) for kept in (works, directed, saxon)))
+        return incidents_snapshot(national, now, cities, *(filter(None, kept) for kept in (works, directed, saxon, mecklenburg)))
 
     def bavaria(body, now):
         return read_bavaria(body, points, now)
@@ -1211,6 +1345,7 @@ def start_incidents(points, stopped):
         ("NRW_ROADWORKS_SUBSCRIPTION", ROADWORKS_SUBSCRIPTION, works, read_roadworks, "roadworks", ROADWORKS_INTERVAL),
         ("BAVARIA_ROADWORKS_SUBSCRIPTION", BAVARIA_SUBSCRIPTION, directed, bavaria, "bavaria", ROADWORKS_INTERVAL),
         ("SAXONY_ROADWORKS_SUBSCRIPTION", SAXONY_SUBSCRIPTION, saxon, read_saxony, "saxony", SAXONY_INTERVAL),
+        ("MECKLENBURG_ROADWORKS_SUBSCRIPTION", MECKLENBURG_SUBSCRIPTION, mecklenburg, read_mecklenburg, "mecklenburg", SAXONY_INTERVAL),
     ):
         if re.fullmatch("[0-9]+", subscription):
             source = {"read": read, "name": name, "interval": interval}

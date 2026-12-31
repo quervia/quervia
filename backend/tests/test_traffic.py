@@ -181,6 +181,29 @@ class JamsTest(unittest.TestCase):
         self.assertEqual((14, ["a"]), (value["fetched"], [jam["id"] for jam in value["jams"]]))
         self.assertEqual("OSError: down", Path(path + ".error").read_text())
 
+    def test_a_clock_set_back_during_a_request_neither_renews_the_old_jams_nor_delays_the_next_request(self):
+        path = str(temporary.folder(self) / "current.json")
+        body, waits = publication(record("a", (11575, 0), (11574, 0))), []
+        source = Mobilithek([body, None, body], 10_000)
+        fetch, wait = source.fetch, source.wait
+
+        def answer(etag, url, *_, **__):
+            if len(source.asked) == 1:
+                source.now -= 3600
+            return fetch(etag, url)
+
+        def waited(seconds):
+            waits.append(seconds)
+            written.append(json.loads(Path(path).read_text())["fetched"])
+            wait(seconds)
+
+        written = []
+        source.fetch, source.wait = answer, waited
+        source.run(lambda stopped, clock: traffic.keep_fetching(path, POINTS, stopped, clock))
+        self.assertEqual([10_000, 10_000, 6520], written)
+        self.assertEqual([None, '"0"', None], source.asked)
+        self.assertLessEqual(max(waits), traffic.INTERVAL)
+
 
 class IncidentsTest(unittest.TestCase):
     """The closures and notices of VIZ.NRW: an excerpt of its publication of 7.12.2026 with one situation of each kind."""
@@ -748,6 +771,13 @@ class RoadworksTest(unittest.TestCase):
                 measure = nrw_situation(site(), whole="Meiningser Weg, Vollsperrung").replace("<overallSituation>", held)
                 found = self.published(measure)
                 self.assertEqual([expected == "closure", expected == "notice"], [len(found[key]) == 1 for key in ("closures", "notices")])
+
+    def test_a_second_value_of_a_comment_takes_the_closure_back(self):
+        second = nrw_situation(site("Hauptstraße, Vollsperrung")).replace(
+            "</value></values>", "</value><value>Northbound only</value></values>"
+        )
+        self.assertEqual([], self.published(second)["closures"])
+        self.assertEqual(["Hauptstraße, Vollsperrung, Northbound only"], [item["text"] for item in self.published(second)["notices"]])
 
     def test_a_text_closes_nothing_without_a_direction_given_as_closed_or_all_lanes_gone(self):
         for case, layout, lanes, shut, expected in (
